@@ -1,4 +1,8 @@
 import 'package:crew_mobile/features/invoices/invoices_api.dart';
+import 'package:crew_mobile/core/theme/app_theme.dart';
+import 'package:crew_mobile/features/invoices/invoices_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -65,4 +69,75 @@ void main() {
     );
     expect(receiptRowFromJson({'receiptNumber': 'x'}), isNull);
   });
+
+  testWidgets(
+    'invoice and receipt cards fit a phone with long names and amounts',
+    (tester) async {
+      tester.view.physicalSize = const Size(1084, 2412);
+      tester.view.devicePixelRatio = 2.8;
+      addTearDown(tester.view.reset);
+      final rows = [
+        invoiceRowFromJson({
+          'id': 1,
+          'invoiceNumber': 'INV-2026-000123456',
+          'statusLabel': 'Partially Due',
+          'salePrice': 1234567.5,
+          'appointmentBookingId': 'AP-104299',
+          'appointmentDate': '2026-12-07 10:30:00',
+          'customer': {
+            'name': 'Meenakshi Sundaram Venkataraman',
+            'phone': '9000000001',
+          },
+          'pet': {
+            'name': 'Sir Bruno Maximilian',
+            'type': 'DOG',
+            'breed': {'name': 'Bernese Mountain Dog'},
+          },
+          'paymentModes': ['UPI', 'Cash', 'Card'],
+          'paymentBreakup': {
+            'paidAmount': 1000000,
+            'dueAmount': 234567.5,
+            'creditApplied': 500,
+          },
+        })!,
+        invoiceRowFromJson({'id': 2, 'statusLabel': 'Draft'})!,
+      ];
+      final receipts = [
+        receiptRowFromJson({
+          'id': 3,
+          'receiptNumber': 'RCPT-2026-000987654',
+          'amount': -1234567.5,
+          'receiptKind': 'REFUND',
+          'invoiceNumbers': ['INV-2026-000123456', 'INV-2026-000123457'],
+          'client': {'name': 'Meenakshi Sundaram Venkataraman'},
+          'method': 'Bank transfer (NEFT)',
+          'receivedIn': 'HDFC Current Account 0042',
+          'documentStatus': 'Voided',
+          'generatedOn': '2026-12-07 10:30:00',
+        })!,
+        receiptRowFromJson({'id': 4, 'receiptType': 'PAYMENT'})!,
+      ];
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  for (final r in rows) InvoiceCard(row: r),
+                  for (final r in receipts) ReceiptCard(row: r),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('#INV-2026-000123456'), findsOneWidget);
+      expect(find.text('Anonymous'), findsNWidgets(2));
+      expect(find.text('- ₹12,34,567.50'), findsOneWidget);
+    },
+  );
 }

@@ -19,7 +19,7 @@ import '../checkout/checkout_entry.dart' show openNewCheckout;
 import '../checkout/checkout_widgets.dart' show formatAmount;
 import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart'
-    show EmptyNote, SectionCard, showFormSheet;
+    show ClientAvatar, EmptyNote, SectionCard, showFormSheet, speciesIcon;
 import '../session/session_store.dart';
 import 'invoices_api.dart';
 import 'invoices_store.dart';
@@ -521,8 +521,9 @@ class _Summary extends StatelessWidget {
   }
 }
 
-/// One invoice (the web's mobile card): ID, client, actions, pet, time and
-/// booking, sale price and status, plus how it was paid.
+/// One invoice (the web's mobile card), in three bands: the invoice (number,
+/// status, when, booking, actions), who it's for (client and pet), and the
+/// money (sale price, paid / due / credit, how it was paid).
 class InvoiceCard extends ConsumerWidget {
   const InvoiceCard({super.key, required this.row});
 
@@ -538,212 +539,284 @@ class InvoiceCard extends ConsumerWidget {
         ? ''
         : '${r.countryCode.isEmpty ? '' : '${r.countryCode} '}${r.customerPhone}';
     final when = r.appointmentDate;
-
-    Widget label(String t) => Text(
-      t.toUpperCase(),
-      style: AppText.xs.copyWith(
-        fontSize: 10.5,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-        color: Tone.faint,
-      ),
-    );
+    final money = <(String, double, Color)>[
+      if (r.paid > 0) ('Paid', r.paid, Tone.positive),
+      if (r.due > 0) ('Due', r.due, Tone.negative),
+      if (r.credit > 0) ('Credit', r.credit, const Color(0xFF2448B5)),
+    ];
+    final meta = AppText.xs.copyWith(color: Tone.muted);
 
     return Container(
       decoration: raisedSurface(),
-      padding: const EdgeInsets.fromLTRB(16, 12, 6, 14),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    label('Invoice ID'),
-                    Text(
-                      '#${r.number}',
-                      style: AppText.base.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: Tone.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    label('Client'),
-                    Text(
-                      client,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.sm.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: Tone.ink,
-                      ),
-                    ),
-                    if (phone.isNotEmpty)
-                      Text(
-                        phone,
-                        style: AppText.xs.copyWith(color: Tone.muted),
-                      ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Actions for invoice ${r.number}',
-                onPressed: () => _invoiceActions(context, ref, r),
-                icon: const Icon(
-                  LucideIcons.ellipsisVertical,
-                  size: 18,
-                  color: Tone.body,
-                ),
-              ),
-            ],
-          ),
-          if (r.petName.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              margin: const EdgeInsets.only(right: 10),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Tone.wash,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      LucideIcons.pawPrint,
-                      size: 16,
-                      color: Tone.accent,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        text: r.petName,
-                        style: AppText.sm.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: Tone.ink,
-                        ),
-                        children: [
-                          if (r.petBreed.isNotEmpty)
-                            TextSpan(
-                              text: '  (${r.petBreed})',
-                              style: AppText.xs.copyWith(
-                                fontWeight: FontWeight.w400,
-                                color: Tone.muted,
+          // ── The invoice ──
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 4, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '#${r.number}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.base.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: Tone.ink,
+                                ),
                               ),
                             ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                            const SizedBox(width: 8),
+                            _StatusBadge(r.status),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              const WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: EdgeInsets.only(right: 5),
+                                  child: Icon(
+                                    LucideIcons.clock3,
+                                    size: 12,
+                                    color: Tone.faint,
+                                  ),
+                                ),
+                              ),
+                              TextSpan(
+                                text: when == null
+                                    ? 'No visit date'
+                                    : DateFormat(
+                                        'dd MMM yyyy • hh:mm a',
+                                      ).format(when),
+                              ),
+                              if (r.bookingId.isNotEmpty)
+                                TextSpan(
+                                  text: '  ·  Booking #${r.bookingId}',
+                                  style: const TextStyle(color: Tone.faint),
+                                ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: meta,
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          label('Time'),
-          Row(
-            children: [
-              Text(
-                when == null
-                    ? '-'
-                    : DateFormat('dd MMM yyyy • hh:mm a').format(when),
-                style: AppText.sm.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: Tone.body,
                 ),
-              ),
-              if (r.bookingId.isNotEmpty) ...[
-                const SizedBox(width: 6),
-                Text(
-                  '#${r.bookingId}',
-                  style: AppText.xs.copyWith(color: Tone.faint),
+                IconButton(
+                  tooltip: 'Actions for invoice ${r.number}',
+                  onPressed: () => _invoiceActions(context, ref, r),
+                  icon: const Icon(
+                    LucideIcons.ellipsisVertical,
+                    size: 18,
+                    color: Tone.body,
+                  ),
                 ),
               ],
-            ],
+            ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(0, 12, 10, 12),
-            child: Divider(height: 1, color: Tone.hairline),
-          ),
+
+          // ── Who it's for ──
           Padding(
-            padding: const EdgeInsets.only(right: 10),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                ClientAvatar(name: client, size: 40),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      label('Sale Price'),
                       Text(
-                        formatAmount(r.amount),
-                        style: AppText.lg.copyWith(
-                          fontWeight: FontWeight.w800,
+                        client,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.sm.copyWith(
+                          fontWeight: FontWeight.w700,
                           color: Tone.ink,
+                        ),
+                      ),
+                      if (phone.isNotEmpty) ...[
+                        const SizedBox(height: 1),
+                        Text(phone, style: meta),
+                      ],
+                    ],
+                  ),
+                ),
+                if (r.petName.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 140),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
+                      decoration: BoxDecoration(
+                        color: Tone.selectedWash,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            speciesIcon(_species(r.petType)),
+                            size: 14,
+                            color: Tone.accent,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  r.petName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.xs.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: Tone.ink,
+                                  ),
+                                ),
+                                if (r.petBreed.isNotEmpty)
+                                  Text(
+                                    r.petBreed,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.xs.copyWith(
+                                      fontSize: 10.5,
+                                      color: Tone.muted,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          // ── The money ──
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF8F9FB),
+              border: Border(top: BorderSide(color: Tone.hairline)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'SALE PRICE',
+                            style: AppText.xs.copyWith(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                              color: Tone.faint,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              formatAmount(r.amount),
+                              style: AppText.lg.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: Tone.ink,
+                                fontFeatures: tabular,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (money.isNotEmpty)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (final (label, v, c) in money)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text.rich(
+                                TextSpan(
+                                  text: '$label  ',
+                                  style: const TextStyle(color: Tone.muted),
+                                  children: [
+                                    TextSpan(
+                                      text: formatAmount(v),
+                                      style: TextStyle(
+                                        color: c,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: tabular,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                style: AppText.xs,
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+                if (r.paymentModes != '-') ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        LucideIcons.wallet,
+                        size: 13,
+                        color: Tone.muted,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          r.paymentModes,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: meta.copyWith(fontWeight: FontWeight.w500),
                         ),
                       ),
                     ],
                   ),
-                ),
-                _StatusBadge(r.status),
+                ],
               ],
             ),
           ),
-          if (r.paid > 0 || r.due > 0 || r.credit > 0 || r.paymentModes != '-')
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 10, 10, 0),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  if (r.paid > 0)
-                    _Pill(
-                      'Paid ${formatAmount(r.paid)}',
-                      const Color(0xFFE6F5EC),
-                      const Color(0xFF096A36),
-                    ),
-                  if (r.due > 0)
-                    _Pill(
-                      'Due ${formatAmount(r.due)}',
-                      const Color(0xFFFDE9E7),
-                      const Color(0xFFC92A1D),
-                    ),
-                  if (r.credit > 0)
-                    _Pill(
-                      'Credit ${formatAmount(r.credit)}',
-                      const Color(0xFFE8EDFF),
-                      const Color(0xFF2448B5),
-                    ),
-                  if (r.paymentModes != '-')
-                    _Pill(r.paymentModes, Tone.wash, Tone.body),
-                ],
-              ),
-            ),
         ],
       ),
     );
   }
 }
+
+/// "DOG" / "dog" → "Dog", as [speciesIcon] expects.
+String _species(String t) =>
+    t.isEmpty ? t : t[0].toUpperCase() + t.substring(1).toLowerCase();
 
 /// The invoice ⋮ menu, gated like the web by `flowStatus` and permissions.
 void _invoiceActions(BuildContext context, WidgetRef ref, InvoiceRow r) {
@@ -1141,8 +1214,10 @@ class _Note extends StatelessWidget {
   );
 }
 
-/// One receipt (`ManagedReceiptsTable`, mobile): ID and Void, type, client,
-/// invoices, method, amount (refunds negative) and when.
+/// One receipt (`ManagedReceiptsTable`, mobile), in the invoice card's
+/// three bands: the receipt (number, type, Void, when), who paid and for
+/// which invoices, and the money (amount, refunds negative; method and
+/// where it was received).
 class ReceiptCard extends StatelessWidget {
   const ReceiptCard({super.key, required this.row});
 
@@ -1157,67 +1232,76 @@ class ReceiptCard extends StatelessWidget {
       'Invoice' => (const Color(0xFFEFF8FF), const Color(0xFF175CD3)),
       _ => (const Color(0xFFFEF9C3), const Color(0xFF854D0E)),
     };
-    Widget cell(String label, Widget value) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: AppText.xs.copyWith(color: Tone.faint)),
-        const SizedBox(height: 2),
-        value,
-      ],
-    );
-    Text strong(String t, {Color? color}) => Text(
-      t,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: AppText.sm.copyWith(
-        fontWeight: FontWeight.w600,
-        color: color ?? Tone.ink,
-      ),
-    );
+    final client = r.clientName.isEmpty ? 'Anonymous' : r.clientName;
+    final meta = AppText.xs.copyWith(color: Tone.muted);
 
     return Opacity(
       opacity: r.voided ? 0.6 : 1,
-      child: DecoratedBox(
+      child: Container(
         decoration: raisedSurface(),
+        clipBehavior: Clip.antiAlias,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            borderRadius: BorderRadius.circular(18),
             onTap: () => _notYet(context, 'Receipt view'),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ── The receipt ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 12, 0),
+                  child: Row(
                     children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'RECEIPT ID',
-                              style: AppText.xs.copyWith(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.8,
-                                color: Tone.faint,
-                              ),
-                            ),
                             Row(
                               children: [
-                                Flexible(child: strong('#${r.number}')),
+                                Flexible(
+                                  child: Text(
+                                    '#${r.number}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.base.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: Tone.ink,
+                                      decoration: r.voided
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                _Pill(r.kind, bg, fg),
                                 if (r.voided) ...[
                                   const SizedBox(width: 6),
                                   const _Pill('Void', Color(0xFFFEE4E2), _red),
                                 ],
                               ],
                             ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                const Icon(
+                                  LucideIcons.clock3,
+                                  size: 12,
+                                  color: Tone.faint,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  r.date == null
+                                      ? 'No date'
+                                      : DateFormat(
+                                          'dd MMM yyyy • hh:mm a',
+                                        ).format(r.date!),
+                                  style: meta,
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),
-                      _Pill(r.kind, bg, fg),
-                      const SizedBox(width: 4),
                       const Icon(
                         LucideIcons.chevronRight,
                         size: 18,
@@ -1225,58 +1309,139 @@ class ReceiptCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+
+                // ── Who paid, for what ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Row(
                     children: [
+                      ClientAvatar(name: client, size: 40),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: cell(
-                          'Client',
-                          strong(
-                            r.clientName.isEmpty ? 'Anonymous' : r.clientName,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              client,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.sm.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: Tone.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Row(
+                              children: [
+                                const Icon(
+                                  LucideIcons.receiptText,
+                                  size: 12,
+                                  color: Tone.faint,
+                                ),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    r.invoices == '—'
+                                        ? 'No invoice linked'
+                                        : 'For ${r.invoices}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: meta,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      Expanded(child: cell('Invoice', strong(r.invoices))),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+
+                // ── The money ──
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF8F9FB),
+                    border: Border(top: BorderSide(color: Tone.hairline)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Expanded(
-                        child: cell(
-                          'Method',
-                          strong(r.method.isEmpty ? '—' : r.method),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              r.isRefund ? 'REFUNDED' : 'AMOUNT',
+                              style: AppText.xs.copyWith(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                                color: Tone.faint,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '${r.isRefund ? '- ' : ''}'
+                                '${formatAmount(r.amount.abs())}',
+                                style: AppText.lg.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: r.isRefund ? _red : Tone.ink,
+                                  fontFeatures: tabular,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Expanded(
-                        child: cell(
-                          'Amount',
-                          strong(
-                            '${r.isRefund ? '- ' : ''}${formatAmount(r.amount.abs())}',
-                            color: r.isRefund ? _red : null,
-                          ),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  LucideIcons.wallet,
+                                  size: 13,
+                                  color: Tone.muted,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    r.method.isEmpty ? '—' : r.method,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.xs.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: Tone.body,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (r.receivedIn.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Received in ${r.receivedIn}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: meta,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  if (r.receivedIn.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    cell('Received In', strong(r.receivedIn)),
-                  ],
-                  const SizedBox(height: 10),
-                  cell(
-                    'Generated On',
-                    Text(
-                      r.date == null
-                          ? '—'
-                          : DateFormat('dd MMM yyyy, hh:mm a').format(r.date!),
-                      style: AppText.sm.copyWith(color: Tone.body),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
