@@ -7,7 +7,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/pinned_bar.dart';
-import '../checkout/checkout_widgets.dart' show raisedDecoration;
 import 'clients_store.dart';
 import '../../core/theme/app_tone.dart';
 
@@ -346,7 +345,7 @@ class SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: raisedDecoration(radius: 16),
+      decoration: raisedSurface(radius: 16),
       padding: padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

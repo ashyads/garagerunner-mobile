@@ -1131,7 +1131,7 @@ class _Activity extends ConsumerWidget {
             ),
           for (final f in c.consents)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 16),
               child: SectionCard(
                 padding: const EdgeInsets.all(14),
                 child: Row(
@@ -1196,7 +1196,7 @@ class _Activity extends ConsumerWidget {
             ),
           for (final r in rows)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 16),
               child: ActivityCard(row: r),
             ),
         ],
@@ -1341,7 +1341,7 @@ class _Pets extends ConsumerWidget {
           ),
         for (final p in pets)
           Padding(
-            padding: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.only(bottom: 16),
             child: _PetCard(clientId: client.id, pet: p),
           ),
       ],

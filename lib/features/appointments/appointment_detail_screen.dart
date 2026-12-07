@@ -97,20 +97,20 @@ class AppointmentDetailScreen extends ConsumerWidget {
                         ),
                       ),
                     _Header(d),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     _PeopleCard(d),
                     if (d.customerNote.isNotEmpty) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _NoteBox('Client Note', d.customerNote),
                     ],
                     if (d.showAddress) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _AddressBox(d.address),
                     ],
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     _Services(d),
                     if (d.consents.isNotEmpty) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _SectionCard(
                         icon: LucideIcons.fileSignature,
                         title: 'Consent Forms',
@@ -124,7 +124,7 @@ class AppointmentDetailScreen extends ConsumerWidget {
                       ),
                     ],
                     if (d.tests.isNotEmpty) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _SectionCard(
                         icon: LucideIcons.flaskConical,
                         title: 'Tests Requested',
@@ -136,7 +136,7 @@ class AppointmentDetailScreen extends ConsumerWidget {
                       ),
                     ],
                     if (d.products.isNotEmpty && !d.cancelled) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _SectionCard(
                         icon: LucideIcons.package,
                         title: 'Products',
@@ -145,7 +145,7 @@ class AppointmentDetailScreen extends ConsumerWidget {
                       ),
                     ],
                     if (!d.cancelled) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _Notes(eventId: eventId, d: d),
                     ],
                   ],
@@ -561,7 +561,7 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    decoration: surface(radius: 16),
+    decoration: raisedSurface(radius: 16),
     clipBehavior: Clip.antiAlias,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -626,7 +626,7 @@ class _PeopleCard extends StatelessWidget {
       d.customerEmail,
     ].where((v) => v.isNotEmpty).join('  ·  ');
     return Container(
-      decoration: surface(radius: 16),
+      decoration: raisedSurface(radius: 16),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
@@ -849,7 +849,7 @@ class _Services extends StatelessWidget {
   Widget build(BuildContext context) {
     final count = d.lines.length;
     return Container(
-      decoration: surface(radius: 16),
+      decoration: raisedSurface(radius: 16),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

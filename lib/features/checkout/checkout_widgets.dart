@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
 
 /// `formatAmount`: ₹1,234.50 (two decimals, Indian grouping).
@@ -315,7 +316,8 @@ class CheckoutCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: raisedDecoration(),
+      // Raised like every other card in the app.
+      decoration: raisedSurface(radius: 16),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(15),
         child: Padding(padding: padding, child: child),

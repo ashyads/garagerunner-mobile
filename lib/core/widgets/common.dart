@@ -4,10 +4,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_tone.dart';
 import '../theme/app_typography.dart';
 
-/// White card with the portal's card border and 14px radius
-/// (`rounded-xl border border-[#E5E6EE] bg-white`).
+/// Raised white card with 14px radius ([raisedSurface]).
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -24,15 +24,13 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    // Raised like every other list card (calendar agenda).
+    return Container(
       width: width,
+      decoration: raisedSurface(radius: AppRadius.xl),
+      clipBehavior: Clip.antiAlias,
       child: Material(
-        color: AppColors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          side: const BorderSide(color: AppColors.cardBorder, width: 0.8),
-        ),
-        clipBehavior: Clip.antiAlias,
+        type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
           child: Padding(padding: padding, child: child),

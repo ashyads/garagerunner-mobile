@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/action_menu.dart';
 import '../../core/widgets/app_button.dart';
@@ -18,8 +19,7 @@ import '../shell/nav_config.dart';
 import '../shell/navigation.dart';
 import 'calendar_store.dart';
 import '../clients/clients_screen.dart' show createClient;
-import '../appointments/appointment_detail_screen.dart'
-    show checkInFromCalendar, openAppointment;
+import '../appointments/appointment_detail_screen.dart' show openAppointment;
 import '../appointments/new_appointment_screen.dart' show openNewAppointment;
 
 /// Calendar: the web dashboard calendar (`CalendarSimple.tsx`, mobile part)
@@ -595,7 +595,7 @@ class _TimelineState extends ConsumerState<_Timeline> {
                       width: laneWidth / p.lanes - 4,
                       child: _EventCard(
                         booking: p.booking,
-                        onTap: () => openBookingSheet(context, p.booking),
+                        onTap: () => openAppointment(context, p.booking.id),
                       ),
                     ),
                   if (s.isToday &&
@@ -712,59 +712,66 @@ class _EventCard extends StatelessWidget {
     final cancelled = b.status == BookingStatus.cancelled;
     final strike = cancelled ? TextDecoration.lineThrough : null;
 
-    return Material(
-      color: c.background,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: c.foreground, width: 3)),
-          ),
-          padding: const EdgeInsets.fromLTRB(8, 4, 6, 4),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final tall = box.maxHeight >= 52;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${b.petName} · ${b.service}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.xs.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.gray900,
-                      decoration: strike,
-                    ),
-                  ),
-                  if (tall) ...[
-                    const SizedBox(height: 2),
+    // Raised like every other appointment card, on its status tint.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        boxShadow: raisedShadows,
+      ),
+      child: Material(
+        color: c.background,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: c.foreground, width: 3)),
+            ),
+            padding: const EdgeInsets.fromLTRB(8, 4, 6, 4),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final tall = box.maxHeight >= 52;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      '${_time(b.start)} – ${_time(b.end)}',
+                      '${b.petName} · ${b.service}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppText.xs.copyWith(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: c.foreground,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.gray900,
+                        decoration: strike,
                       ),
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      b.clientName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.xs.copyWith(
-                        fontSize: 11,
-                        color: AppColors.gray500,
+                    if (tall) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '${_time(b.start)} – ${_time(b.end)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.xs.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: c.foreground,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 1),
+                      Text(
+                        b.clientName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.xs.copyWith(
+                          fontSize: 11,
+                          color: AppColors.gray500,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -785,10 +792,10 @@ class _Agenda extends ConsumerWidget {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
       itemCount: list.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: 16),
       itemBuilder: (_, i) => _AgendaCard(
         booking: list[i],
-        onTap: () => openBookingSheet(context, list[i]),
+        onTap: () => openAppointment(context, list[i].id),
       ),
     );
   }
@@ -1064,195 +1071,6 @@ class _EmptyDay extends ConsumerWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-// ── Booking details ───────────────────────────────────────
-
-void openBookingSheet(BuildContext context, Booking booking) {
-  showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: AppColors.white,
-    isScrollControlled: true,
-    builder: (_) => _BookingSheet(bookingId: booking.id),
-  );
-}
-
-class _BookingSheet extends ConsumerWidget {
-  const _BookingSheet({required this.bookingId});
-
-  final int bookingId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(calendarStore);
-    final b = s.bookings.firstWhere((x) => x.id == bookingId);
-    final staff = s.staffById(b.staffId);
-    final (String, VoidCallback)? next = switch (b.status) {
-      BookingStatus.booked ||
-      BookingStatus.confirmed ||
-      BookingStatus.rescheduled => (
-        'Check In',
-        () => checkInFromCalendar(context, ref, b.id),
-      ),
-      BookingStatus.checkedIn || BookingStatus.recordedVisit => (
-        'Checkout',
-        () => openAppointmentCheckout(context, ref, b.id),
-      ),
-      _ => null,
-    };
-
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.gray300,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                InitialsAvatar(
-                  name: b.petName,
-                  size: 44,
-                  radius: AppRadius.xl,
-                  fontSize: 16,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        b.petName,
-                        style: AppText.lg.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.gray900,
-                        ),
-                      ),
-                      Text(
-                        b.petBreed,
-                        style: AppText.sm.copyWith(color: AppColors.gray500),
-                      ),
-                    ],
-                  ),
-                ),
-                StatusBadge(label: b.status.label, colors: b.status.colors),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.gray50,
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-                border: Border.all(color: AppColors.gray200),
-              ),
-              child: Column(
-                children: [
-                  _InfoRow(
-                    LucideIcons.clock,
-                    'Time',
-                    '${DateFormat('EEE, d MMM').format(b.start)}, '
-                        '${_time(b.start)} – ${_time(b.end)}',
-                  ),
-                  _InfoRow(LucideIcons.stethoscope, 'Service', b.service),
-                  _InfoRow(LucideIcons.user, 'Client', b.clientName),
-                  if (staff != null)
-                    _InfoRow(LucideIcons.userCheck, 'Staff', staff.name),
-                  _InfoRow(
-                    LucideIcons.indianRupee,
-                    'Amount',
-                    _rupees(b.price),
-                    last: true,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: AppButton.negative(
-                    label: 'View Details',
-                    expand: true,
-                    onPressed: () {
-                      final nav = Navigator.of(context);
-                      nav.pop();
-                      openAppointment(nav.context, b.id);
-                    },
-                  ),
-                ),
-                if (next != null) ...[
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: AppButton.positive(
-                      label: next.$1,
-                      expand: true,
-                      onPressed: next.$2,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.icon, this.label, this.value, {this.last = false});
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border: last
-            ? null
-            : const Border(bottom: BorderSide(color: AppColors.gray200)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: AppColors.gray400),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 64,
-            child: Text(
-              label,
-              style: AppText.sm.copyWith(color: AppColors.gray500),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: AppText.sm.copyWith(
-                fontWeight: FontWeight.w500,
-                color: AppColors.gray900,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

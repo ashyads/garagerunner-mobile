@@ -616,13 +616,7 @@ class _LastTile extends StatelessWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border(top: BorderSide(color: color, width: 3)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          boxShadow: raisedShadows,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -717,7 +711,7 @@ class _History extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.only(bottom: 16),
                     child: SectionCard(
                       padding: const EdgeInsets.all(16),
                       child: Column(
@@ -902,7 +896,7 @@ class _Medical extends ConsumerWidget {
         else
           for (final e in entries)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 16),
               child: SectionCard(
                 padding: const EdgeInsets.all(14),
                 child: Row(
@@ -1004,7 +998,7 @@ class _Documents extends StatelessWidget {
           ),
         for (final d in pet.documents)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: 16),
             child: SectionCard(
               padding: const EdgeInsets.all(14),
               child: Row(
@@ -1116,7 +1110,7 @@ class _Receipts extends StatelessWidget {
         ),
         for (final r in rows)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: 16),
             child: ActivityCard(row: r),
           ),
       ],
