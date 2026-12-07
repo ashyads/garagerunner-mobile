@@ -1,1 +1,96 @@
+# FurrCrew Mobile (furrpartner-mobile)
 
+Flutter mobile app for FurrCrew partners (groomers, sitters, boarding staff).
+It talks to the same backend as the FurrCrew web portal — same phone + OTP
+sign-in, cookie session, and workspaces.
+
+## Features
+
+- **Phone + OTP sign-in** — SIM auto-detect to prefill the number, SMS code
+  verification, persisted session across launches.
+- **Home dashboard** — today's schedule, quick actions, attendance check-in.
+- **Appointments** — list, detail, and new-appointment flow with service
+  selection.
+- **Calendar** — day/week views of bookings.
+- **Clients & pets** — client list, client detail, pet detail, and pet/client
+  actions (notes, bookings).
+- **Checkout & payments** — service ledger, payment panel, checkout sheets.
+- **Settings** — profile, roles, tax, attendance.
+- **Workspaces** — switch between the businesses you belong to; menu items
+  respect per-workspace access.
+
+## Tech stack
+
+- Flutter / Dart (`sdk: ^3.11.0`)
+- [Riverpod](https://riverpod.dev) for state management
+- [Dio](https://pub.dev/packages/dio) + `cookie_jar` / `dio_cookie_manager` for
+  HTTP with a persistent cookie session
+- `shared_preferences`, `path_provider` for local persistence
+- `smart_auth`, `permission_handler` for SIM number detection and runtime
+  permissions
+- `geolocator`, `image_picker` for check-in location and photos
+- `flutter_svg`, `lucide_icons_flutter` for icons
+
+## Project layout
+
+```
+lib/
+  core/
+    api/        # ApiClient (Dio, cookies, CSRF, session refresh), ApiConfig
+    storage/    # Local session persistence
+    theme/      # Colors, theme
+    widgets/    # Shared widgets (buttons, menus, pinned bar)
+    location/ media/ permissions/
+  features/
+    auth/       # Login screen, auth store, auth API
+    home/       # Dashboard
+    appointments/
+    calendar/
+    clients/    # Clients, pets, detail screens
+    checkout/   # Ledger, payments
+    settings/   # Profile, roles, tax, attendance
+    session/    # Session + workspace state
+    shell/      # App shell, drawer, workspace switcher, nav access
+  main.dart
+```
+
+Each feature follows the same pattern: an `*_api.dart` for HTTP calls, a
+`*_store.dart` Riverpod notifier for state, and screens/widgets for UI.
+
+## Configuration
+
+The API base URL defaults to the dev backend and can be overridden at build
+time:
+
+```sh
+flutter run --dart-define=API_BASE_URL=https://api.furrcrew.com
+```
+
+See `lib/core/api/api_config.dart` for the default (`https://devapi.furrcrew.com`).
+
+## Getting started
+
+Requires Flutter 3.11+ (Dart `^3.11.0`).
+
+```sh
+flutter pub get
+flutter run                 # debug, dev backend
+flutter test                # run the test suite
+flutter build apk           # release Android build
+flutter build ipa           # release iOS build
+```
+
+Android needs the `INTERNET` permission (already in the manifest) plus the
+runtime permissions declared there for phone number, photos, and location.
+
+## Testing
+
+Tests live in `test/` and use a fake API server harness
+(`test/support/fake_server.dart`) so no real backend is needed:
+
+```sh
+dart test                    # or: flutter test
+```
+
+`test/live_data_test.dart` exercises the real API and is skipped unless a
+backend is reachable.
