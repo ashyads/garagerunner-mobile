@@ -264,13 +264,13 @@ class _TabList extends ConsumerWidget {
               sliver: receipts
                   ? SliverList.separated(
                       itemCount: s.receipts.rows.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 16),
                       itemBuilder: (_, i) =>
                           ReceiptCard(row: s.receipts.rows[i]),
                     )
                   : SliverList.separated(
                       itemCount: s.invoices.rows.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 16),
                       itemBuilder: (_, i) =>
                           InvoiceCard(row: s.invoices.rows[i]),
                     ),
@@ -550,7 +550,7 @@ class InvoiceCard extends ConsumerWidget {
     );
 
     return Container(
-      decoration: surface(radius: 18),
+      decoration: raisedSurface(),
       padding: const EdgeInsets.fromLTRB(16, 12, 6, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1177,107 +1177,106 @@ class ReceiptCard extends StatelessWidget {
 
     return Opacity(
       opacity: r.voided ? 0.6 : 1,
-      child: Material(
-        color: AppColors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Tone.hairline),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () => _notYet(context, 'Receipt view'),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'RECEIPT ID',
-                            style: AppText.xs.copyWith(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                              color: Tone.faint,
+      child: DecoratedBox(
+        decoration: raisedSurface(),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => _notYet(context, 'Receipt view'),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'RECEIPT ID',
+                              style: AppText.xs.copyWith(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                                color: Tone.faint,
+                              ),
                             ),
-                          ),
-                          Row(
-                            children: [
-                              Flexible(child: strong('#${r.number}')),
-                              if (r.voided) ...[
-                                const SizedBox(width: 6),
-                                const _Pill('Void', Color(0xFFFEE4E2), _red),
+                            Row(
+                              children: [
+                                Flexible(child: strong('#${r.number}')),
+                                if (r.voided) ...[
+                                  const SizedBox(width: 6),
+                                  const _Pill('Void', Color(0xFFFEE4E2), _red),
+                                ],
                               ],
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    _Pill(r.kind, bg, fg),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      LucideIcons.chevronRight,
-                      size: 18,
-                      color: Tone.faint,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: cell(
-                        'Client',
-                        strong(
-                          r.clientName.isEmpty ? 'Anonymous' : r.clientName,
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    Expanded(child: cell('Invoice', strong(r.invoices))),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: cell(
-                        'Method',
-                        strong(r.method.isEmpty ? '—' : r.method),
+                      _Pill(r.kind, bg, fg),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        LucideIcons.chevronRight,
+                        size: 18,
+                        color: Tone.faint,
                       ),
-                    ),
-                    Expanded(
-                      child: cell(
-                        'Amount',
-                        strong(
-                          '${r.isRefund ? '- ' : ''}${formatAmount(r.amount.abs())}',
-                          color: r.isRefund ? _red : null,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (r.receivedIn.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  cell('Received In', strong(r.receivedIn)),
-                ],
-                const SizedBox(height: 10),
-                cell(
-                  'Generated On',
-                  Text(
-                    r.date == null
-                        ? '—'
-                        : DateFormat('dd MMM yyyy, hh:mm a').format(r.date!),
-                    style: AppText.sm.copyWith(color: Tone.body),
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: cell(
+                          'Client',
+                          strong(
+                            r.clientName.isEmpty ? 'Anonymous' : r.clientName,
+                          ),
+                        ),
+                      ),
+                      Expanded(child: cell('Invoice', strong(r.invoices))),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: cell(
+                          'Method',
+                          strong(r.method.isEmpty ? '—' : r.method),
+                        ),
+                      ),
+                      Expanded(
+                        child: cell(
+                          'Amount',
+                          strong(
+                            '${r.isRefund ? '- ' : ''}${formatAmount(r.amount.abs())}',
+                            color: r.isRefund ? _red : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (r.receivedIn.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    cell('Received In', strong(r.receivedIn)),
+                  ],
+                  const SizedBox(height: 10),
+                  cell(
+                    'Generated On',
+                    Text(
+                      r.date == null
+                          ? '—'
+                          : DateFormat('dd MMM yyyy, hh:mm a').format(r.date!),
+                      style: AppText.sm.copyWith(color: Tone.body),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

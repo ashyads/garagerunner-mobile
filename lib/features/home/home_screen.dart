@@ -114,7 +114,7 @@ class _Surface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: surface(radius: 20),
+      decoration: raisedSurface(radius: 20),
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(20),
@@ -317,19 +317,7 @@ class _TodayHero extends ConsumerWidget {
           stops: [0, 0.5, 1],
         ),
         border: Border.all(color: const Color(0xFF1E2A66)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x330A1238),
-            blurRadius: 32,
-            spreadRadius: -10,
-            offset: Offset(0, 18),
-          ),
-          BoxShadow(
-            color: Color(0x1A0A1238),
-            blurRadius: 3,
-            offset: Offset(0, 1),
-          ),
-        ],
+        boxShadow: raisedShadows,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
@@ -578,7 +566,7 @@ class _UpNextState extends ConsumerState<_UpNext> {
   }
 
   static Widget _paged(Booking b) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.only(bottom: 22),
     child: _UpNextCard(b),
   );
 }
@@ -811,7 +799,7 @@ class _QuickActions extends ConsumerWidget {
     ];
 
     return DecoratedBox(
-      decoration: surface(radius: 20),
+      decoration: raisedSurface(radius: 20),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: IntrinsicHeight(
@@ -1137,7 +1125,7 @@ class _MetricTile extends StatelessWidget {
     final up = metric.changePercent >= 0;
     final trend = up ? Tone.positive : Tone.negative;
     return DecoratedBox(
-      decoration: surface(),
+      decoration: raisedSurface(),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 14, 14),
         child: Column(
