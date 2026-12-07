@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 import 'clients_store.dart';
+import '../../core/names.dart';
 
 /// One page of `/customers`.
 class ClientPage {
@@ -303,7 +304,7 @@ Client clientFromJson(Map<String, dynamic> j, {required bool detail}) {
   };
   return Client(
     id: _int(j['id']) ?? 0,
-    name: _text(j['name']),
+    name: titleName(_text(j['name'])),
     phone: _text(j['phone']),
     countryCode: _text(j['countryCode']).isEmpty
         ? '+91'
@@ -381,7 +382,7 @@ Pet petFromJson(Map<String, dynamic> p) {
   final deceased = p['isDeceased'] == true || p['status'] == 'Deceased';
   return Pet(
     id: id,
-    name: _text(p['name']),
+    name: titleName(_text(p['name'])),
     species: _text(p['type']),
     breed: _named(p['breed']),
     sex: _named(p['gender']),

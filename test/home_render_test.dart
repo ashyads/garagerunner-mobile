@@ -132,5 +132,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(LucideIcons.list));
     await tester.pumpAndSettle();
+    // Offline sample day: the list cards render without overflow.
+    expect(tester.takeException(), isNull);
+    expect(find.text('PRICE'), findsWidgets);
   });
 }

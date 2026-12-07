@@ -19,6 +19,7 @@ import '../clients/clients_widgets.dart' show showFormSheet;
 import 'appointments_api.dart';
 import 'new_appointment_store.dart';
 import 'service_sheet.dart';
+import '../../core/names.dart';
 
 /// Opens New Appointment. [date] carries the day (and the slot's time,
 /// when it isn't midnight); [customerId] preselects the client.
@@ -980,8 +981,8 @@ class _PetTile extends ConsumerWidget {
     final tab = ref.watch(newAppointmentStore.select((s) => s.petTab));
     final store = ref.read(newAppointmentStore.notifier);
     final summary = [
-      pet.species,
-      pet.breed,
+      titleName(pet.species),
+      titleName(pet.breed),
       pet.sex,
       if (pet.dobKnown) DateFormat('dd MMM yyyy').format(pet.dob),
     ].where((v) => v.isNotEmpty).join(' | ');
@@ -1133,14 +1134,14 @@ class _PetFacts extends StatelessWidget {
   Widget build(BuildContext context) {
     final facts = [
       ('Name', p.name),
-      ('Breed', p.breed),
+      ('Breed', titleName(p.breed)),
       ('Color', p.color),
       ('Neutered/Spayed', p.neutered ? 'Yes' : 'No'),
       ('Sex', p.sex),
       ('D.O.B', p.dobKnown ? DateFormat('dd MMM yyyy').format(p.dob) : ''),
       ('Behaviour', p.behaviour),
       ('Blood Type', p.bloodType),
-      ('Type', p.species),
+      ('Type', titleName(p.species)),
       ('Microchip ID', p.microchip),
       ('Distinctive Marks', p.marks),
     ];

@@ -11,6 +11,7 @@ import '../../core/widgets/app_input.dart';
 import '../../core/widgets/pinned_bar.dart';
 import 'appointments_api.dart';
 import 'new_appointment_store.dart';
+import '../../core/names.dart';
 
 const _durations = [5, 15, 30, 60];
 const _pauses = [0, 5, 15, 30];
@@ -414,8 +415,8 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
                               p.id,
                               p.name,
                               subtitle: [
-                                p.species,
-                                p.breed,
+                                titleName(p.species),
+                                titleName(p.breed),
                               ].where((v) => v.isNotEmpty).join(' · '),
                             ),
                         ],

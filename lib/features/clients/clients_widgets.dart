@@ -9,6 +9,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/pinned_bar.dart';
 import 'clients_store.dart';
 import '../../core/theme/app_tone.dart';
+import '../../core/names.dart';
 
 export '../../core/theme/app_tone.dart';
 export '../../core/widgets/action_menu.dart';
@@ -92,7 +93,7 @@ class ClientAvatar extends StatelessWidget {
   }
 }
 
-IconData speciesIcon(String species) => switch (species) {
+IconData speciesIcon(String species) => switch (titleName(species)) {
   'Dog' => LucideIcons.dog,
   'Cat' => LucideIcons.cat,
   'Bird' => LucideIcons.bird,
@@ -143,7 +144,7 @@ class PetChip extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    name,
+                    titleName(name),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.xs.copyWith(
@@ -153,7 +154,7 @@ class PetChip extends StatelessWidget {
                   ),
                   if (breed.isNotEmpty)
                     Text(
-                      breed,
+                      titleName(breed),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppText.xs.copyWith(

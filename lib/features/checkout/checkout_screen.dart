@@ -17,6 +17,7 @@ import 'payment_panel.dart';
 import '../clients/client_sheets.dart' show openClientForm, openPetForm;
 import '../clients/clients_store.dart' show clientsStore;
 import '../../core/widgets/app_refresh.dart';
+import '../../core/names.dart';
 
 /// Checkout (`app/pr/checkout/page.tsx`, Checkout V2) at its mobile
 /// breakpoint: billing context, combined estimate, one card per ledger,
@@ -922,7 +923,8 @@ Future<void> _addPet(BuildContext context, WidgetRef ref, Customer c) async {
   if (client == null) return;
   ref.read(checkoutStore.notifier).syncPets(c.id, [
     for (final p in client.pets)
-      if (!p.deceased) Pet(p.id, p.name, p.breed, p.dobKnown ? p.age : ''),
+      if (!p.deceased)
+        Pet(p.id, p.name, titleName(p.breed), p.dobKnown ? p.age : ''),
   ]);
 }
 

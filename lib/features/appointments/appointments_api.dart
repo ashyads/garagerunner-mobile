@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 import '../calendar/calendar_api.dart' show bookingStatusOf, cleanText;
 import '../calendar/calendar_store.dart' show BookingStatus;
+import '../../core/names.dart';
 
 // ── Enums (web `lib/content.tsx`) ─────────────────────────
 
@@ -231,7 +232,7 @@ AppointmentDetail appointmentFromEvent(Map<String, dynamic> e) {
   final statusRaw = _str(b['status']).isNotEmpty
       ? _str(b['status'])
       : _str(e['status']);
-  final staff = _str(_map(b['teamMember'])['name']);
+  final staff = titleName(_str(_map(b['teamMember'])['name']));
   final tests = [
     for (final t
         in (_list(e['labRequestTemplateNames']).isNotEmpty
@@ -263,7 +264,7 @@ AppointmentDetail appointmentFromEvent(Map<String, dynamic> e) {
     end: parseApiTime(b['endDate']) ?? parseApiTime(e['endDate']),
     staffName: cleanText(staff),
     customerId: _int(customer['id']),
-    customerName: cleanText(_str(customer['name'])),
+    customerName: titleName(_str(customer['name'])),
     customerPhone: _str(customer['phone']),
     customerEmail: _str(customer['email']),
     customerDue: _num(e['customerDueAmount']) ?? 0,
@@ -272,9 +273,9 @@ AppointmentDetail appointmentFromEvent(Map<String, dynamic> e) {
       b['otherCustomerNote'],
     ].map(_str).where((s) => s.isNotEmpty).join(' '),
     petId: _int(pet['id']),
-    petName: cleanText(_str(pet['name'])),
-    petBreed: cleanText(_str(_map(pet['breed'])['name'])),
-    petSpecies: _str(pet['type']),
+    petName: titleName(_str(pet['name'])),
+    petBreed: titleName(_str(_map(pet['breed'])['name'])),
+    petSpecies: titleName(_str(pet['type'])),
     lines: [
       for (final d in details)
         () {
@@ -285,10 +286,10 @@ AppointmentDetail appointmentFromEvent(Map<String, dynamic> e) {
               _int(d['quantity']) ??
               (duration / (base == 0 ? 30 : base)).round().clamp(1, 99);
           final price = _num(d['price']) ?? 0;
-          final member = _str(_map(d['teamMember'])['name']);
+          final member = titleName(_str(_map(d['teamMember'])['name']));
           return AppointmentLine(
             id: _int(d['id']) ?? 0,
-            serviceName: cleanText(_str(service['name'])),
+            serviceName: titleName(_str(service['name'])),
             quantity: qty,
             amount: _num(d['totalPrice']) ?? price * qty,
             staffName: cleanText(member.isNotEmpty ? member : staff),
@@ -311,7 +312,7 @@ AppointmentDetail appointmentFromEvent(Map<String, dynamic> e) {
     products: [
       for (final p in _maps(b['products']))
         AppointmentProduct(
-          cleanText(_str(_map(p['product'])['name'])),
+          titleName(_str(_map(p['product'])['name'])),
           _str(_map(p['product'])['sku']),
           _num(p['quantity']) ?? 0,
           _num(p['price']) ?? 0,
@@ -413,7 +414,7 @@ EditableBooking editableFromJson(Map<String, dynamic> b) {
             return EditableLine(
               service: ServiceItem(
                 id: serviceId,
-                name: cleanText(_str(service['name'])),
+                name: titleName(_str(service['name'])),
                 price: _num(service['price']) ?? 0,
                 duration: _int(service['duration']) ?? duration,
                 pauseDuration: _int(service['pauseDuration']) ?? 0,
@@ -421,9 +422,9 @@ EditableBooking editableFromJson(Map<String, dynamic> b) {
                 addressNeeded: _map(service['meta'])['isAddressNeeded'] == true,
               ),
               petId: _int(pet['id']) ?? 0,
-              petName: cleanText(_str(pet['name'])),
+              petName: titleName(_str(pet['name'])),
               memberId: _int(member['id']) ?? _int(staff['id']) ?? 0,
-              memberName: cleanText(
+              memberName: titleName(
                 _str(member['name']).isNotEmpty
                     ? _str(member['name'])
                     : _str(staff['name']),
@@ -618,7 +619,7 @@ class AppointmentsApi {
         if (_int(m['id']) case final id?)
           TeamMember(
             id: id,
-            name: cleanText(_str(m['name'])),
+            name: titleName(_str(m['name'])),
             memberPrice: _num(m['memberPrice']),
             canBook: m['canBook'] != false,
             servicePrices: {
@@ -667,7 +668,7 @@ class AppointmentsApi {
       for (final m in _maps(data['members']))
         if (m['isAvailable'] != true)
           AvailabilityConflict(
-            name: cleanText(_str(m['name'])),
+            name: titleName(_str(m['name'])),
             overlapping: m['overlappingAppointment'] == true,
             blocked: m['blockedTime'] == true,
             outOfShift: m['outOfShift'] == true,
@@ -721,7 +722,7 @@ class AppointmentsApi {
     final meta = _map(s['meta']);
     return ServiceItem(
       id: id,
-      name: cleanText(_str(s['name'])),
+      name: titleName(_str(s['name'])),
       price: _effectivePrice(price, _map(s['discount'])),
       duration: _int(s['duration']) ?? 30,
       pauseDuration: _int(s['pauseDuration']) ?? 0,

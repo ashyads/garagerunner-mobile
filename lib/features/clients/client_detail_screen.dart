@@ -14,6 +14,7 @@ import 'clients_widgets.dart';
 import 'pet_detail_screen.dart';
 import '../../core/widgets/status_bar.dart';
 import '../../core/widgets/app_refresh.dart';
+import '../../core/names.dart';
 
 /// Client profile (`app/pr/customers/[id]/page.tsx`): hero with contact
 /// actions and money, then Overview / Client Activity / Pets.
@@ -1404,7 +1405,7 @@ class _PetCard extends StatelessWidget {
                             ],
                           ),
                           Text(
-                            '${p.species} · ${p.breed}',
+                            '${titleName(p.species)} · ${titleName(p.breed)}',
                             style: AppText.sm.copyWith(
                               color: AppColors.slate500,
                             ),

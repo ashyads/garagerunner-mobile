@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 import 'calendar_store.dart';
+import '../../core/names.dart';
 
 /// Calendar endpoints used by the web dashboard (`CalendarSimple.tsx`,
 /// `useCalendarEventsStore.ts`, `membersApi.ts`, `notificationsApi.ts`).
@@ -35,7 +36,7 @@ class CalendarApi {
     return [
       for (final m in _list(res))
         if (int.tryParse('${m['id']}') case final id?)
-          StaffMember(id, cleanText('${m['name'] ?? ''}')),
+          StaffMember(id, titleName('${m['name'] ?? ''}')),
     ];
   }
 
@@ -77,10 +78,10 @@ Booking? bookingFromJson(Map<String, dynamic> e) {
     durationMin: end == null
         ? 30
         : end.difference(start).inMinutes.clamp(5, 24 * 60),
-    petName: cleanText('${pet['name'] ?? ''}'),
-    petBreed: cleanText('${pet['breed'] ?? ''}'),
-    clientName: cleanText('${customer['name'] ?? ''}'),
-    service: services.map((s) => cleanText('$s')).join(', '),
+    petName: titleName('${pet['name'] ?? ''}'),
+    petBreed: titleName('${pet['breed'] ?? ''}'),
+    clientName: titleName('${customer['name'] ?? ''}'),
+    service: services.map((s) => titleName('$s')).join(', '),
     staffId: int.tryParse('${e['memberId'] ?? ''}') ?? 0,
     status: bookingStatusOf(e['status']),
     price: total is num ? total.round() : 0,

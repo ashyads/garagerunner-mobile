@@ -13,6 +13,7 @@ import '../../core/api/api_client.dart' show ApiException;
 import 'clients_api.dart' show DeceasedImpact, petSpeciesApi;
 import 'pet_actions.dart';
 import 'clients_widgets.dart';
+import '../../core/names.dart';
 
 /// Every drawer and dialog of the clients pages, as bottom sheets.
 
@@ -146,7 +147,7 @@ void openFiltersSheet(BuildContext context, WidgetRef ref) {
               children: [
                 for (final sp in s.allSpecies)
                   ChoiceChipX(
-                    label: sp,
+                    label: titleName(sp),
                     icon: speciesIcon(sp),
                     selected: f.species.contains(sp),
                     onTap: () {
@@ -178,7 +179,7 @@ void openFiltersSheet(BuildContext context, WidgetRef ref) {
               children: [
                 for (final b in breeds)
                   ChoiceChipX(
-                    label: b,
+                    label: titleName(b),
                     selected: f.breeds.contains(b),
                     onTap: () => edit(copy(breeds: toggle(f.breeds, b))),
                   ),
@@ -2151,7 +2152,10 @@ void openMergeSheet(
                 contentPadding: EdgeInsets.zero,
                 leading: PetAvatar(pet: p, size: 38),
                 title: Text(p.name, style: AppText.sm),
-                subtitle: Text('${p.breed} · ${p.age}', style: AppText.xs),
+                subtitle: Text(
+                  '${titleName(p.breed)} · ${p.age}',
+                  style: AppText.xs,
+                ),
                 trailing: Icon(
                   d['into'] == p.id
                       ? LucideIcons.circleCheck

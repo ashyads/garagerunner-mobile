@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
-import '../calendar/calendar_api.dart' show cleanText;
+import '../../core/names.dart';
 
 /// One row of the Invoices list (`InvoiceListItem`).
 class InvoiceRow {
@@ -365,7 +365,7 @@ ReceiptRow? receiptRowFromJson(Map<String, dynamic> r) {
     amount: _num(r['amount']) ?? 0,
     kind: typeLabel,
     date: parseApiTime(r['reissuedAt'] ?? r['generatedOn']),
-    clientName: cleanText(_str(_map(r['client'])['name'])),
+    clientName: titleName(_str(_map(r['client'])['name'])),
     invoices: refs.isEmpty ? '—' : refs,
     method: _str(r['method']),
     receivedIn: _str(r['receivedIn']),
@@ -391,18 +391,18 @@ InvoiceRow? invoiceRowFromJson(Map<String, dynamic> r) {
         ? _str(r['statusLabel'])
         : _str(r['status']),
     amount: _num(r['salePrice']) ?? 0,
-    customerName: cleanText(_str(customer['name'])),
+    customerName: titleName(_str(customer['name'])),
     customerPhone: _str(customer['phone']),
-    petName: cleanText(_str(pet['name'])),
-    petBreed: cleanText(breed is Map ? _str(breed['name']) : _str(breed)),
+    petName: titleName(_str(pet['name'])),
+    petBreed: titleName(breed is Map ? _str(breed['name']) : _str(breed)),
     bookingId: _str(r['appointmentBookingId']),
     appointmentDate: parseApiTime(r['appointmentDate']),
     createdAt: parseApiTime(r['createdAt'] ?? r['issueDate']),
     paymentModes: paymentModesLabel(r),
-    generatedBy: cleanText(_str(r['generatedBy'])),
+    generatedBy: titleName(_str(r['generatedBy'])),
     rawStatus: _str(r['status']),
     countryCode: _str(customer['countryCode']),
-    petType: _str(pet['type']),
+    petType: titleName(_str(pet['type'])),
     paid: _num(_map(r['paymentBreakup'])['paidAmount']) ?? 0,
     due: _num(_map(r['paymentBreakup'])['dueAmount']) ?? 0,
     credit: _num(_map(r['paymentBreakup'])['creditApplied']) ?? 0,

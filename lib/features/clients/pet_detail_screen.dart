@@ -12,6 +12,7 @@ import 'pet_actions.dart';
 import 'clients_widgets.dart';
 import '../../core/widgets/status_bar.dart';
 import '../../core/widgets/app_refresh.dart';
+import '../../core/names.dart';
 
 /// A pet inside the client page (the web's expanded pet timeline):
 /// Pet Profile, Appointment History, Medical Records, Documents, Receipts.
@@ -301,7 +302,7 @@ class _PetHero extends ConsumerWidget {
                       ],
                     ),
                     Text(
-                      '${p.species} · ${p.breed}',
+                      '${titleName(p.species)} · ${titleName(p.breed)}',
                       style: AppText.sm.copyWith(color: Colors.white70),
                     ),
                     const SizedBox(height: 6),
@@ -537,8 +538,8 @@ class _Profile extends StatelessWidget {
           child: InfoGrid(
             tiles: [
               InfoTile(label: 'Name', value: p.name),
-              InfoTile(label: 'Species', value: p.species),
-              InfoTile(label: 'Breed', value: p.breed),
+              InfoTile(label: 'Species', value: titleName(p.species)),
+              InfoTile(label: 'Breed', value: titleName(p.breed)),
               InfoTile(label: 'Sex', value: p.sex),
               InfoTile(
                 label: 'Age/D.O.B',

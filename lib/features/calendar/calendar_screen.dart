@@ -19,6 +19,7 @@ import '../shell/nav_config.dart';
 import '../shell/navigation.dart';
 import 'calendar_store.dart';
 import '../clients/clients_screen.dart' show createClient;
+import '../clients/clients_widgets.dart' show ClientAvatar, PetChip;
 import '../appointments/appointment_detail_screen.dart' show openAppointment;
 import '../appointments/new_appointment_screen.dart' show openNewAppointment;
 
@@ -801,6 +802,9 @@ class _Agenda extends ConsumerWidget {
   }
 }
 
+/// One appointment in the list view, in the invoice card's three bands:
+/// the visit (service, status, time and length), who it's for (client and
+/// pet), and a tinted strip with the price and the staff member.
 class _AgendaCard extends ConsumerWidget {
   const _AgendaCard({required this.booking, required this.onTap});
 
@@ -813,120 +817,177 @@ class _AgendaCard extends ConsumerWidget {
     final staff = ref.watch(
       calendarStore.select((s) => s.staffById(b.staffId)),
     );
+    final cancelled = b.status == BookingStatus.cancelled;
+    final end = b.start.add(Duration(minutes: b.durationMin));
+    final time = DateFormat('h:mm a');
+    final meta = AppText.xs.copyWith(color: Tone.muted);
 
-    return AppCard(
-      padding: EdgeInsets.zero,
-      onTap: onTap,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: 4,
-              decoration: BoxDecoration(
-                color: b.status.colors.foreground,
-                borderRadius: const BorderRadius.horizontal(
-                  left: Radius.circular(AppRadius.xl),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 14, 0, 14),
-              child: SizedBox(
-                width: 62,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      DateFormat('h:mm').format(b.start),
-                      style: AppText.base.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.gray900,
+    return Opacity(
+      opacity: cancelled ? 0.7 : 1,
+      child: Container(
+        decoration: raisedSurface(),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ── The visit ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              b.service.isEmpty ? 'Appointment' : b.service,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.base.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: Tone.ink,
+                                decoration: cancelled
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          StatusBadge(
+                            label: b.status.label,
+                            colors: b.status.colors,
+                          ),
+                        ],
                       ),
-                    ),
-                    Text(
-                      DateFormat('a').format(b.start),
-                      style: AppText.xs.copyWith(color: AppColors.gray500),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${b.durationMin} min',
-                      style: AppText.xs.copyWith(color: AppColors.gray400),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            LucideIcons.clock3,
+                            size: 12,
+                            color: Tone.faint,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '${time.format(b.start)} – ${time.format(end)}'
+                              '  ·  ${b.durationMin} min',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: meta.copyWith(fontFeatures: tabular),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
-            const VerticalDivider(width: 1, color: AppColors.gray200),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            b.petName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.base.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.gray900,
-                              decoration: b.status == BookingStatus.cancelled
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                          ),
-                        ),
-                        StatusBadge(
-                          label: b.status.label,
-                          colors: b.status.colors,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${b.service} · ${b.petBreed}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.sm.copyWith(color: AppColors.gray600),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(
-                          LucideIcons.user,
-                          size: 13,
-                          color: AppColors.gray400,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            '${b.clientName}'
-                            '${staff == null ? '' : '  ·  ${staff.name}'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.xs.copyWith(
-                              color: AppColors.gray500,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          _rupees(b.price),
+
+                // ── Who it's for ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Row(
+                    children: [
+                      ClientAvatar(
+                        name: b.clientName.isEmpty ? '?' : b.clientName,
+                        size: 40,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          b.clientName.isEmpty ? 'Walk-in' : b.clientName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppText.sm.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.gray900,
+                            fontWeight: FontWeight.w700,
+                            color: Tone.ink,
+                          ),
+                        ),
+                      ),
+                      if (b.petName.isNotEmpty) ...[
+                        const SizedBox(width: 10),
+                        PetChip(
+                          name: b.petName,
+                          breed: b.petBreed,
+                          maxWidth: 140,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+                // ── Price and staff ──
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF8F9FB),
+                    border: Border(top: BorderSide(color: Tone.hairline)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'PRICE',
+                              style: AppText.xs.copyWith(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                                color: Tone.faint,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _rupees(b.price),
+                              style: AppText.lg.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: Tone.ink,
+                                fontFeatures: tabular,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (staff != null) ...[
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                LucideIcons.stethoscope,
+                                size: 13,
+                                color: Tone.muted,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  staff.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.xs.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: Tone.body,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

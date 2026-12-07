@@ -1,3 +1,5 @@
+import '../../core/names.dart';
+
 /// A workspace the user belongs to (`user.workspaces[]` on the web).
 class Workspace {
   const Workspace({
@@ -61,7 +63,7 @@ class AuthUser {
 
   factory AuthUser.fromJson(Map<String, dynamic> j) => AuthUser(
     id: '${j['id'] ?? ''}',
-    name: _str(j['name']) ?? '',
+    name: titleName(_str(j['name']) ?? ''),
     email: _str(j['email']),
     phone: _str(j['phone']),
     roles: _strings(j['roles']),

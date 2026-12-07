@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 import '../appointments/appointments_api.dart' show AppointmentChannel;
-import '../calendar/calendar_api.dart' show cleanText;
 import 'checkout_store.dart';
+import '../../core/names.dart';
 
 /// Checkout's calls, as the web makes them when it opens with
 /// `?appointmentId=` (`loadAppointmentCheckoutDetails`).
@@ -130,7 +130,7 @@ class CheckoutApi {
             number: _str(d['invoiceNumber']),
             date: parseApiTime(d['createdAt']) ?? DateTime.now(),
             balanceDue: _num(d['balanceDue']) ?? 0,
-            petName: _blank(_map(d['petInfo'])['name']),
+            petName: _blank(titleName(_str(_map(d['petInfo'])['name']))),
             bookingNumber: _blank(_map(d['appointment'])['bookingNumber']),
           ),
     ];
@@ -227,8 +227,8 @@ AppointmentBill appointmentBillFromJson(Map<String, dynamic> d) {
 
   Pet petOf(Map<String, dynamic> p) => Pet(
     _int(p['id']) ?? 0,
-    cleanText(_str(p['name'])),
-    cleanText(_str(_map(p['breed'])['name'])),
+    titleName(_str(p['name'])),
+    titleName(_str(_map(p['breed'])['name'])),
     _str(p['age']),
   );
 
@@ -241,7 +241,7 @@ AppointmentBill appointmentBillFromJson(Map<String, dynamic> d) {
   final staff = <int, String>{};
   void addStaff(Map<String, dynamic> m) {
     if (_int(m['id']) case final id?) {
-      staff[id] = cleanText(_str(m['name']));
+      staff[id] = titleName(_str(m['name']));
     }
   }
 
@@ -253,7 +253,7 @@ AppointmentBill appointmentBillFromJson(Map<String, dynamic> d) {
     final rate = _num(p['price']) ?? _num(x['price']) ?? 0;
     return BillLine(
       type: ItemType.product,
-      name: cleanText(_str(p['name'])).ifEmpty('Unknown Product'),
+      name: titleName(_str(p['name'])).ifEmpty('Unknown Product'),
       qty: _num(x['quantity']) ?? 1,
       rate: rate,
       mrp: _num(p['mrp']) ?? rate,
@@ -277,7 +277,7 @@ AppointmentBill appointmentBillFromJson(Map<String, dynamic> d) {
           final rate = _num(x['price']) ?? _num(s['price']) ?? 0;
           return BillLine(
             type: ItemType.service,
-            name: cleanText(_str(s['name'])).ifEmpty('Unknown Service'),
+            name: titleName(_str(s['name'])).ifEmpty('Unknown Service'),
             qty: _num(x['quantity']) ?? 1,
             rate: rate,
             discount: x['isPrepaid'] == true || prepaidByApp
@@ -304,7 +304,7 @@ AppointmentBill appointmentBillFromJson(Map<String, dynamic> d) {
         ? null
         : Customer(
             id: '$customerId',
-            name: cleanText(_str(c['name'])),
+            name: titleName(_str(c['name'])),
             phone: _str(c['phone']),
             email: _str(c['email']),
             pets: pets,
