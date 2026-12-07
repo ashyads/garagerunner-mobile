@@ -9,12 +9,18 @@ import '../../core/widgets/common.dart';
 import '../auth/auth_store.dart';
 import '../calendar/calendar_screen.dart';
 import '../session/session_store.dart';
+import '../session/workspace_api.dart';
+import 'nav_access.dart';
+import 'workspace_switcher.dart';
 import 'nav_config.dart';
 import 'navigation.dart';
 import 'shell_store.dart';
 import '../../core/widgets/status_bar.dart';
 import '../clients/clients_screen.dart' show createClient;
 import '../../core/widgets/action_menu.dart';
+import '../settings/attendance_actions.dart';
+import '../settings/settings_store.dart';
+import '../settings/settings_widgets.dart' show fmtTime;
 
 /// The full menu, in the desktop sidebar's navy (`AppSidebar.tsx` at `lg`)
 /// laid out like the Garage dashboard's full-screen mobile menu: workspace
@@ -26,6 +32,7 @@ class AppMenuDrawer extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shell = ref.watch(shellStore);
     final active = shell.activeDestination;
+    final nav = ref.watch(mainNavProvider);
 
     return StatusBarStyle(
       light: true,
@@ -69,7 +76,7 @@ class AppMenuDrawer extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      for (final entry in mainNav)
+                      for (final entry in nav)
                         _NavItem(
                           entry: entry,
                           active:
@@ -90,10 +97,6 @@ class AppMenuDrawer extends ConsumerWidget {
     );
   }
 }
-
-void _soon(BuildContext context, String what) => ScaffoldMessenger.of(
-  context,
-).showSnackBar(SnackBar(content: Text('$what is not connected yet')));
 
 /// Square icon tile: #3244F9 with a glow when active, faint white otherwise.
 class _IconTile extends StatelessWidget {
@@ -189,7 +192,7 @@ class _WorkspaceCard extends ConsumerWidget {
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => _soon(context, 'Workspace switching'),
+        onTap: () => openWorkspaceSwitcher(context),
         child: Ink(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -206,21 +209,10 @@ class _WorkspaceCard extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      _initials(s.workspaceName),
-                      style: AppText.sm.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
+                  WorkspaceBadge(
+                    name: s.workspaceName,
+                    logo: ref.watch(workspaceLogoProvider).value,
+                    onDark: true,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -270,19 +262,53 @@ class _WorkspaceCard extends ConsumerWidget {
       ),
     );
   }
-
-  static String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
 }
 
-/// Attendance row (`CheckInControl` sidebar variant).
-class _CheckIn extends StatelessWidget {
+/// Today's attendance in the menu: tap the pill to check in / out (with
+/// location), or the row for the attendance sheet with the timer.
+class _CheckIn extends ConsumerWidget {
   const _CheckIn();
 
+  static const _checkInGreen = Color(0xFF007A33);
+  static const _checkOutRed = Color(0xFF7F0C1B);
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final day = ref.watch(settingsStore.select((s) => s.today()));
+    final busy = ref.watch(attendanceBusy);
+    final state = todayState(day);
+    final white80 = Colors.white.withValues(alpha: 0.8);
+
+    final Widget status = switch (state) {
+      TodayState.notIn => Text(
+        'Not checked in',
+        style: AppText.sm.copyWith(color: white80),
+      ),
+      TodayState.checkedIn => Row(
+        children: [
+          Flexible(
+            child: Text(
+              'Checked in · ',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.sm.copyWith(color: white80),
+            ),
+          ),
+          ElapsedClock(
+            from: day!.checkIn!,
+            style: AppText.sm.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+      TodayState.checkedOut => Text(
+        'Checked out at ${fmtTime(day!.checkOut!)}',
+        style: AppText.sm.copyWith(color: white80),
+      ),
+    };
+
     return Material(
       color: Colors.white.withValues(alpha: 0.06),
       shape: RoundedRectangleBorder(
@@ -291,7 +317,7 @@ class _CheckIn extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => _soon(context, 'Attendance'),
+        onTap: () => openAttendanceSheet(context, ref),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
@@ -300,47 +326,63 @@ class _CheckIn extends StatelessWidget {
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.35),
+                  color: state == TodayState.notIn
+                      ? Colors.white.withValues(alpha: 0.35)
+                      : AppColors.emerald500,
                   shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Not checked in',
-                  style: AppText.sm.copyWith(
-                    color: Colors.white.withValues(alpha: 0.8),
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.emerald500,
+              Expanded(child: status),
+              if (state != TodayState.checkedOut)
+                Material(
+                  color:
+                      (state == TodayState.notIn ? _checkInGreen : _checkOutRed)
+                          .withValues(alpha: busy ? 0.55 : 1),
                   borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      LucideIcons.logIn,
-                      size: 14,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Check in',
-                      style: AppText.xs.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: busy ? null : () => markAttendance(context, ref),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            busy
+                                ? LucideIcons.locateFixed
+                                : state == TodayState.notIn
+                                ? LucideIcons.logIn
+                                : LucideIcons.logOut,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            busy
+                                ? 'Locating…'
+                                : state == TodayState.notIn
+                                ? 'Check in'
+                                : 'Check out',
+                            style: AppText.xs.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
+                )
+              else
+                const Icon(
+                  LucideIcons.circleCheck,
+                  size: 18,
+                  color: AppColors.emerald500,
                 ),
-              ),
             ],
           ),
         ),
@@ -649,7 +691,7 @@ class _Footer extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          for (final e in othersNav) ...[
+          for (final e in ref.watch(othersNavProvider)) ...[
             tile(
               icon: e.icon,
               label: e.title == 'Help Center' ? 'Help' : e.title,

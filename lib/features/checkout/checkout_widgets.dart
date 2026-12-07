@@ -202,7 +202,7 @@ class NumberBox extends StatelessWidget {
           enabledBorder: border,
           disabledBorder: border,
           focusedBorder: border.copyWith(
-            borderSide: const BorderSide(color: AppColors.blue600),
+            borderSide: const BorderSide(color: AppColors.blue500),
           ),
           suffixIconConstraints: const BoxConstraints(
             minWidth: 36,
@@ -278,36 +278,30 @@ class GhostAddButton extends StatelessWidget {
   }
 }
 
-/// Raised "3D" surface used across checkout: a soft ambient shadow, a
-/// tight contact shadow and a solid bottom lip, so cards read as physical
-/// tiles sitting on the page.
+/// Checkout card surface, as the web draws it: `border border-slate-200`
+/// (or [border]) on [color] with Tailwind's `shadow-sm`.
 BoxDecoration raisedDecoration({
   Color color = AppColors.white,
-  double radius = 20,
-  double depth = 1,
-  Color lip = const Color(0xFFD9E0EA),
+  double radius = 16,
   Color? border,
 }) => BoxDecoration(
   color: color,
   borderRadius: BorderRadius.circular(radius),
-  border: Border.all(color: border ?? const Color(0xFFE6EBF2)),
-  boxShadow: [
+  border: Border.all(color: border ?? AppColors.slate200),
+  boxShadow: const [
+    // shadow-sm: 0 1px 3px 0 / 0 1px 2px -1px rgb(0 0 0 / 0.1).
+    BoxShadow(color: Color(0x1A000000), blurRadius: 3, offset: Offset(0, 1)),
     BoxShadow(
-      color: const Color(0xFF0F172B).withValues(alpha: 0.10 * depth),
-      blurRadius: 32 * depth,
-      spreadRadius: -10,
-      offset: Offset(0, 16 * depth),
+      color: Color(0x1A000000),
+      blurRadius: 2,
+      spreadRadius: -1,
+      offset: Offset(0, 1),
     ),
-    BoxShadow(
-      color: const Color(0xFF0F172B).withValues(alpha: 0.06),
-      blurRadius: 4,
-      offset: const Offset(0, 1),
-    ),
-    BoxShadow(color: lip, offset: Offset(0, 3 * depth)),
   ],
 );
 
-/// The big checkout card: raised, 20px radius.
+/// The big checkout card (`rounded-2xl border-slate-200 bg-white
+/// shadow-sm`).
 class CheckoutCard extends StatelessWidget {
   const CheckoutCard({
     super.key,
@@ -323,21 +317,22 @@ class CheckoutCard extends StatelessWidget {
     return Container(
       decoration: raisedDecoration(),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(19),
+        borderRadius: BorderRadius.circular(15),
         child: Padding(padding: padding, child: child),
       ),
     );
   }
 }
 
-/// Coloured header band with a glossy top sheen and soft decorative
-/// rings, used on ledger and payment cards.
+/// Header band of the ledger and payment cards: a solid colour
+/// (`bg-[#0d945a]`) or a left-to-right gradient
+/// (`bg-gradient-to-r from-blue-700 to-indigo-900`).
 class GlossyHeader extends StatelessWidget {
   const GlossyHeader({
     super.key,
     required this.colors,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = const EdgeInsets.all(16),
   });
 
   final List<Color> colors;
@@ -346,44 +341,13 @@ class GlossyHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget ring(double size, double alpha) => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.white.withValues(alpha: alpha),
-      ),
-    );
     return Container(
+      padding: padding,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: colors,
-        ),
+        color: colors.length == 1 ? colors.first : null,
+        gradient: colors.length > 1 ? LinearGradient(colors: colors) : null,
       ),
-      child: Stack(
-        children: [
-          Positioned(right: -40, top: -50, child: ring(150, 0.08)),
-          Positioned(right: 40, bottom: -70, child: ring(110, 0.06)),
-          // Top sheen.
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.center,
-                  colors: [
-                    AppColors.white.withValues(alpha: 0.16),
-                    AppColors.white.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Padding(padding: padding, child: child),
-        ],
-      ),
+      child: child,
     );
   }
 }

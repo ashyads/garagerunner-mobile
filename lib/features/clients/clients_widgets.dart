@@ -3,8 +3,10 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/pinned_bar.dart';
 import '../checkout/checkout_widgets.dart' show raisedDecoration;
 import 'clients_store.dart';
 import '../../core/theme/app_tone.dart';
@@ -273,7 +275,7 @@ class SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: raisedDecoration(radius: 18, depth: 0.6),
+      decoration: raisedDecoration(radius: 16),
       padding: padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -506,14 +508,11 @@ class _DangerButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: SizedBox(
-          height: 40,
+          height: AppSize.button,
           child: Center(
             child: Text(
               label,
-              style: AppText.sm.copyWith(
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
+              style: AppText.buttonPositive.copyWith(color: Colors.white),
             ),
           ),
         ),
@@ -644,61 +643,96 @@ Future<T?> showFormSheet<T>(
               ],
             ),
           ),
-          Flexible(
-            fit: tall ? FlexFit.tight : FlexFit.loose,
-            child: ColoredBox(
-              color: canvas ? Tone.canvas : Colors.white,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                child: body(sheet),
+          if (tall)
+            // The form scrolls behind the pinned Cancel / primary bar.
+            Expanded(
+              child: PinnedBarLayout(
+                background: canvas ? Tone.canvas : Colors.white,
+                bar: primary == null
+                    ? null
+                    : PinnedActionBar(
+                        child: _FormSheetActions(
+                          sheet: sheet,
+                          primary: primary,
+                          canSubmit: canSubmit,
+                          onSubmit: onSubmit,
+                        ),
+                      ),
+                body: Builder(
+                  builder: (inner) => SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      16,
+                      16,
+                      pinnedBarInset(inner),
+                    ),
+                    child: body(sheet),
+                  ),
+                ),
+              ),
+            )
+          else ...[
+            Flexible(
+              child: ColoredBox(
+                color: canvas ? Tone.canvas : Colors.white,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                  child: body(sheet),
+                ),
               ),
             ),
-          ),
-          if (primary != null)
-            Container(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                12,
-                16,
-                12 + MediaQuery.paddingOf(sheet).bottom,
+            if (primary != null)
+              PinnedActionBar(
+                child: _FormSheetActions(
+                  sheet: sheet,
+                  primary: primary,
+                  canSubmit: canSubmit,
+                  onSubmit: onSubmit,
+                ),
               ),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: const Border(top: BorderSide(color: Tone.hairline)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Tone.navy.withValues(alpha: 0.05),
-                    blurRadius: 16,
-                    offset: const Offset(0, -4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: AppButton.negative(
-                      label: 'Cancel',
-                      expand: true,
-                      onPressed: () => Navigator.of(sheet).pop(),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: _SubmitButton(
-                      label: primary,
-                      canSubmit: canSubmit,
-                      onSubmit: onSubmit,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          ],
         ],
       ),
     ),
   ),
 );
+
+/// Cancel + primary pair in a [showFormSheet] footer.
+class _FormSheetActions extends StatelessWidget {
+  const _FormSheetActions({
+    required this.sheet,
+    required this.primary,
+    this.canSubmit,
+    this.onSubmit,
+  });
+
+  final BuildContext sheet;
+  final String primary;
+  final bool Function()? canSubmit;
+  final VoidCallback? onSubmit;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: AppButton.negative(
+          label: 'Cancel',
+          expand: true,
+          onPressed: () => Navigator.of(sheet).pop(),
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        flex: 2,
+        child: _SubmitButton(
+          label: primary,
+          canSubmit: canSubmit,
+          onSubmit: onSubmit,
+        ),
+      ),
+    ],
+  );
+}
 
 /// White grouped panel inside a [showFormSheet] body: uppercase label,
 /// optional trailing widget, then the fields.

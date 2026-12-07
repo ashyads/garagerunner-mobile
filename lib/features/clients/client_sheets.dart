@@ -9,6 +9,9 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/app_input.dart';
 import 'clients_store.dart';
+import '../../core/api/api_client.dart' show ApiException;
+import 'clients_api.dart' show DeceasedImpact, petSpeciesApi;
+import 'pet_actions.dart';
 import 'clients_widgets.dart';
 
 /// Every drawer and dialog of the clients pages, as bottom sheets.
@@ -299,7 +302,6 @@ void openAdvanceSheet(BuildContext context, WidgetRef ref, int clientId) {
             clearances: (d['balanceOut'] as bool? ?? false) ? clear : const {},
           );
       Navigator.of(context).pop();
-      toast(context, 'Advance of ${rupees(amount)} added');
     },
     body: (_) => Consumer(
       builder: (context, ref, _) {
@@ -538,11 +540,6 @@ void openAddToGroupSheet(
       }
       ref.read(clientsStore.notifier).addToGroups(clientIds, groups);
       Navigator.of(context).pop();
-      toast(
-        context,
-        '${clientIds.length} client${clientIds.length == 1 ? '' : 's'} '
-        'added to ${groups.length} group${groups.length == 1 ? '' : 's'}',
-      );
     },
     body: (sheet) => Consumer(
       builder: (context, ref, _) {
@@ -800,7 +797,6 @@ Future<int?> openClientForm(
             groupIds: d['groups'] as Set<int>,
           );
       Navigator.of(context).pop();
-      toast(context, client == null ? 'Client created' : 'Client updated');
     },
     body: (_) => Consumer(
       builder: (context, ref, _) {
@@ -1032,26 +1028,51 @@ void openAddressForm(
 
 // ── Add New Pet (`PetForm`) ──────────────────────────────────────────────
 
-void openPetForm(BuildContext context, WidgetRef ref, int clientId) {
-  const id = 'pet-new';
+/// Add a pet to [clientId], or edit [pet] when given (pre-filled, saved in
+/// place with its records kept).
+void openPetForm(
+  BuildContext context,
+  WidgetRef ref,
+  int clientId, {
+  Pet? pet,
+}) {
+  final id = pet == null ? 'pet-new' : 'pet-edit-${pet.id}';
   final owner = ref.read(clientsStore).byId(clientId);
+  String num(double v) =>
+      v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1);
   final draft = ref.read(draftStore(id).notifier)
-    ..reset({
-      'species': 'Dog',
-      'breed': '',
-      'sex': 'Male',
-      'neutered': false,
-      'dob': null,
-    });
+    ..reset(
+      pet == null
+          ? {
+              'species': 'Dog',
+              'breed': '',
+              'sex': 'Male',
+              'neutered': false,
+              'dob': null,
+            }
+          : {
+              'name': pet.name,
+              'species': pet.species.isEmpty ? 'Dog' : pet.species,
+              'breed': pet.breed,
+              'sex': pet.sex.isEmpty ? 'Male' : pet.sex,
+              'neutered': pet.neutered,
+              'dob': pet.dobKnown ? pet.dob : null,
+              'weight': pet.weightKg > 0 ? num(pet.weightKg) : '',
+              'color': pet.color,
+              'chip': pet.microchip,
+            },
+    );
+  ref.read(petMastersStore.notifier).ensure();
   showFormSheet<void>(
     context,
-    title: 'Add New Pet',
+    title: pet == null ? 'Add New Pet' : 'Edit ${pet.name}',
     subtitle: owner == null ? null : 'For ${owner.name}',
-    icon: LucideIcons.pawPrint,
+    icon: pet == null ? LucideIcons.pawPrint : LucideIcons.squarePen,
     canvas: true,
-    primary: 'Add Pet',
-    onSubmit: () {
+    primary: pet == null ? 'Add Pet' : 'Save Changes',
+    onSubmit: () async {
       final d = ref.read(draftStore(id));
+      if (d['_busy'] == true) return;
       if (_s(d, 'name').trim().isEmpty) {
         draft.set('_error', 'Pet name is required.');
         return;
@@ -1060,38 +1081,63 @@ void openPetForm(BuildContext context, WidgetRef ref, int clientId) {
         draft.set('_error', 'Pick a breed.');
         return;
       }
-      final store = ref.read(clientsStore.notifier);
-      final petId = store.newId();
-      store.addPet(
+      draft.setAll({'_busy': true, '_error': null});
+      final err = await savePet(
+        ref,
         clientId,
-        Pet(
-          id: petId,
+        PetFields(
           name: _s(d, 'name').trim(),
           species: _s(d, 'species'),
           breed: _s(d, 'breed'),
           sex: _s(d, 'sex'),
-          dob: (d['dob'] as DateTime?) ?? DateTime.now(),
-          weightKg: _n(d, 'weight') ?? 0,
-          color: _s(d, 'color'),
-          avatar: avatarColors[petId % avatarColors.length],
+          dob: d['dob'] as DateTime?,
+          weightKg: _n(d, 'weight'),
+          color: _s(d, 'color').trim(),
           neutered: d['neutered'] as bool,
-          microchip: _s(d, 'chip'),
+          microchip: _s(d, 'chip').trim(),
         ),
+        existing: pet,
       );
+      if (!context.mounted) return;
+      if (err != null) {
+        draft.setAll({'_busy': false, '_error': err});
+        return;
+      }
       Navigator.of(context).pop();
-      toast(context, '${_s(d, 'name').trim()} added');
     },
     body: (_) => Consumer(
       builder: (context, ref, _) {
         final d = ref.watch(draftStore(id));
+        // The API's lists when signed in; the app's own lists offline.
+        final m = ref.watch(petMastersStore);
         final species = _s(d, 'species');
         final breed = _s(d, 'breed');
+        final color = _s(d, 'color');
+        final sex = _s(d, 'sex');
         final name = _s(d, 'name').trim();
         final dob = d['dob'] as DateTime?;
+        final speciesList = m.ready ? petSpeciesApi : speciesOptions;
+        final breedList = m.ready
+            ? m.breeds(species)
+            : breedOptions[species] ?? const <String>[];
+        final sexList = m.ready && m.sexes.isNotEmpty
+            ? m.sexes
+            : const ['Male', 'Female'];
+        final colorList = m.ready ? m.colors(species) : const <String>[];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _FormError(d['_error'] as String?),
+            if (m.loading)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+            if (d['_busy'] == true)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
             _PreviewCard(
               avatar: _EmptyAvatar(speciesIcon(species), filled: true),
               title: name.isEmpty ? 'New pet' : name,
@@ -1123,12 +1169,24 @@ void openPetForm(BuildContext context, WidgetRef ref, int clientId) {
                         required: true,
                         value: species,
                         options: [
-                          for (final sp in speciesOptions)
+                          for (final sp in speciesList)
                             DropOption(sp, sp, icon: speciesIcon(sp)),
+                          // A species from the server the list lacks.
+                          if (!speciesList.contains(species))
+                            DropOption(
+                              species,
+                              species,
+                              icon: speciesIcon(species),
+                            ),
                         ],
                         onChanged: (v) {
                           if (v != species) {
-                            draft.setAll({'species': v, 'breed': ''});
+                            // Breeds and coat colours are per species.
+                            draft.setAll({
+                              'species': v,
+                              'breed': '',
+                              'color': m.ready ? '' : color,
+                            });
                           }
                         },
                       ),
@@ -1138,14 +1196,18 @@ void openPetForm(BuildContext context, WidgetRef ref, int clientId) {
                       child: AppDropdown<String>(
                         label: 'Sex',
                         icon: LucideIcons.venusAndMars,
-                        value: _s(d, 'sex'),
-                        options: const [
-                          DropOption('Male', 'Male', icon: LucideIcons.mars),
-                          DropOption(
-                            'Female',
-                            'Female',
-                            icon: LucideIcons.venus,
-                          ),
+                        value: sex.isEmpty ? null : sex,
+                        options: [
+                          for (final x in sexList)
+                            DropOption(
+                              x,
+                              x,
+                              icon: x.toLowerCase().startsWith('f')
+                                  ? LucideIcons.venus
+                                  : LucideIcons.mars,
+                            ),
+                          if (sex.isNotEmpty && !sexList.contains(sex))
+                            DropOption(sex, sex),
                         ],
                         onChanged: (v) => draft.set('sex', v),
                       ),
@@ -1163,8 +1225,10 @@ void openPetForm(BuildContext context, WidgetRef ref, int clientId) {
                   emptyText: 'No breeds for $species',
                   value: breed.isEmpty ? null : breed,
                   options: [
-                    for (final b in breedOptions[species] ?? const <String>[])
-                      DropOption(b, b),
+                    for (final b in breedList) DropOption(b, b),
+                    // An edited pet's breed the list lacks.
+                    if (breed.isNotEmpty && !breedList.contains(breed))
+                      DropOption(breed, breed),
                   ],
                   onChanged: (v) => draft.setAll({'breed': v, '_error': null}),
                 ),
@@ -1203,12 +1267,29 @@ void openPetForm(BuildContext context, WidgetRef ref, int clientId) {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: AppInput(
-                        label: 'Color',
-                        hint: 'e.g. Golden',
-                        initialValue: _s(d, 'color'),
-                        onChanged: (v) => draft.set('color', v),
-                      ),
+                      // The API's coat colours for the species; free text
+                      // offline.
+                      child: colorList.isEmpty
+                          ? AppInput(
+                              label: 'Color',
+                              hint: 'e.g. Golden',
+                              initialValue: color,
+                              onChanged: (v) => draft.set('color', v),
+                            )
+                          : AppDropdown<String>(
+                              label: 'Color',
+                              hint: 'Select',
+                              sheetTitle: '$species coat colours',
+                              searchable: true,
+                              value: color.isEmpty ? null : color,
+                              options: [
+                                for (final c in colorList) DropOption(c, c),
+                                if (color.isNotEmpty &&
+                                    !colorList.contains(color))
+                                  DropOption(color, color),
+                              ],
+                              onChanged: (v) => draft.set('color', v),
+                            ),
                     ),
                   ],
                 ),
@@ -1656,7 +1737,6 @@ void openClearDuesSheet(BuildContext context, WidgetRef ref, int clientId) {
       }
       ref.read(clientsStore.notifier).clearDues(clientId, picked);
       Navigator.of(context).pop();
-      toast(context, 'Past dues cleared');
     },
     body: (_) => Consumer(
       builder: (context, ref, _) {
@@ -1829,18 +1909,65 @@ void openDeceasedSheet(
     context,
     title: 'Mark ${pet.name} as Deceased',
     tall: false,
-    primary: 'Confirm',
-    onSubmit: () {
+    primary: 'Mark as Deceased',
+    onSubmit: () async {
       final d = ref.read(draftStore(id));
-      ref
-          .read(clientsStore.notifier)
-          .setDeceased(
-            clientId,
-            pet.id,
-            deceased: true,
-            on: d['date'] as DateTime,
-            notes: _s(d, 'notes'),
-          );
+      if (d['_busy'] == true) return;
+      draft.setAll({'_busy': true, '_error': null});
+      // The web checks what this would cancel, then asks.
+      DeceasedImpact? impact;
+      try {
+        impact = await deceasedImpact(ref, clientId, pet.id);
+      } on ApiException catch (e) {
+        draft.setAll({'_busy': false, '_error': e.message});
+        return;
+      }
+      if (!context.mounted) return;
+      if (impact != null) {
+        if (!impact.canProceed) {
+          draft.setAll({
+            '_busy': false,
+            '_error': impact.blockers.isEmpty
+                ? 'Review affected appointments and draft invoices first.'
+                : impact.blockers.join('. '),
+          });
+          return;
+        }
+        String list(String title, List<String> items) =>
+            ['$title (${items.length})', ...items].join('\n');
+        final ok = await showConfirmSheet(
+          context,
+          title: 'Mark ${pet.name} as deceased?',
+          icon: LucideIcons.heartCrack,
+          message: [
+            'This blocks new appointments, walk-ins and medical records, '
+                'and cancels:',
+            list('Appointments', impact.appointments),
+            list('Pending lab requests', impact.labRequests),
+            list('Draft invoices to discard', impact.draftInvoices),
+            'Mark as Living later restores the status only.',
+          ].join('\n\n'),
+          yes: 'Yes, mark as deceased',
+        );
+        if (!ok) {
+          draft.set('_busy', false);
+          return;
+        }
+      }
+      final err = await setPetLifeStatus(
+        ref,
+        clientId,
+        pet.id,
+        deceased: true,
+        on: d['date'] as DateTime,
+        notes: _s(d, 'notes'),
+        token: impact?.token,
+      );
+      if (!context.mounted) return;
+      if (err != null) {
+        draft.setAll({'_busy': false, '_error': err});
+        return;
+      }
       Navigator.of(context).pop();
     },
     body: (_) => Consumer(
@@ -1849,6 +1976,12 @@ void openDeceasedSheet(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _FormError(d['_error'] as String?),
+            if (d['_busy'] == true)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
             Text(
               'Future bookings, reminders and walk-ins are turned off for '
               'deceased pets. Records stay available.',
@@ -1907,11 +2040,9 @@ void openTransferSheet(
         draft.set('_error', 'Pick the new owner.');
         return;
       }
-      final name = ref.read(clientsStore).byId(to)?.name ?? '';
       ref.read(clientsStore.notifier).transferPet(clientId, pet.id, to);
       Navigator.of(context).pop();
       Navigator.of(context).maybePop();
-      toast(context, '${pet.name} transferred to $name');
     },
     body: (_) => Consumer(
       builder: (context, ref, _) {
@@ -2000,7 +2131,6 @@ void openMergeSheet(
       ref.read(clientsStore.notifier).mergePet(client.id, pet.id, into);
       Navigator.of(context).pop();
       Navigator.of(context).maybePop();
-      toast(context, '${pet.name} merged');
     },
     body: (_) => Consumer(
       builder: (context, ref, _) {

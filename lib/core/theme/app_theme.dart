@@ -36,11 +36,17 @@ abstract final class AppSpace {
 
 /// Fixed sizes copied from the portal.
 abstract final class AppSize {
-  /// Default button height (`h-10`).
-  static const button = 40.0;
+  /// Default button height: `h-10` (40) plus 30% for easier tapping.
+  // REVERT (button height): was 40.0.
+  static const button = 52.0;
 
   /// Large call-to-action height (auth screens).
   static const buttonLg = 52.0;
+
+  /// Full-width panel action height: `h-11` (44, e.g. Generate Invoice)
+  /// plus 30%.
+  // REVERT (button height): was 44.0.
+  static const buttonCta = 57.0;
 
   /// Small button height (`h-9`).
   static const buttonSm = 36.0;

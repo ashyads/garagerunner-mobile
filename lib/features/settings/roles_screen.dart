@@ -7,6 +7,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_input.dart';
 import '../../core/widgets/app_refresh.dart';
+import '../../core/widgets/pinned_bar.dart';
 import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart' show showFormSheet, toast, EmptyNote;
 import 'settings_store.dart';
@@ -33,27 +34,32 @@ class RolesScreen extends ConsumerWidget {
           MaterialPageRoute<void>(builder: (_) => const RoleEditorScreen()),
         ),
       ),
-      body: AppRefresh(
-        onRefresh: mockRefresh,
-        child: ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          children: [
-            _SearchBox(
-              hint: 'Search roles',
-              initial: s.roleQuery,
-              onChanged: ref.read(settingsStore.notifier).setRoleQuery,
-            ),
-            const SizedBox(height: 8),
-            SectionLabel('${roles.length} roles'),
-            if (roles.isEmpty)
-              const EmptyNote(icon: LucideIcons.users, text: 'No roles found.')
-            else
-              for (final r in roles) ...[
-                _RoleCard(role: r, total: total),
-                const SizedBox(height: 10),
-              ],
-          ],
+      body: Builder(
+        builder: (context) => AppRefresh(
+          onRefresh: mockRefresh,
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.fromLTRB(16, 16, 16, pinnedBarInset(context)),
+            children: [
+              _SearchBox(
+                hint: 'Search roles',
+                initial: s.roleQuery,
+                onChanged: ref.read(settingsStore.notifier).setRoleQuery,
+              ),
+              const SizedBox(height: 8),
+              SectionLabel('${roles.length} roles'),
+              if (roles.isEmpty)
+                const EmptyNote(
+                  icon: LucideIcons.users,
+                  text: 'No roles found.',
+                )
+              else
+                for (final r in roles) ...[
+                  _RoleCard(role: r, total: total),
+                  const SizedBox(height: 10),
+                ],
+            ],
+          ),
         ),
       ),
     );
@@ -238,10 +244,8 @@ class _RoleEditorState extends ConsumerState<RoleEditorScreen> {
           return;
         }
         ref.read(settingsStore.notifier).createRole(name, perms);
-        toast(context, 'Role created successfully');
       } else {
         ref.read(settingsStore.notifier).saveRolePermissions(roleId!, perms);
-        toast(context, 'Role permissions updated successfully');
       }
       Navigator.of(context).pop();
     }
@@ -268,69 +272,71 @@ class _RoleEditorState extends ConsumerState<RoleEditorScreen> {
           ),
         ],
       ),
-      body: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: surface(radius: 16),
-            child: creating
-                ? AppInput(
-                    label: 'Role name',
-                    required: true,
-                    hint: 'Enter role name (e.g., Junior Vet)',
-                    initialValue: (d['name'] as String?) ?? '',
-                    onChanged: (v) => draft.set('name', v),
-                  )
-                : Row(
-                    children: [
-                      const Icon(
-                        LucideIcons.shieldCheck,
-                        size: 20,
-                        color: Tone.navy,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          role?.name ?? 'Role',
-                          style: AppText.lg.copyWith(
-                            color: Tone.ink,
-                            fontWeight: FontWeight.w700,
+      body: Builder(
+        builder: (context) => ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(16, 16, 16, pinnedBarInset(context)),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: surface(radius: 16),
+              child: creating
+                  ? AppInput(
+                      label: 'Role name',
+                      required: true,
+                      hint: 'Enter role name (e.g., Junior Vet)',
+                      initialValue: (d['name'] as String?) ?? '',
+                      onChanged: (v) => draft.set('name', v),
+                    )
+                  : Row(
+                      children: [
+                        const Icon(
+                          LucideIcons.shieldCheck,
+                          size: 20,
+                          color: Tone.navy,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            role?.name ?? 'Role',
+                            style: AppText.lg.copyWith(
+                              color: Tone.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-          ),
-          const SizedBox(height: 8),
-          SectionLabel(
-            'Permissions',
-            trailing: Text(
-              '${perms.length} of ${s.permissions.length} selected',
-              style: AppText.xs.copyWith(
-                color: Tone.muted,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          for (final e in groups.entries) ...[
-            PermissionGroupCard(
-              name: e.key,
-              items: e.value,
-              selected: perms,
-              open: open.contains(e.key),
-              onToggleOpen: () => draft.set(
-                'open',
-                open.contains(e.key)
-                    ? ({...open}..remove(e.key))
-                    : {...open, e.key},
-              ),
-              onChanged: (next) => draft.set('perms', next),
+                      ],
+                    ),
             ),
             const SizedBox(height: 8),
+            SectionLabel(
+              'Permissions',
+              trailing: Text(
+                '${perms.length} of ${s.permissions.length} selected',
+                style: AppText.xs.copyWith(
+                  color: Tone.muted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            for (final e in groups.entries) ...[
+              PermissionGroupCard(
+                name: e.key,
+                items: e.value,
+                selected: perms,
+                open: open.contains(e.key),
+                onToggleOpen: () => draft.set(
+                  'open',
+                  open.contains(e.key)
+                      ? ({...open}..remove(e.key))
+                      : {...open, e.key},
+                ),
+                onChanged: (next) => draft.set('perms', next),
+              ),
+              const SizedBox(height: 8),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

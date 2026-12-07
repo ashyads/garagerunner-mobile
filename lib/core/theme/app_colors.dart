@@ -10,8 +10,15 @@ import 'package:flutter/painting.dart';
 ///   `CalendarSimple.tsx` and `BookingListView.tsx`.
 abstract final class AppColors {
   // ── Brand ──────────────────────────────────────────────
-  /// `--primary`. Positive buttons, active nav, links.
+  /// `--primary`. Active nav, links (and positive buttons before [action]).
   static const primary = Color(0xFF3244F9);
+
+  /// Brand colour for filled action buttons (Generate Invoice, Save, the
+  /// calendar Create button...): `lab(44.06 29.03 -86.04)` = #155DFC
+  /// (Tailwind blue-600). Those buttons used [primary] (#3244F9) before; to
+  /// revert, restore the commented lines marked "REVERT (action colour)" in
+  /// `app_button.dart` and `calendar_screen.dart`.
+  static const action = Color(0xFF155DFC);
 
   /// `--background` (dark brand blue; desktop sidebar dividers).
   static const brandBlue = Color(0xFF0514A7);
@@ -118,6 +125,10 @@ abstract final class AppColors {
   static const red600 = Color(0xFFE7000B);
   static const blue600 = Color(0xFF155DFC);
 
+  /// Focus ring on checkout inputs (`focus:border-blue-500`).
+  static const blue500 = Color(0xFF2B7FFF);
+  static const green50 = Color(0xFFF0FDF4);
+
   /// Page background behind cards (`bg-gray-100`, e.g. Workspace Dashboard).
   static const pageBackground = gray100;
 }
@@ -158,6 +169,13 @@ class StatusColors {
     Color(0xFFF3F4F6),
     Color(0xFF1E2939),
     Color(0xFFE5E7EB),
+  );
+
+  /// Purple, as the web's appointment history shows it.
+  static const recordedVisit = StatusColors(
+    Color(0xFFF5F3FF),
+    Color(0xFF7C3AED),
+    Color(0xFFDDD6FE),
   );
   static const rescheduled = StatusColors(
     Color(0xFFFEF9C2),

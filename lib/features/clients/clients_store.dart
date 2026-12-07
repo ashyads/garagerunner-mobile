@@ -1,9 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_client.dart';
+import '../auth/auth_store.dart';
+import 'clients_api.dart';
+
 /// Clients (`/pr/customers`): list, filters, groups, stats and the client
 /// profile with pets. Mirrors `useCustomersStore` plus the client page's
-/// local state. Data is mock until the API is wired.
+/// local state. Signed in, the list, detail, groups and stats come from
+/// the API (`clients_api.dart`); widget tests use the sample clients.
 
 // ── Enums ────────────────────────────────────────────────────────────────
 
@@ -178,7 +185,13 @@ class Pet {
     this.prescriptions = const [],
     this.soap = const [],
     this.documents = const [],
+    this.dobKnown = true,
+    this.raw = const {},
   });
+
+  /// The pet as the API sent it: edits send back the fields this app
+  /// doesn't show (behaviour, blood type, vitals, parents) unchanged.
+  final Map<String, dynamic> raw;
 
   final int id;
   final String name;
@@ -213,7 +226,11 @@ class Pet {
   final List<SoapNote> soap;
   final List<PetDocument> documents;
 
+  /// False when the server has no date of birth (age shows blank).
+  final bool dobKnown;
+
   String get age {
+    if (!dobKnown) return '';
     final now = DateTime.now();
     var months = (now.year - dob.year) * 12 + now.month - dob.month;
     if (now.day < dob.day) months--;
@@ -256,7 +273,55 @@ class Pet {
         prescriptions: prescriptions,
         soap: soap,
         documents: documents,
+        dobKnown: dobKnown,
+        raw: raw,
       );
+
+  /// This pet with the Edit Pet form's fields changed; records stay.
+  Pet edited({
+    required String name,
+    required String species,
+    required String breed,
+    required String sex,
+    required DateTime dob,
+    required double weightKg,
+    required String color,
+    required bool neutered,
+    required String microchip,
+  }) => Pet(
+    id: id,
+    name: name,
+    species: species,
+    breed: breed,
+    sex: sex,
+    dob: dob,
+    weightKg: weightKg,
+    color: color,
+    avatar: avatar,
+    neutered: neutered,
+    microchip: microchip,
+    bloodType: bloodType,
+    activityLevel: activityLevel,
+    behaviour: behaviour,
+    marks: marks,
+    heightCm: heightCm,
+    temperature: temperature,
+    heartRate: heartRate,
+    respiratoryRate: respiratoryRate,
+    mentation: mentation,
+    mucousMembrane: mucousMembrane,
+    deceased: deceased,
+    deceasedOn: deceasedOn,
+    deceasedNotes: deceasedNotes,
+    vaccinations: vaccinations,
+    dewormings: dewormings,
+    labTests: labTests,
+    prescriptions: prescriptions,
+    soap: soap,
+    documents: documents,
+    dobKnown: true,
+    raw: raw,
+  );
 }
 
 /// One line of the client's activity (services, products, lab tests).
@@ -377,6 +442,9 @@ class Client {
     this.advances = const [],
     this.reminders = const [],
     this.dueInvoices = const [],
+    this.dueAmount,
+    this.advanceAmount,
+    this.detailLoaded = true,
   });
 
   final int id;
@@ -413,9 +481,17 @@ class Client {
   final List<Reminder> reminders;
   final List<DueInvoice> dueInvoices;
 
-  double get due => dueInvoices.fold(0, (s, d) => s + d.balance);
+  /// Balances as the server reports them (`dueAmount`, `advanceBalance`);
+  /// when null they are worked out from the invoice and advance lists.
+  final double? dueAmount;
+  final double? advanceAmount;
+
+  /// False for a list row until `/customers/{id}` has filled it in.
+  final bool detailLoaded;
+
+  double get due => dueAmount ?? dueInvoices.fold(0, (s, d) => s + d.balance);
   double get advanceBalance =>
-      advances.fold(0, (s, a) => s + a.amount - a.allocated);
+      advanceAmount ?? advances.fold(0, (s, a) => s + a.amount - a.allocated);
   String get phoneDisplay => '$countryCode $phone';
 
   /// Living pets first, then by name (the web's `sortedPets`).
@@ -476,6 +552,9 @@ class Client {
     advances: advances ?? this.advances,
     reminders: reminders,
     dueInvoices: dueInvoices ?? this.dueInvoices,
+    dueAmount: dueAmount,
+    advanceAmount: advanceAmount,
+    detailLoaded: detailLoaded,
   );
 }
 
@@ -545,6 +624,12 @@ class ClientsState {
       ClientStat.active: StatPeriod.thisMonth,
       ClientStat.avgAppointments: StatPeriod.thisMonth,
     },
+    this.remote = false,
+    this.total = 0,
+    this.hasMore = false,
+    this.loading = false,
+    this.error,
+    this.stats = const {},
   });
 
   final List<Client> clients;
@@ -565,7 +650,23 @@ class ClientsState {
   final int shown;
   final Map<ClientStat, StatPeriod> periods;
 
+  /// The list comes from the API: search, tabs, filters and paging run on
+  /// the server, so [clients] is already the result.
+  final bool remote;
+
+  /// Matching clients on the server ([remote] only).
+  final int total;
+  final bool hasMore;
+  final bool loading;
+  final String? error;
+
+  /// Stat tiles from the server ([remote] only).
+  final Map<ClientStat, ({String value, double? growth})> stats;
+
   bool get selecting => selected.isNotEmpty;
+
+  /// How many clients match, for the result bar and pager.
+  int get resultCount => remote ? total : filtered.length;
 
   Client? byId(int id) {
     for (final c in clients) {
@@ -582,6 +683,7 @@ class ClientsState {
   }
 
   List<Client> get filtered {
+    if (remote) return clients;
     final q = query.trim().toLowerCase();
     return clients.where((c) {
       if (groupId != null) {
@@ -607,7 +709,7 @@ class ClientsState {
     }).toList();
   }
 
-  List<Client> get visible => filtered.take(shown).toList();
+  List<Client> get visible => remote ? clients : filtered.take(shown).toList();
 
   /// All species and breeds across clients, for the filter sheet.
   List<String> get allSpecies =>
@@ -622,6 +724,7 @@ class ClientsState {
 
   /// Stat tiles (`fetchCustomerStat`), derived from the mock list.
   ({String value, double? growth}) stat(ClientStat s) {
+    if (remote) return stats[s] ?? (value: '—', growth: null);
     final now = DateTime.now();
     final p = periods[s] ?? StatPeriod.thisMonth;
     final end = p == StatPeriod.lastMonth
@@ -665,6 +768,11 @@ class ClientsState {
     int? perPage,
     int? shown,
     Map<ClientStat, StatPeriod>? periods,
+    int? total,
+    bool? hasMore,
+    bool? loading,
+    String? Function()? error,
+    Map<ClientStat, ({String value, double? growth})>? stats,
   }) => ClientsState(
     clients: clients ?? this.clients,
     groups: groups ?? this.groups,
@@ -677,37 +785,190 @@ class ClientsState {
     perPage: perPage ?? this.perPage,
     shown: shown ?? this.shown,
     periods: periods ?? this.periods,
+    remote: remote,
+    total: total ?? this.total,
+    hasMore: hasMore ?? this.hasMore,
+    loading: loading ?? this.loading,
+    error: error == null ? this.error : error(),
+    stats: stats ?? this.stats,
   );
 }
 
 // ── Store ────────────────────────────────────────────────────────────────
 
 class ClientsStore extends Notifier<ClientsState> {
+  String? _workspaceId;
+  int _request = 0;
+  int _page = 0;
+  Timer? _searchDebounce;
+
   @override
-  ClientsState build() =>
-      ClientsState(clients: _mockClients(), groups: _mockGroups);
+  ClientsState build() {
+    final api = ref.watch(clientsApiProvider);
+    if (api == null) {
+      return ClientsState(clients: _mockClients(), groups: _mockGroups);
+    }
+    // A workspace switch starts over with that workspace's clients.
+    _workspaceId = ref.watch(authStore.select((s) => s.user?.workspaceId));
+    ref.onDispose(() => _searchDebounce?.cancel());
+    if (_workspaceId != null) {
+      Future.microtask(() {
+        reload();
+        _loadGroups();
+        for (final st in ClientStat.values) {
+          _loadStat(st);
+        }
+      });
+    }
+    return ClientsState(
+      clients: const [],
+      groups: const [],
+      remote: true,
+      loading: _workspaceId != null,
+    );
+  }
 
   int _nextId = 1000;
 
+  ClientsApi? get _api => ref.read(clientsApiProvider);
+
+  /// First page for the current search, tab and filters.
+  Future<void> reload() => _fetch(page: 0);
+
+  Future<void> _fetch({required int page}) async {
+    final api = _api;
+    final ws = _workspaceId;
+    if (api == null || ws == null) return;
+    final id = ++_request;
+    state = state.copyWith(loading: true, error: () => null);
+    try {
+      final res = await api.list(
+        ws,
+        page: page,
+        size: state.perPage,
+        search: state.query,
+        tab: state.tab,
+        groupId: state.groupId,
+        filters: state.filters,
+      );
+      // A newer search or tab owns the list; drop stale pages.
+      if (!ref.mounted || id != _request) return;
+      _page = res.page;
+      final merged = page == 0
+          ? res.clients
+          : [
+              ...state.clients,
+              for (final c in res.clients)
+                if (!state.clients.any((x) => x.id == c.id)) c,
+            ];
+      state = state.copyWith(
+        clients: merged,
+        shown: merged.length,
+        total: res.total,
+        hasMore: res.hasMore,
+        loading: false,
+      );
+    } on ApiException catch (e) {
+      if (!ref.mounted || id != _request) return;
+      state = state.copyWith(loading: false, error: () => e.message);
+    }
+  }
+
+  Future<void> _loadGroups() async {
+    final api = _api, ws = _workspaceId;
+    if (api == null || ws == null) return;
+    try {
+      final groups = await api.groups(ws);
+      if (ref.mounted) state = state.copyWith(groups: groups);
+    } on ApiException {
+      // No group tabs; the list still works.
+    }
+  }
+
+  Future<void> _loadStat(ClientStat st) async {
+    final api = _api, ws = _workspaceId;
+    if (api == null || ws == null) return;
+    try {
+      final v = await api.stat(
+        ws,
+        st,
+        state.periods[st] ?? StatPeriod.thisMonth,
+      );
+      if (ref.mounted) state = state.copyWith(stats: {...state.stats, st: v});
+    } on ApiException {
+      // The tile keeps showing a dash.
+    }
+  }
+
+  /// Fills in a list row from `/customers/{id}` (pets, addresses,
+  /// booking numbers). Returns the error message when it fails.
+  Future<String?> loadDetail(int id) async {
+    final api = _api, ws = _workspaceId;
+    if (api == null || ws == null) return null;
+    try {
+      final full = await api.detail(ws, id);
+      if (!ref.mounted) return null;
+      final exists = state.clients.any((c) => c.id == id);
+      state = state.copyWith(
+        clients: exists
+            ? [for (final c in state.clients) c.id == id ? full : c]
+            : [...state.clients, full],
+      );
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
   // List
-  void setQuery(String q) => state = state.copyWith(query: q, shown: 20);
+  void setQuery(String q) {
+    state = state.copyWith(query: q, shown: 20);
+    if (!state.remote) return;
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), reload);
+  }
 
-  void setTab(ClientTab t) => state = state.copyWith(
-    tab: t,
-    clearGroup: true,
-    query: '',
-    shown: state.perPage,
-  );
+  void setTab(ClientTab t) {
+    state = state.copyWith(
+      tab: t,
+      clearGroup: true,
+      query: '',
+      shown: state.perPage,
+    );
+    if (state.remote) reload();
+  }
 
-  void setGroupTab(int id) =>
-      state = state.copyWith(groupId: id, query: '', shown: state.perPage);
+  void setGroupTab(int id) {
+    state = state.copyWith(groupId: id, query: '', shown: state.perPage);
+    if (state.remote) reload();
+  }
 
-  void loadMore() => state = state.copyWith(shown: state.shown + state.perPage);
+  void loadMore() {
+    if (!state.remote) {
+      state = state.copyWith(shown: state.shown + state.perPage);
+    } else if (state.hasMore && !state.loading) {
+      _fetch(page: _page + 1);
+    }
+  }
 
-  void setPerPage(int n) => state = state.copyWith(perPage: n, shown: n);
+  void setPerPage(int n) {
+    state = state.copyWith(perPage: n, shown: n);
+    if (state.remote) reload();
+  }
 
-  void setPeriod(ClientStat s, StatPeriod p) =>
-      state = state.copyWith(periods: {...state.periods, s: p});
+  void setPeriod(ClientStat s, StatPeriod p) {
+    state = state.copyWith(periods: {...state.periods, s: p});
+    if (state.remote) _loadStat(s);
+  }
+
+  /// Pull to refresh: the list from the top and the stat tiles.
+  Future<void> refresh() async {
+    if (!state.remote) return;
+    for (final st in ClientStat.values) {
+      _loadStat(st);
+    }
+    await reload();
+  }
 
   // Selection
   void toggleSelect(int id) {
@@ -726,13 +987,18 @@ class ClientsStore extends Notifier<ClientsState> {
 
   void editDraft(ClientFilters f) => state = state.copyWith(draftFilters: f);
 
-  void applyFilters() =>
-      state = state.copyWith(filters: state.draftFilters, shown: state.perPage);
+  void applyFilters() {
+    state = state.copyWith(filters: state.draftFilters, shown: state.perPage);
+    if (state.remote) reload();
+  }
 
-  void resetFilters() => state = state.copyWith(
-    filters: const ClientFilters(),
-    draftFilters: const ClientFilters(),
-  );
+  void resetFilters() {
+    state = state.copyWith(
+      filters: const ClientFilters(),
+      draftFilters: const ClientFilters(),
+    );
+    if (state.remote) reload();
+  }
 
   // Clients
   void _update(int id, Client Function(Client) change) =>
@@ -922,6 +1188,11 @@ class ClientsStore extends Notifier<ClientsState> {
   // Pets
   void addPet(int clientId, Pet p) =>
       _update(clientId, (c) => c.copyWith(pets: [...c.pets, p]));
+
+  void updatePet(int clientId, Pet pet) => _update(
+    clientId,
+    (c) => c.copyWith(pets: [for (final p in c.pets) p.id == pet.id ? pet : p]),
+  );
 
   void setDeceased(
     int clientId,

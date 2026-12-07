@@ -32,9 +32,8 @@ class LedgerCard extends ConsumerWidget {
         children: [
           // Header
           GlossyHeader(
-            colors: isGst
-                ? const [Color(0xFF14B371), AppColors.ledgerGst]
-                : const [Color(0xFF1C8FE0), AppColors.ledgerExempt],
+            // bg-[#0d945a] / bg-[#0074c7].
+            colors: [isGst ? AppColors.ledgerGst : AppColors.ledgerExempt],
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -119,13 +118,6 @@ class LedgerCard extends ConsumerWidget {
                           style: AppText.xxl.copyWith(
                             fontWeight: FontWeight.w800,
                             color: AppColors.white,
-                            shadows: const [
-                              Shadow(
-                                color: Color(0x33000000),
-                                blurRadius: 8,
-                                offset: Offset(0, 3),
-                              ),
-                            ],
                           ),
                         ),
                       ],
@@ -137,7 +129,7 @@ class LedgerCard extends ConsumerWidget {
           ),
           // Body
           Container(
-            color: const Color(0xFFF4F7FB),
+            color: AppColors.slate50,
             padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -147,8 +139,8 @@ class LedgerCard extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(vertical: 28),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: AppColors.white.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(14),
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: AppColors.slate300),
                     ),
                     child: Column(
@@ -174,11 +166,11 @@ class LedgerCard extends ConsumerWidget {
                   ],
                 if (items.isEmpty) const SizedBox(height: 14),
                 DecoratedBox(
-                  decoration: raisedDecoration(radius: 14, depth: 0.3),
+                  decoration: raisedDecoration(radius: 12),
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       onTap: () => openCatalogSheet(context, ref, ledger.id),
                       child: SizedBox(
                         height: 50,
@@ -287,7 +279,11 @@ class LedgerItemCard extends ConsumerWidget {
 
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: raisedDecoration(radius: 16, depth: 0.45),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.slate200),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

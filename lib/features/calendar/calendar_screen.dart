@@ -17,6 +17,9 @@ import '../shell/nav_config.dart';
 import '../shell/navigation.dart';
 import 'calendar_store.dart';
 import '../clients/clients_screen.dart' show createClient;
+import '../appointments/appointment_detail_screen.dart'
+    show checkInFromCalendar, openAppointment;
+import '../appointments/new_appointment_screen.dart' show openNewAppointment;
 
 /// Calendar: the web dashboard calendar (`CalendarSimple.tsx`, mobile part)
 /// rebuilt for a phone: month picker, swipeable week strip, staff chips,
@@ -38,10 +41,10 @@ class CalendarScreen extends ConsumerWidget {
               const _WeekStrip(),
               const _StaffChips(),
               const _DaySummary(),
-              const Divider(height: 1, color: AppColors.gray200),
+              const _LoadBar(),
               Expanded(
                 child: AppRefresh(
-                  onRefresh: mockRefresh,
+                  onRefresh: ref.read(calendarStore.notifier).refresh,
                   child: view == CalendarView.timeline
                       ? const _Timeline()
                       : const _Agenda(),
@@ -567,13 +570,16 @@ class _TimelineState extends ConsumerState<_Timeline> {
                             (d.localPosition.dy / _hourHeight * 60 / 15)
                                 .floor() *
                             15;
-                        final t = DateTime(
-                          2000,
-                          1,
-                          1,
-                          _startHour,
-                        ).add(Duration(minutes: mins));
-                        _notReady(context, 'New appointment at ${_time(t)}');
+                        final day = s.selectedDate;
+                        openNewAppointment(
+                          context,
+                          date: DateTime(
+                            day.year,
+                            day.month,
+                            day.day,
+                            _startHour,
+                          ).add(Duration(minutes: mins)),
+                        );
                       },
                     ),
                   ),
@@ -920,11 +926,115 @@ class _AgendaCard extends ConsumerWidget {
 }
 
 /// Empty state copied from the web list view.
-class _EmptyDay extends StatelessWidget {
+/// The divider under the summary; a progress line while a week loads and
+/// the reason when it failed.
+class _LoadBar extends ConsumerWidget {
+  const _LoadBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final loading = ref.watch(calendarStore.select((s) => s.loading));
+    final error = ref.watch(calendarStore.select((s) => s.error));
+    return Column(
+      children: [
+        SizedBox(
+          height: 2,
+          child: loading
+              ? const LinearProgressIndicator(
+                  minHeight: 2,
+                  color: AppColors.primary,
+                  backgroundColor: AppColors.gray200,
+                )
+              : const Divider(height: 1, color: AppColors.gray200),
+        ),
+        if (error != null)
+          Material(
+            color: AppColors.red50,
+            child: InkWell(
+              onTap: ref.read(calendarStore.notifier).refresh,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.wifiOff,
+                      size: 16,
+                      color: AppColors.red600,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        error,
+                        style: AppText.sm.copyWith(color: AppColors.red600),
+                      ),
+                    ),
+                    Text(
+                      'Retry',
+                      style: AppText.sm.copyWith(
+                        color: AppColors.red600,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _EmptyDay extends ConsumerWidget {
   const _EmptyDay();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final loading = ref.watch(calendarStore.select((s) => s.loading));
+    final canView = ref.watch(calendarStore.select((s) => s.canView));
+    if (!canView) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(24, 48, 24, 96),
+        children: [
+          const Icon(LucideIcons.lock, size: 48, color: AppColors.gray300),
+          const SizedBox(height: 16),
+          Text(
+            'No calendar access',
+            style: AppText.emptyTitle,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            "Your role can't view appointments. Ask the workspace owner.",
+            style: AppText.emptyBody,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      );
+    }
+    if (loading) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(24, 64, 24, 96),
+        children: [
+          const Center(
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Loading appointments…',
+            style: AppText.emptyBody,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      );
+    }
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 48, 24, 96),
       children: [
@@ -946,7 +1056,10 @@ class _EmptyDay extends StatelessWidget {
           child: AppButton.positive(
             label: 'Create New Appointment',
             icon: LucideIcons.plus,
-            onPressed: () => _notReady(context, 'New appointment'),
+            onPressed: () => openNewAppointment(
+              context,
+              date: ref.read(calendarStore).selectedDate,
+            ),
           ),
         ),
       ],
@@ -975,16 +1088,14 @@ class _BookingSheet extends ConsumerWidget {
     final s = ref.watch(calendarStore);
     final b = s.bookings.firstWhere((x) => x.id == bookingId);
     final staff = s.staffById(b.staffId);
-    final store = ref.read(calendarStore.notifier);
-
     final (String, VoidCallback)? next = switch (b.status) {
       BookingStatus.booked ||
       BookingStatus.confirmed ||
       BookingStatus.rescheduled => (
         'Check In',
-        () => store.setStatus(b.id, BookingStatus.checkedIn),
+        () => checkInFromCalendar(context, ref, b.id),
       ),
-      BookingStatus.checkedIn => (
+      BookingStatus.checkedIn || BookingStatus.recordedVisit => (
         'Checkout',
         () {
           Navigator.of(context).pop();
@@ -1076,9 +1187,13 @@ class _BookingSheet extends ConsumerWidget {
               children: [
                 Expanded(
                   child: AppButton.negative(
-                    label: 'Reschedule',
+                    label: 'View Details',
                     expand: true,
-                    onPressed: () => _notReady(context, 'Reschedule'),
+                    onPressed: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      openAppointment(nav.context, b.id);
+                    },
                   ),
                 ),
                 if (next != null) ...[
@@ -1156,9 +1271,13 @@ class CreateFab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.primary,
+      // REVERT (action colour): the old shade was AppColors.primary
+      // (#3244F9). Swap these lines back to revert.
+      // color: AppColors.primary,
+      // shadowColor: AppColors.primary.withValues(alpha: 0.4),
+      color: AppColors.action,
       elevation: 4,
-      shadowColor: AppColors.primary.withValues(alpha: 0.4),
+      shadowColor: AppColors.action.withValues(alpha: 0.4),
       borderRadius: BorderRadius.circular(AppRadius.xl + 2),
       child: InkWell(
         onTap: onTap,
@@ -1206,6 +1325,7 @@ void openCreateSheet(
             LucideIcons.calendarPlus,
             'New Appointment',
             'Book a visit or service',
+            () => openNewAppointment(context),
           ),
           item(
             LucideIcons.userPlus,

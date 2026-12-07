@@ -1,11 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_client.dart';
 import '../../core/theme/app_colors.dart';
+import '../auth/auth_store.dart';
+import 'calendar_api.dart';
 
 enum BookingStatus {
   booked('Booked', StatusColors.booked),
   confirmed('Confirmed', StatusColors.confirmed),
   checkedIn('Checked In', StatusColors.checkedIn),
+  recordedVisit('Recorded Visit', StatusColors.recordedVisit),
   completed('Completed', StatusColors.completed),
   cancelled('Cancelled', StatusColors.cancelled),
   notVisited('Not Visited', StatusColors.notVisited),
@@ -20,7 +24,12 @@ enum BookingStatus {
       this == booked ||
       this == confirmed ||
       this == checkedIn ||
+      this == recordedVisit ||
       this == rescheduled;
+
+  /// The pet is at the clinic: checked in, or visit recorded and waiting
+  /// for checkout.
+  bool get inClinic => this == checkedIn || this == recordedVisit;
 }
 
 class StaffMember {
@@ -86,6 +95,9 @@ class CalendarState {
     required this.bookings,
     required this.notificationCount,
     this.staffFilter,
+    this.loading = false,
+    this.error,
+    this.canView = true,
   });
 
   final DateTime selectedDate;
@@ -96,6 +108,15 @@ class CalendarState {
 
   /// null = All Staff.
   final int? staffFilter;
+
+  /// Fetching appointments for the shown week.
+  final bool loading;
+
+  /// Why the last fetch failed, shown above the day.
+  final String? error;
+
+  /// False without `calendar.view.all` / `calendar.view.assigned`.
+  final bool canView;
 
   bool get isToday => sameDay(selectedDate, DateTime.now());
 
@@ -142,21 +163,122 @@ class CalendarState {
     CalendarView? view,
     int? Function()? staffFilter,
     List<Booking>? bookings,
+    List<StaffMember>? staff,
+    int? notificationCount,
+    bool? loading,
+    String? Function()? error,
   }) => CalendarState(
     selectedDate: selectedDate ?? this.selectedDate,
     view: view ?? this.view,
-    staff: staff,
+    staff: staff ?? this.staff,
     bookings: bookings ?? this.bookings,
-    notificationCount: notificationCount,
+    notificationCount: notificationCount ?? this.notificationCount,
     staffFilter: staffFilter == null ? this.staffFilter : staffFilter(),
+    loading: loading ?? this.loading,
+    error: error == null ? this.error : error(),
+    canView: canView,
   );
 }
 
 /// Calendar = the web dashboard (`CalendarSimple.tsx`) reshaped for a phone.
-/// Mock data until `/api/bookings` and the members API are wired.
+/// Appointments, staff and the notification count come from the API, a
+/// week at a time; widget tests (no API client) get sample data.
 class CalendarStore extends Notifier<CalendarState> {
+  /// Weeks (by Monday) already fetched for this workspace.
+  final _loaded = <DateTime>{};
+  String? _workspaceId;
+  int _generation = 0;
+
   @override
   CalendarState build() {
+    final api = ref.watch(calendarApiProvider);
+    if (api == null) return _sample();
+
+    // Only a workspace switch or a permission change starts over, not
+    // every `/me` reload.
+    _workspaceId = ref.watch(authStore.select((s) => s.user?.workspaceId));
+    final canView = ref.watch(
+      authStore.select(
+        (s) =>
+            s.user?.canAny(['calendar.view.all', 'calendar.view.assigned']) ??
+            false,
+      ),
+    );
+    _loaded.clear();
+    _generation++;
+    final first = CalendarState(
+      selectedDate: dateOnly(DateTime.now()),
+      view: CalendarView.timeline,
+      staff: const [],
+      bookings: const [],
+      notificationCount: 0,
+      loading: canView && _workspaceId != null,
+      canView: canView,
+    );
+    if (canView && _workspaceId != null) {
+      Future.microtask(() => _loadAll(api, first.weekStart));
+    }
+    return first;
+  }
+
+  Future<void> _loadAll(CalendarApi api, DateTime week) async {
+    final ws = _workspaceId;
+    if (ws == null) return;
+    final gen = _generation;
+    // Staff and the bell count are extras: the calendar still works
+    // without them.
+    api.members(ws).then((staff) {
+      if (ref.mounted && gen == _generation) {
+        state = state.copyWith(staff: staff);
+      }
+    }, onError: (_) {});
+    api.notificationCount(ws).then((n) {
+      if (ref.mounted && gen == _generation) {
+        state = state.copyWith(notificationCount: n);
+      }
+    }, onError: (_) {});
+    await _loadWeek(week);
+  }
+
+  /// Fetches the week starting [monday] unless it is already here.
+  Future<void> _loadWeek(DateTime monday, {bool force = false}) async {
+    final api = ref.read(calendarApiProvider);
+    final ws = _workspaceId;
+    if (api == null || ws == null || !state.canView) return;
+    if (!force && _loaded.contains(monday)) return;
+    _loaded.add(monday);
+    final gen = _generation;
+    final end = monday.add(const Duration(days: 7));
+    state = state.copyWith(loading: true, error: () => null);
+    try {
+      final week = await api.events(ws, monday, end);
+      if (!ref.mounted || gen != _generation) return;
+      bool inWeek(Booking b) =>
+          !b.start.isBefore(monday) && b.start.isBefore(end);
+      state = state.copyWith(
+        loading: false,
+        bookings: [...state.bookings.where((b) => !inWeek(b)), ...week],
+      );
+    } on ApiException catch (e) {
+      if (!ref.mounted || gen != _generation) return;
+      _loaded.remove(monday);
+      state = state.copyWith(loading: false, error: () => e.message);
+    }
+  }
+
+  /// Pull to refresh: the shown week again, and the bell count.
+  Future<void> refresh() async {
+    final api = ref.read(calendarApiProvider);
+    final ws = _workspaceId;
+    if (api != null && ws != null) {
+      api.notificationCount(ws).then((n) {
+        if (ref.mounted) state = state.copyWith(notificationCount: n);
+      }, onError: (_) {});
+    }
+    await _loadWeek(state.weekStart, force: true);
+  }
+
+  CalendarState _sample() {
     final now = DateTime.now();
     DateTime at(int dayOffset, int h, int m) =>
         DateTime(now.year, now.month, now.day + dayOffset, h, m);
@@ -347,22 +469,24 @@ class CalendarStore extends Notifier<CalendarState> {
     );
   }
 
-  void selectDate(DateTime d) =>
-      state = state.copyWith(selectedDate: dateOnly(d));
+  void selectDate(DateTime d) {
+    state = state.copyWith(selectedDate: dateOnly(d));
+    _loadWeek(state.weekStart);
+  }
 
   void goToday() => selectDate(DateTime.now());
 
   /// Moves the selection a week back (-1) or forward (+1).
-  void shiftWeek(int weeks) => state = state.copyWith(
-    selectedDate: state.selectedDate.add(Duration(days: 7 * weeks)),
-  );
+  void shiftWeek(int weeks) =>
+      selectDate(state.selectedDate.add(Duration(days: 7 * weeks)));
 
   void setView(CalendarView v) => state = state.copyWith(view: v);
 
   void filterStaff(int? staffId) =>
       state = state.copyWith(staffFilter: () => staffId);
 
-  /// Local only until the booking status API is wired.
+  /// Local only until the booking status API is wired (next phase): a
+  /// refresh brings back the server's status.
   void setStatus(int bookingId, BookingStatus status) => state = state.copyWith(
     bookings: [
       for (final b in state.bookings)

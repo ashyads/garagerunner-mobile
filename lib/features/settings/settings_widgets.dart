@@ -7,9 +7,10 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/pinned_bar.dart';
 
 /// A settings sub-page: white header with back, canvas body, optional
-/// sticky bottom bar.
+/// bottom bar pinned over the content (see [pinnedBarInset]).
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
     super.key,
@@ -34,28 +35,11 @@ class SettingsPage extends StatelessWidget {
           Expanded(child: body),
         ],
       ),
+      // Forms scroll behind the pinned bar; bodies pad with pinnedBarInset.
+      extendBody: true,
       bottomNavigationBar: bottom == null
           ? null
-          : Container(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                12,
-                16,
-                12 + MediaQuery.paddingOf(context).bottom,
-              ),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: const Border(top: BorderSide(color: Tone.hairline)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Tone.navy.withValues(alpha: 0.05),
-                    blurRadius: 16,
-                    offset: const Offset(0, -4),
-                  ),
-                ],
-              ),
-              child: bottom,
-            ),
+          : PinnedActionBar(child: bottom!),
     );
   }
 }

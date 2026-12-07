@@ -5,6 +5,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:crew_mobile/core/theme/app_theme.dart';
 import 'package:crew_mobile/features/home/home_screen.dart';
 import 'package:crew_mobile/features/calendar/calendar_screen.dart';
+import 'package:crew_mobile/features/calendar/calendar_store.dart';
+import 'package:crew_mobile/features/home/home_store.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 void main() {
@@ -56,6 +58,63 @@ void main() {
 
     await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('up next swipes between bookings, with dots', (tester) async {
+    await initializeDateFormatting('en_IN');
+    tester.view.physicalSize = const Size(1084, 2412);
+    tester.view.devicePixelRatio = 2.8;
+    final now = DateTime.now();
+    Booking booking(int id, String pet) => Booking(
+      id: id,
+      start: now.add(Duration(hours: id)),
+      durationMin: 30,
+      petName: pet,
+      petBreed: 'Beagle',
+      clientName: 'Client $id',
+      service: 'Checkup',
+      staffId: 1,
+      status: BookingStatus.confirmed,
+      price: 500,
+    );
+    Widget app(List<Booking> upcoming) => ProviderScope(
+      overrides: [
+        todaySummary.overrideWithValue(
+          TodaySummary(
+            total: upcoming.length,
+            done: 0,
+            inClinic: 0,
+            left: upcoming.length,
+            revenue: 0,
+            upcoming: upcoming,
+          ),
+        ),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(body: HomeScreen()),
+      ),
+    );
+
+    await tester.pumpWidget(
+      app([booking(1, 'Bruno'), booking(2, 'Milo'), booking(3, 'Coco')]),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(PageView), findsOneWidget);
+    expect(find.text('Bruno · Checkup'), findsWidgets);
+
+    // Swipe right to left to the next booking.
+    await tester.fling(find.byType(PageView), const Offset(-400, 0), 1500);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.text('Milo · Checkup').first).dx,
+      closeTo(tester.getCenter(find.byType(PageView)).dx, 60),
+    );
+
+    // One booking: a plain card, no pager or dots.
+    await tester.pumpWidget(app([booking(1, 'Bruno')]));
+    await tester.pumpAndSettle();
+    expect(find.byType(PageView), findsNothing);
   });
 
   testWidgets('calendar renders in both views', (tester) async {

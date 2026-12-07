@@ -16,8 +16,13 @@ import '../shell/nav_config.dart';
 import '../shell/navigation.dart';
 import 'home_store.dart';
 import '../clients/clients_screen.dart' show createClient;
+import '../appointments/appointment_detail_screen.dart'
+    show checkInFromCalendar, openAppointment;
+import '../appointments/new_appointment_screen.dart' show openNewAppointment;
 import '../../core/theme/app_tone.dart';
 import '../../core/widgets/app_refresh.dart';
+import '../settings/attendance_actions.dart';
+import '../settings/settings_store.dart';
 
 /// Home: the clinic at a glance. Today's numbers, who is next, quick
 /// actions, the rest of today, what needs attention and this month.
@@ -34,6 +39,9 @@ class HomeScreen extends ConsumerWidget {
     final notifications = ref.watch(
       homeStore.select((s) => s.notificationCount),
     );
+    final attendance = todayState(
+      ref.watch(settingsStore.select((s) => s.today())),
+    );
 
     return ColoredBox(
       color: Tone.canvas,
@@ -43,9 +51,17 @@ class HomeScreen extends ConsumerWidget {
             leading: const _WorkspaceChip(),
             actions: [
               HeaderIconButton(
-                icon: LucideIcons.logIn,
-                tooltip: 'Check in',
-                onTap: () => _notReady(context, 'Attendance'),
+                icon: switch (attendance) {
+                  TodayState.notIn => LucideIcons.logIn,
+                  TodayState.checkedIn => LucideIcons.timer,
+                  TodayState.checkedOut => LucideIcons.circleCheck,
+                },
+                tooltip: switch (attendance) {
+                  TodayState.notIn => 'Check in',
+                  TodayState.checkedIn => 'Checked in',
+                  TodayState.checkedOut => 'Checked out',
+                },
+                onTap: () => openAttendanceSheet(context, ref),
               ),
               HeaderIconButton(
                 icon: LucideIcons.bell,
@@ -58,7 +74,7 @@ class HomeScreen extends ConsumerWidget {
           ),
           Expanded(
             child: AppRefresh(
-              onRefresh: mockRefresh,
+              onRefresh: ref.read(calendarStore.notifier).refresh,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
                 children: const [
@@ -133,12 +149,6 @@ class _IconWell extends StatelessWidget {
       child: Icon(icon, size: size * 0.45, color: Tone.body),
     );
   }
-}
-
-void _notReady(BuildContext context, String what) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text('$what is not connected yet')));
 }
 
 String _rupees(int v) => NumberFormat.currency(
@@ -493,13 +503,28 @@ class _HeroStat extends StatelessWidget {
 
 // ── Up next ───────────────────────────────────────────────
 
-class _UpNext extends ConsumerWidget {
+/// Today's open bookings, one full-width card each. With more than one, the
+/// cards swipe right-to-left and dots below show which one is in view.
+class _UpNext extends ConsumerStatefulWidget {
   const _UpNext();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final b = ref.watch(todaySummary).next;
-    if (b == null) {
+  ConsumerState<_UpNext> createState() => _UpNextState();
+}
+
+class _UpNextState extends ConsumerState<_UpNext> {
+  final _pages = PageController();
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final upcoming = ref.watch(todaySummary).upcoming;
+    if (upcoming.isEmpty) {
       return _Surface(
         child: Row(
           children: [
@@ -521,8 +546,80 @@ class _UpNext extends ConsumerWidget {
         ),
       );
     }
+    if (upcoming.length == 1) return _UpNextCard(upcoming.first);
 
-    final inClinic = b.status == BookingStatus.checkedIn;
+    // Bookings can drop out (checked out, cancelled) while a later page is
+    // in view; keep the dot on the last one.
+    final page = ref.watch(upNextPage).clamp(0, upcoming.length - 1).toInt();
+    return Column(
+      children: [
+        // Every card has the same layout: an invisible copy of the first
+        // one gives the pager its height. The bottom padding leaves room
+        // for the card's shadow, which the pager would otherwise clip.
+        Stack(
+          children: [
+            IgnorePointer(
+              child: Opacity(opacity: 0, child: _paged(upcoming.first)),
+            ),
+            Positioned.fill(
+              child: PageView.builder(
+                controller: _pages,
+                itemCount: upcoming.length,
+                onPageChanged: ref.read(upNextPage.notifier).set,
+                itemBuilder: (_, i) => _paged(upcoming[i]),
+              ),
+            ),
+          ],
+        ),
+        _PageDots(count: upcoming.length, index: page),
+      ],
+    );
+  }
+
+  static Widget _paged(Booking b) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: _UpNextCard(b),
+  );
+}
+
+/// Dots under a pager; the current one is a longer pill.
+class _PageDots extends StatelessWidget {
+  const _PageDots({required this.count, required this.index});
+
+  final int count;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: i == index ? 18 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: i == index ? AppColors.action : AppColors.slate300,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One booking in the Up next pager.
+class _UpNextCard extends ConsumerWidget {
+  const _UpNextCard(this.b);
+
+  final Booking b;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inClinic = b.status.inClinic;
     final staff = ref.watch(
       calendarStore.select((s) => s.staffById(b.staffId)),
     );
@@ -530,7 +627,7 @@ class _UpNext extends ConsumerWidget {
 
     return _Surface(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-      onTap: () => openBookingSheet(context, b),
+      onTap: () => openAppointment(context, b.id),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -665,14 +762,6 @@ class _UpNext extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: AppButton.negative(
-                  label: 'Details',
-                  expand: true,
-                  onPressed: () => openBookingSheet(context, b),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
                 child: inClinic
                     ? AppButton.positive(
                         label: 'Checkout',
@@ -688,10 +777,17 @@ class _UpNext extends ConsumerWidget {
                         label: 'Check In',
                         icon: LucideIcons.logIn,
                         expand: true,
-                        onPressed: () => ref
-                            .read(calendarStore.notifier)
-                            .setStatus(b.id, BookingStatus.checkedIn),
+                        onPressed: () =>
+                            checkInFromCalendar(context, ref, b.id),
                       ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: AppButton.negative(
+                  label: 'View Details',
+                  expand: true,
+                  onPressed: () => openAppointment(context, b.id),
+                ),
               ),
             ],
           ),
@@ -710,11 +806,7 @@ class _QuickActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = <(IconData, String, VoidCallback)>[
-      (
-        LucideIcons.calendarPlus,
-        'Book',
-        () => _notReady(context, 'New appointment'),
-      ),
+      (LucideIcons.calendarPlus, 'Book', () => openNewAppointment(context)),
       (
         LucideIcons.shoppingCart,
         'Checkout',
@@ -843,7 +935,7 @@ class _ScheduleRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = booking;
     return InkWell(
-      onTap: () => openBookingSheet(context, b),
+      onTap: () => openAppointment(context, b.id),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
         child: Row(

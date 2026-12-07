@@ -25,8 +25,9 @@ class ClientsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(clientsStore);
-    final filtered = s.filtered;
     final visible = s.visible;
+    final count = s.resultCount;
+    final firstLoad = s.loading && visible.isEmpty;
 
     return ColoredBox(
       color: Tone.canvas,
@@ -61,7 +62,9 @@ class ClientsScreen extends ConsumerWidget {
                 ),
           Expanded(
             child: AppRefresh(
-              onRefresh: mockRefresh,
+              onRefresh: s.remote
+                  ? ref.read(clientsStore.notifier).refresh
+                  : mockRefresh,
               child: CustomScrollView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
@@ -69,8 +72,28 @@ class ClientsScreen extends ConsumerWidget {
                   const SliverToBoxAdapter(child: _SearchRow()),
                   const SliverToBoxAdapter(child: _StatsStrip()),
                   const SliverToBoxAdapter(child: _Tabs()),
-                  SliverToBoxAdapter(child: _ResultBar(count: filtered.length)),
-                  if (filtered.isEmpty)
+                  SliverToBoxAdapter(child: _ResultBar(count: count)),
+                  if (s.error != null)
+                    SliverToBoxAdapter(
+                      child: _LoadError(
+                        message: s.error!,
+                        onRetry: ref.read(clientsStore.notifier).reload,
+                      ),
+                    ),
+                  if (firstLoad)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 48),
+                        child: Center(
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (visible.isEmpty && s.error == null)
                     const SliverToBoxAdapter(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -93,7 +116,8 @@ class ClientsScreen extends ConsumerWidget {
                   SliverToBoxAdapter(
                     child: _Pager(
                       shown: visible.length,
-                      total: filtered.length,
+                      total: count,
+                      loading: s.loading && visible.isNotEmpty,
                     ),
                   ),
                 ],
@@ -175,14 +199,6 @@ class _SelectionHeader extends ConsumerWidget {
               );
               if (ok) {
                 store.deleteClients(ids);
-                if (context.mounted) {
-                  toast(
-                    context,
-                    ids.length > 1
-                        ? 'Clients deleted successfully'
-                        : 'Client deleted successfully',
-                  );
-                }
               }
             },
             icon: const Icon(LucideIcons.trash2, color: Color(0xFFFDA4AF)),
@@ -1028,7 +1044,6 @@ void clientActions(BuildContext context, WidgetRef ref, Client c) {
         );
         if (ok) {
           ref.read(clientsStore.notifier).deleteClients({c.id});
-          if (context.mounted) toast(context, 'Client deleted successfully');
         }
       }, danger: true),
     ],
@@ -1038,10 +1053,17 @@ void clientActions(BuildContext context, WidgetRef ref, Client c) {
 /// "Showing 20 of 24" with Load more and a page-size picker
 /// (`AppPagination` on mobile).
 class _Pager extends ConsumerWidget {
-  const _Pager({required this.shown, required this.total});
+  const _Pager({
+    required this.shown,
+    required this.total,
+    this.loading = false,
+  });
 
   final int shown;
   final int total;
+
+  /// The next page is on its way.
+  final bool loading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1054,10 +1076,12 @@ class _Pager extends ConsumerWidget {
         children: [
           if (shown < total)
             AppButton.negative(
-              label: 'Load ${(total - shown).clamp(0, perPage)} more',
+              label: loading
+                  ? 'Loading...'
+                  : 'Load ${(total - shown).clamp(0, perPage)} more',
               icon: LucideIcons.chevronsDown,
               expand: true,
-              onPressed: store.loadMore,
+              onPressed: loading ? null : store.loadMore,
             ),
           const SizedBox(height: 10),
           Row(
@@ -1098,6 +1122,55 @@ class _Pager extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A failed page load, with Retry.
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Material(
+        color: AppColors.red50,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onRetry,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                const Icon(
+                  LucideIcons.wifiOff,
+                  size: 16,
+                  color: AppColors.red600,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: AppText.sm.copyWith(color: AppColors.red600),
+                  ),
+                ),
+                Text(
+                  'Retry',
+                  style: AppText.sm.copyWith(
+                    color: AppColors.red600,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -1,9 +1,13 @@
+import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/api/api_client.dart';
+import 'core/api/api_config.dart';
 import 'core/app_info.dart';
 import 'core/storage/local_session.dart';
 import 'core/theme/app_theme.dart';
@@ -22,11 +26,19 @@ Future<void> main() async {
   // relaunch opens on Home without flashing the login screen.
   final prefs = await SharedPreferences.getInstance();
   final version = await AppVersion.load();
+  // The API session is cookie-based, like the web; keep the cookies
+  // across launches in the app's private storage.
+  final support = await getApplicationSupportDirectory();
+  final api = ApiClient(
+    baseUrl: ApiConfig.baseUrl,
+    jar: PersistCookieJar(storage: FileStorage('${support.path}/cookies/')),
+  );
   runApp(
     ProviderScope(
       overrides: [
         prefsProvider.overrideWithValue(prefs),
         appVersionProvider.overrideWithValue(version),
+        apiClientProvider.overrideWithValue(api),
       ],
       child: const CrewApp(),
     ),

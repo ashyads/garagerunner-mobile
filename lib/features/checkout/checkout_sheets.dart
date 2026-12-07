@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/pinned_bar.dart';
 import 'checkout_store.dart';
 import 'checkout_widgets.dart';
 
@@ -806,191 +807,196 @@ class _EstimatePreview extends ConsumerWidget {
       children: [
         SheetTitle(ledger == null ? 'Combined Estimate' : 'Estimate'),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            children: [
-              // Paper.
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: raisedDecoration(radius: 6, depth: 0.6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          // The estimate scrolls behind the pinned Share / Print bar.
+          child: PinnedBarLayout(
+            background: AppColors.slate100,
+            bar: PinnedActionBar(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: AppButton.negative(
+                      label: 'Share',
+                      icon: LucideIcons.share2,
+                      expand: true,
+                      onPressed: () => checkoutNotReady(context, 'Sharing'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppButton.positive(
+                      label: 'Print',
+                      icon: LucideIcons.printer,
+                      expand: true,
+                      onPressed: () => checkoutNotReady(context, 'Printing'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            body: Builder(
+              builder: (inner) => ListView(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, pinnedBarInset(inner)),
+                children: [
+                  // Paper.
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: raisedDecoration(radius: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'ESTIMATE',
-                                style: AppText.lg.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1,
-                                  color: AppColors.slate900,
-                                ),
-                              ),
-                              Text(
-                                ledgers.map((l) => l.name).join(' & '),
-                                style: small,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          DateFormat('dd MMM yyyy').format(s.visitDate),
-                          style: small,
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 24),
-                    Text(
-                      'Bill to: ${c?.name ?? 'Walk-in Customer'}'
-                      '${c == null ? '' : ' · ${c.phoneDisplay}'}',
-                      style: AppText.sm.copyWith(color: AppColors.slate700),
-                    ),
-                    if (pet != null)
-                      Text('Pet: ${pet.name} (${pet.breed})', style: small),
-                    const SizedBox(height: 12),
-                    for (final l in ledgers) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        color: l.isGst
-                            ? AppColors.ledgerGst.withValues(alpha: 0.08)
-                            : AppColors.ledgerExempt.withValues(alpha: 0.08),
-                        child: Text(
-                          l.title,
-                          style: AppText.xs.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: l.isGst
-                                ? AppColors.ledgerGst
-                                : AppColors.ledgerExempt,
-                          ),
-                        ),
-                      ),
-                      for (final i in s.itemsOf(l.id))
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      i.name,
-                                      style: AppText.sm.copyWith(
-                                        color: AppColors.slate900,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${NumberBox.fmt(i.qty)} ${i.unitLabel} × '
-                                      '${formatAmount(i.rate)}'
-                                      '${i.discountAmount > 0 ? ' − ${formatAmount(i.discountAmount)}' : ''}'
-                                      '${l.isGst && i.gst > 0 ? ' · GST ${NumberBox.fmt(i.gst)}%' : ''}',
-                                      style: small,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                formatAmount(i.total),
-                                style: AppText.sm.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.slate900,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 14),
-                        child: Row(
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
-                              child: Text(
-                                l.isGst
-                                    ? 'Net ${formatAmount(s.netOf(l))} · GST ${formatAmount(s.subtotalOf(l) - s.netOf(l))}'
-                                    : 'Exempt',
-                                style: small,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'ESTIMATE',
+                                    style: AppText.lg.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1,
+                                      color: AppColors.slate900,
+                                    ),
+                                  ),
+                                  Text(
+                                    ledgers.map((l) => l.name).join(' & '),
+                                    style: small,
+                                  ),
+                                ],
                               ),
                             ),
                             Text(
-                              formatAmount(s.subtotalOf(l)),
-                              style: AppText.sm.copyWith(
+                              DateFormat('dd MMM yyyy').format(s.visitDate),
+                              style: small,
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 24),
+                        Text(
+                          'Bill to: ${c?.name ?? 'Walk-in Customer'}'
+                          '${c == null ? '' : ' · ${c.phoneDisplay}'}',
+                          style: AppText.sm.copyWith(color: AppColors.slate700),
+                        ),
+                        if (pet != null)
+                          Text('Pet: ${pet.name} (${pet.breed})', style: small),
+                        const SizedBox(height: 12),
+                        for (final l in ledgers) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            color: l.isGst
+                                ? AppColors.ledgerGst.withValues(alpha: 0.08)
+                                : AppColors.ledgerExempt.withValues(
+                                    alpha: 0.08,
+                                  ),
+                            child: Text(
+                              l.title,
+                              style: AppText.xs.copyWith(
                                 fontWeight: FontWeight.w700,
+                                color: l.isGst
+                                    ? AppColors.ledgerGst
+                                    : AppColors.ledgerExempt,
+                              ),
+                            ),
+                          ),
+                          for (final i in s.itemsOf(l.id))
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 6,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          i.name,
+                                          style: AppText.sm.copyWith(
+                                            color: AppColors.slate900,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${NumberBox.fmt(i.qty)} ${i.unitLabel} × '
+                                          '${formatAmount(i.rate)}'
+                                          '${i.discountAmount > 0 ? ' − ${formatAmount(i.discountAmount)}' : ''}'
+                                          '${l.isGst && i.gst > 0 ? ' · GST ${NumberBox.fmt(i.gst)}%' : ''}',
+                                          style: small,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    formatAmount(i.total),
+                                    style: AppText.sm.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.slate900,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 14),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    l.isGst
+                                        ? 'Net ${formatAmount(s.netOf(l))} · GST ${formatAmount(s.subtotalOf(l) - s.netOf(l))}'
+                                        : 'Exempt',
+                                    style: small,
+                                  ),
+                                ),
+                                Text(
+                                  formatAmount(s.subtotalOf(l)),
+                                  style: AppText.sm.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.slate900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const Divider(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Grand total',
+                                style: AppText.base.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.slate900,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              formatAmount(grand),
+                              style: AppText.lg.copyWith(
+                                fontWeight: FontWeight.w800,
                                 color: AppColors.slate900,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
-                    const Divider(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Grand total',
-                            style: AppText.base.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.slate900,
-                            ),
-                          ),
-                        ),
+                        const SizedBox(height: 12),
                         Text(
-                          formatAmount(grand),
-                          style: AppText.lg.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.slate900,
-                          ),
+                          'This is an estimate, not a tax invoice. Prices may '
+                          'change at billing.',
+                          style: small.copyWith(fontSize: 10),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'This is an estimate, not a tax invoice. Prices may '
-                      'change at billing.',
-                      style: small.copyWith(fontSize: 10),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: AppButton.negative(
-                    label: 'Share',
-                    icon: LucideIcons.share2,
-                    expand: true,
-                    onPressed: () => checkoutNotReady(context, 'Sharing'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: AppButton.positive(
-                    label: 'Print',
-                    icon: LucideIcons.printer,
-                    expand: true,
-                    onPressed: () => checkoutNotReady(context, 'Printing'),
-                  ),
-                ),
-              ],
             ),
           ),
         ),

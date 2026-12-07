@@ -360,14 +360,19 @@ class _PetHero extends ConsumerWidget {
   }
 }
 
-/// Pet ⋮ menu: Transfer Ownership, Merge Pet, Mark as Deceased / Living,
+/// Pet ⋮ menu: Edit Pet, Transfer Ownership, Merge Pet, Mark as Deceased / Living,
 /// Delete Pet.
 void _petActions(BuildContext context, WidgetRef ref, Client c, Pet p) {
-  final store = ref.read(clientsStore.notifier);
   showActionMenu(
     context,
     title: p.name,
     actions: [
+      MenuAction(
+        'Edit Pet',
+        LucideIcons.squarePen,
+        () => openPetForm(context, ref, c.id, pet: p),
+        hint: 'Name, breed, sex, birthday and more',
+      ),
       MenuAction(
         'Transfer Ownership',
         LucideIcons.arrowRightLeft,
@@ -389,7 +394,14 @@ void _petActions(BuildContext context, WidgetRef ref, Client c, Pet p) {
                 confirm: 'Confirm',
                 danger: false,
               );
-              if (ok) store.setDeceased(c.id, p.id, deceased: false);
+              if (!ok) return;
+              final err = await setPetLifeStatus(
+                ref,
+                c.id,
+                p.id,
+                deceased: false,
+              );
+              if (err != null && context.mounted) toast(context, err);
             })
           : MenuAction(
               'Mark as Deceased',
@@ -403,8 +415,13 @@ void _petActions(BuildContext context, WidgetRef ref, Client c, Pet p) {
           message: '${p.name} and all their records will be removed.',
         );
         if (!ok || !context.mounted) return;
+        final err = await deletePet(ref, c.id, p.id);
+        if (!context.mounted) return;
+        if (err != null) {
+          toast(context, err);
+          return;
+        }
         Navigator.of(context).pop();
-        store.deletePet(c.id, p.id);
       }, danger: true),
     ],
   );

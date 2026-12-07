@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_auth/smart_auth.dart';
 
+import '../../core/api/api_client.dart';
 import '../../core/storage/local_session.dart';
+import 'auth_api.dart';
+import 'auth_user.dart';
 
 /// Must match `OTP_LENGTH` in the web portal (`lib/content.ts`).
 const otpLength = 4;
@@ -39,6 +42,7 @@ class AuthState {
     this.signedIn = false,
     this.simStatus = SimSheetStatus.idle,
     this.simNumbers = const [],
+    this.user,
   });
 
   final AuthStep step;
@@ -50,6 +54,9 @@ class AuthState {
   final bool signedIn;
   final SimSheetStatus simStatus;
   final List<SimNumber> simNumbers;
+
+  /// The signed-in user; null before sign-in.
+  final AuthUser? user;
 
   bool get phoneValid => RegExp(r'^[6-9]\d{9}$').hasMatch(phone);
   bool get otpComplete => otp.length == otpLength;
@@ -68,6 +75,7 @@ class AuthState {
     bool? signedIn,
     SimSheetStatus? simStatus,
     List<SimNumber>? simNumbers,
+    AuthUser? user,
   }) => AuthState(
     step: step ?? this.step,
     phone: phone ?? this.phone,
@@ -78,24 +86,31 @@ class AuthState {
     signedIn: signedIn ?? this.signedIn,
     simStatus: simStatus ?? this.simStatus,
     simNumbers: simNumbers ?? this.simNumbers,
+    user: user ?? this.user,
   );
 }
 
-/// Phone + OTP sign-in, same flow as the web `/login` page.
-///
-/// The API calls are stubbed: any valid number gets a code and any
-/// 4-digit code signs in. Swap [_requestCode] and [_verify] for the real
-/// endpoints when the API client is added.
+/// Phone + OTP sign-in, same flow as the web `/login` page, against the
+/// API in [authApiProvider].
 class AuthStore extends Notifier<AuthState> {
   Timer? _timer;
+
+  AuthApi get _api => ref.read(authApiProvider);
 
   @override
   AuthState build() {
     ref.onDispose(() => _timer?.cancel());
-    // Signed in on this device before: open straight on Home.
+    ref.read(apiClientProvider)?.onSessionExpired = _expired;
+    // Signed in on this device before: open straight on Home, then check
+    // the session is still good in the background.
     final saved = ref.read(localSession).read();
-    if (saved != null) return AuthState(phone: saved.phone, signedIn: true);
-    return const AuthState();
+    if (saved == null) return const AuthState();
+    Future.microtask(_reloadUser);
+    return AuthState(
+      phone: saved.phone,
+      signedIn: true,
+      user: saved.user == null ? null : AuthUser.fromJson(saved.user!),
+    );
   }
 
   void setPhone(String value) {
@@ -177,33 +192,66 @@ class AuthStore extends Notifier<AuthState> {
     return d.length < 10 ? null : d.substring(d.length - 10);
   }
 
-  /// Moves to the code screen at once; the code is requested in the
-  /// background.
+  /// Sends the code, then moves to the code screen.
   Future<void> requestCode() async {
     if (!state.phoneValid || state.busy) return;
-    state = state.copyWith(step: AuthStep.otp, otp: '', error: () => null);
-    _startTimer();
-    await _requestCode(state.phone);
+    state = state.copyWith(busy: true, error: () => null);
+    try {
+      await _api.requestCode(state.phone);
+      state = state.copyWith(busy: false, step: AuthStep.otp, otp: '');
+      _startTimer();
+    } on ApiException catch (e) {
+      state = state.copyWith(busy: false, error: () => e.message);
+    }
   }
 
   Future<void> resend() async {
-    if (state.resendIn > 0) return;
-    await _requestCode(state.phone);
-    _startTimer();
+    if (state.resendIn > 0 || state.busy) return;
+    state = state.copyWith(otp: '', error: () => null);
+    try {
+      await _api.resendCode(state.phone);
+      _startTimer();
+    } on ApiException catch (e) {
+      state = state.copyWith(error: () => e.message);
+    }
   }
 
   Future<void> verify() async {
     if (!state.otpComplete || state.busy) return;
     state = state.copyWith(busy: true, error: () => null);
-    final ok = await _verify(state.phone, state.otp);
-    if (ok) await ref.read(localSession).save(state.phone);
-    state = ok
-        ? state.copyWith(busy: false, signedIn: true)
-        : state.copyWith(
-            busy: false,
-            otp: '',
-            error: () => 'That code is not right. Try again.',
-          );
+    try {
+      final signIn = await _api.verify(state.phone, state.otp);
+      if (signIn.stage != SignInStage.ready) {
+        // Onboarding isn't in the app yet; finish it on the web first.
+        await _api.logout();
+        state = state.copyWith(
+          busy: false,
+          otp: '',
+          error: () => signIn.stage == SignInStage.onboarding
+              ? 'Finish creating your account on furrcrew.com, then log in here.'
+              : 'Finish setting up your workspace on furrcrew.com, then log in here.',
+        );
+        return;
+      }
+      await ref.read(localSession).save(state.phone, user: signIn.user.raw);
+      _timer?.cancel();
+      state = state.copyWith(
+        busy: false,
+        signedIn: true,
+        user: signIn.user,
+        resendIn: 0,
+      );
+    } on ApiException catch (e) {
+      state = state.copyWith(
+        busy: false,
+        otp: '',
+        // Like the web, a rejected code gets one message; network and
+        // server trouble say what happened.
+        error: () => e.offline || (e.status ?? 0) >= 500 || e.status == 429
+            ? e.message
+            : 'Invalid OTP, please try again.',
+      );
+    }
   }
 
   void editNumber() {
@@ -216,10 +264,37 @@ class AuthStore extends Notifier<AuthState> {
     );
   }
 
-  Future<void> signOut() async {
+  /// Back to the login screen. With a [reason] (session expired) the
+  /// number stays filled in and the reason shows under it.
+  Future<void> signOut({String? reason}) async {
     _timer?.cancel();
-    state = const AuthState();
+    final api = _api;
+    state = reason == null
+        ? const AuthState()
+        : AuthState(phone: state.phone, error: reason);
     await ref.read(localSession).clear();
+    await api.logout();
+  }
+
+  /// Refreshes the saved user from `/api/auth/me`. A dead session signs
+  /// out; being offline keeps the saved copy.
+  Future<void> reloadUser() => _reloadUser();
+
+  Future<void> _reloadUser() async {
+    try {
+      final user = await _api.me();
+      if (!ref.mounted || !state.signedIn) return;
+      state = state.copyWith(user: user);
+      await ref.read(localSession).saveUser(user.raw);
+    } on ApiException catch (e) {
+      if (e.unauthorized && ref.mounted) _expired();
+    }
+  }
+
+  /// The API couldn't refresh the session: back to the login screen.
+  void _expired() {
+    if (!state.signedIn) return;
+    signOut(reason: 'Your session expired. Please log in again.');
   }
 
   void _startTimer() {
@@ -230,15 +305,6 @@ class AuthStore extends Notifier<AuthState> {
       state = state.copyWith(resendIn: next < 0 ? 0 : next);
       if (next <= 0) t.cancel();
     });
-  }
-
-  // ── API stubs ───────────────────────────────────────────
-  Future<void> _requestCode(String phone) =>
-      Future.delayed(const Duration(milliseconds: 700));
-
-  Future<bool> _verify(String phone, String otp) async {
-    await Future.delayed(const Duration(milliseconds: 700));
-    return otp.length == otpLength;
   }
 }
 

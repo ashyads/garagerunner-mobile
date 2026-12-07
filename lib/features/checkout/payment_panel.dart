@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import 'checkout_sheets.dart';
@@ -32,10 +33,11 @@ class CombinedEstimateBanner extends ConsumerWidget {
 
     return Container(
       padding: const EdgeInsets.all(16),
+      // bg-slate-100 border-slate-300 rounded-xl shadow-sm.
       decoration: raisedDecoration(
-        color: const Color(0xFFF3F6FB),
-        radius: 18,
-        depth: 0.6,
+        color: AppColors.slate100,
+        radius: 12,
+        border: AppColors.slate300,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -46,15 +48,8 @@ class CombinedEstimateBanner extends ConsumerWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x14000000),
-                      blurRadius: 8,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
+                  color: AppColors.slate200,
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(LucideIcons.printer, size: 24, color: blue),
               ),
@@ -82,12 +77,12 @@ class CombinedEstimateBanner extends ConsumerWidget {
           const SizedBox(height: 14),
           Material(
             color: disabled ? AppColors.slate200 : blue,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             child: InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
               onTap: disabled ? null : () => openEstimateSheet(context, null),
               child: SizedBox(
-                height: 44,
+                height: AppSize.buttonCta,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -99,8 +94,7 @@ class CombinedEstimateBanner extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Text(
                       'Print combined',
-                      style: AppText.sm.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: AppText.buttonPositive.copyWith(
                         color: disabled ? AppColors.slate400 : AppColors.white,
                       ),
                     ),
@@ -254,7 +248,7 @@ class PaymentCommandCenter extends ConsumerWidget {
                         ? 'Generating Invoice...'
                         : 'Generate Invoice',
                     icon: LucideIcons.fileText,
-                    size: AppButtonSize.large,
+                    size: AppButtonSize.cta,
                     expand: true,
                     onPressed: s.canGenerate
                         ? () => generateInvoice(context, ref, draft: false)
@@ -419,13 +413,6 @@ class _TotalHeader extends StatelessWidget {
               height: 1.15,
               fontWeight: FontWeight.w800,
               color: AppColors.white,
-              shadows: const [
-                Shadow(
-                  color: Color(0x40000000),
-                  blurRadius: 12,
-                  offset: Offset(0, 4),
-                ),
-              ],
             ),
           ),
         ),
@@ -562,8 +549,8 @@ class _OverallDiscount extends ConsumerWidget {
               for (final l in s.ledgers)
                 _SplitRow(
                   ledger: l,
-                  tint: AppColors.emerald600,
-                  tintBg: const Color(0xFFDCFCE7),
+                  tint: AppColors.green600,
+                  tintBg: AppColors.green50,
                   max: s.subtotalOf(l),
                   value: s.customDiscount[l.id] ?? 0,
                   fieldId: 'cd-${l.id}-${s.formId}-${s.rev}',
@@ -748,10 +735,7 @@ class _FurrCrewCard extends ConsumerWidget {
       padding: const EdgeInsets.all(16),
       decoration: raisedDecoration(
         color: const Color(0xFFF0F5FF),
-        radius: 18,
-        depth: 0.5,
         border: const Color(0xFFD0E2FF),
-        lip: const Color(0xFFC9D9F5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -984,10 +968,7 @@ class _AdvanceCard extends ConsumerWidget {
       padding: const EdgeInsets.all(16),
       decoration: raisedDecoration(
         color: const Color(0xFFE8F8F0),
-        radius: 18,
-        depth: 0.5,
         border: const Color(0xFFB7ECCF),
-        lip: const Color(0xFFB7E4CB),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1098,7 +1079,7 @@ class _AdvanceCard extends ConsumerWidget {
                     _SplitRow(
                       ledger: c.ledger,
                       tint: AppColors.emerald600,
-                      tintBg: const Color(0xFFDCFCE7),
+                      tintBg: AppColors.emerald50,
                       max: c.toPay < s.advanceBalance
                           ? c.toPay
                           : s.advanceBalance,
@@ -1380,10 +1361,10 @@ class _LedgerPaymentCard extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: enabled
-            ? raisedDecoration(radius: 18, depth: 0.55)
+            ? raisedDecoration()
             : BoxDecoration(
                 color: AppColors.slate50,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: AppColors.slate100),
               ),
         child: Column(
@@ -1611,24 +1592,21 @@ class _ModeButton extends StatelessWidget {
     final fg = selected ? AppColors.white : AppColors.slate600;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),
-      transform: Matrix4.translationValues(0, selected ? 2 : 0, 0),
       decoration: selected
-          ? BoxDecoration(
+          ? raisedDecoration(
               color: AppColors.slate900,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.slate900.withValues(alpha: 0.35),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              radius: 12,
+              border: AppColors.slate900,
             )
-          : raisedDecoration(radius: 14, depth: 0.25),
+          : BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.slate200),
+            ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1754,7 +1732,7 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
     Widget tile(String label, double v, int n) => Expanded(
       child: Container(
         padding: const EdgeInsets.all(12),
-        decoration: raisedDecoration(radius: 14, depth: 0.35),
+        decoration: raisedDecoration(radius: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1806,6 +1784,7 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           GlossyHeader(
+            // from-blue-700 to-indigo-800.
             colors: const [AppColors.blue700, Color(0xFF372AAC)],
             padding: const EdgeInsets.all(22),
             child: _TotalHeader(

@@ -380,6 +380,10 @@ class _PhoneStep extends ConsumerWidget {
           onSubmit: store.requestCode,
           onPickSim: () => openSimPicker(context, ref),
         ),
+        if (s.error != null) ...[
+          const SizedBox(height: 8),
+          Text(s.error!, style: AppText.sm.copyWith(color: AppColors.red600)),
+        ],
         const SizedBox(height: 12),
         AppButton.positive(
           label: s.busy ? 'Please wait...' : 'Get Verification Code',

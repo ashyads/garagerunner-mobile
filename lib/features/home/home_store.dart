@@ -113,6 +113,16 @@ class HomeStore extends Notifier<HomeState> {
 
 final homeStore = NotifierProvider<HomeStore, HomeState>(HomeStore.new);
 
+/// The Up next card in view when today has more than one booking left.
+class UpNextPageStore extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void set(int page) => state = page;
+}
+
+final upNextPage = NotifierProvider<UpNextPageStore, int>(UpNextPageStore.new);
+
 /// Today across all staff, whatever the calendar filter is.
 final todaySummary = Provider<TodaySummary>((ref) {
   final bookings = ref.watch(calendarStore.select((s) => s.bookings));
@@ -123,21 +133,19 @@ final todaySummary = Provider<TodaySummary>((ref) {
   final upcoming =
       today
           .where(
-            (b) =>
-                b.status == BookingStatus.checkedIn ||
-                (b.status.open && b.end.isAfter(now)),
+            (b) => b.status.inClinic || (b.status.open && b.end.isAfter(now)),
           )
           .toList()
         ..sort((a, b) {
-          final ai = a.status == BookingStatus.checkedIn ? 0 : 1;
-          final bi = b.status == BookingStatus.checkedIn ? 0 : 1;
+          final ai = a.status.inClinic ? 0 : 1;
+          final bi = b.status.inClinic ? 0 : 1;
           return ai != bi ? ai - bi : a.start.compareTo(b.start);
         });
 
   return TodaySummary(
     total: today.length,
     done: today.where((b) => b.status == BookingStatus.completed).length,
-    inClinic: today.where((b) => b.status == BookingStatus.checkedIn).length,
+    inClinic: today.where((b) => b.status.inClinic).length,
     left: today.where((b) => b.status.open).length,
     revenue: today
         .where((b) => b.status == BookingStatus.completed)

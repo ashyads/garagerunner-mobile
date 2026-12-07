@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,13 +10,15 @@ final prefsProvider = Provider<SharedPreferences?>((_) => null);
 
 /// What a signed-in launch needs to skip the login screen.
 class SavedSession {
-  const SavedSession({required this.phone});
+  const SavedSession({required this.phone, this.user});
   final String phone;
+
+  /// The last `/api/auth/me` response, so names show before it reloads.
+  final Map<String, dynamic>? user;
 }
 
-/// Local sign-in record (the auth API is still stubbed, so this is just
-/// "who signed in on this device"). When real tokens arrive, keep them in
-/// secure storage, not here.
+/// Local sign-in record: who signed in on this device. The session itself
+/// lives in the API client's cookie jar.
 class LocalSession {
   const LocalSession(this._prefs);
 
@@ -22,18 +26,27 @@ class LocalSession {
 
   static const _kSignedIn = 'auth.signedIn';
   static const _kPhone = 'auth.phone';
+  static const _kUser = 'auth.user';
 
   SavedSession? read() {
     final p = _prefs;
     if (p == null || p.getBool(_kSignedIn) != true) return null;
-    return SavedSession(phone: p.getString(_kPhone) ?? '');
+    return SavedSession(
+      phone: p.getString(_kPhone) ?? '',
+      user: _decode(p.getString(_kUser)),
+    );
   }
 
-  Future<void> save(String phone) async {
+  Future<void> save(String phone, {Map<String, dynamic>? user}) async {
     final p = _prefs;
     if (p == null) return;
     await p.setString(_kPhone, phone);
+    if (user != null) await saveUser(user);
     await p.setBool(_kSignedIn, true);
+  }
+
+  Future<void> saveUser(Map<String, dynamic> user) async {
+    await _prefs?.setString(_kUser, jsonEncode(user));
   }
 
   Future<void> clear() async {
@@ -41,6 +54,17 @@ class LocalSession {
     if (p == null) return;
     await p.remove(_kSignedIn);
     await p.remove(_kPhone);
+    await p.remove(_kUser);
+  }
+
+  static Map<String, dynamic>? _decode(String? s) {
+    if (s == null) return null;
+    try {
+      final v = jsonDecode(s);
+      return v is Map<String, dynamic> ? v : null;
+    } on FormatException {
+      return null;
+    }
   }
 }
 

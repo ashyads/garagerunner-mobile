@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/app_tone.dart';
 
@@ -333,14 +334,11 @@ class _SheetButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          height: 48,
+          height: AppSize.button,
           child: Center(
             child: Text(
               label,
-              style: AppText.sm.copyWith(
-                fontWeight: FontWeight.w600,
-                color: danger ? AppColors.white : AppColors.gray700,
-              ),
+              style: danger ? AppText.buttonPositive : AppText.buttonNegative,
             ),
           ),
         ),

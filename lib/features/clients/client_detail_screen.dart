@@ -7,6 +7,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_input.dart';
 import '../calendar/calendar_screen.dart' show CreateFab, openCreateSheet;
+import '../appointments/new_appointment_screen.dart' show openNewAppointment;
 import 'client_sheets.dart';
 import 'clients_store.dart';
 import 'clients_widgets.dart';
@@ -30,6 +31,24 @@ class _ClientDetailState extends ConsumerState<ClientDetailScreen> {
   final _heroKey = GlobalKey();
 
   String get _view => 'client-view-${widget.clientId}';
+
+  @override
+  void initState() {
+    super.initState();
+    // Signed in: fill the list row with `/customers/{id}` on every open.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDetail());
+  }
+
+  Future<void> _loadDetail() async {
+    if (!mounted || !ref.read(clientsStore).remote) return;
+    final draft = ref.read(draftStore(_view).notifier);
+    draft.set('loading', true);
+    final error = await ref
+        .read(clientsStore.notifier)
+        .loadDetail(widget.clientId);
+    if (!mounted) return;
+    draft.setAll({'loading': false, 'error': error});
+  }
 
   @override
   void dispose() {
@@ -64,10 +83,19 @@ class _ClientDetailState extends ConsumerState<ClientDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final c = ref.watch(clientsStore).byId(widget.clientId);
-    if (c == null) {
-      return const Scaffold(body: Center(child: Text('Client not found')));
-    }
     final view = ref.watch(draftStore(_view));
+    if (c == null) {
+      final loading = view['loading'] != false;
+      final remote = ref.watch(clientsStore.select((s) => s.remote));
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: remote && loading
+              ? const CircularProgressIndicator(strokeWidth: 2.5)
+              : Text('${view['error'] ?? 'Client not found'}'),
+        ),
+      );
+    }
     final tab = (view['tab'] as int?) ?? 0;
     final setTab = _setTab;
 
@@ -75,7 +103,7 @@ class _ClientDetailState extends ConsumerState<ClientDetailScreen> {
       backgroundColor: const Color(0xFFF3F5FA),
       floatingActionButton: _CreateNewButton(client: c),
       body: AppRefresh(
-        onRefresh: mockRefresh,
+        onRefresh: _loadDetail,
         topInset: MediaQuery.paddingOf(context).top,
         child: CustomScrollView(
           controller: _scroll,
@@ -113,6 +141,30 @@ class _ClientDetailState extends ConsumerState<ClientDetailScreen> {
                 );
               },
             ),
+            // Detail on its way, or why it didn't arrive.
+            if (view['loading'] == true)
+              const SliverToBoxAdapter(
+                child: LinearProgressIndicator(minHeight: 2),
+              )
+            else if (view['error'] != null)
+              SliverToBoxAdapter(
+                child: Material(
+                  color: AppColors.red50,
+                  child: InkWell(
+                    onTap: _loadDetail,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      child: Text(
+                        '${view['error']} · Tap to retry',
+                        style: AppText.sm.copyWith(color: AppColors.red600),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 100),
               sliver: SliverToBoxAdapter(
@@ -296,7 +348,8 @@ class _Hero extends ConsumerWidget {
                   _QuickAction(
                     icon: LucideIcons.calendarPlus,
                     label: 'Book',
-                    onTap: () => notConnected(context, 'Appointments'),
+                    onTap: () =>
+                        openNewAppointment(context, customerId: client.id),
                   ),
                 ],
               ),
@@ -567,7 +620,7 @@ class _CreateNewButton extends ConsumerWidget {
           MenuAction(
             'New Appointment',
             LucideIcons.calendarPlus,
-            () => notConnected(context, 'Appointments'),
+            () => openNewAppointment(context, customerId: client.id),
             hint: 'Book a visit or service',
           ),
           MenuAction(

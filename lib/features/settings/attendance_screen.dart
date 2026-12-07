@@ -13,11 +13,12 @@ import '../../core/widgets/app_refresh.dart';
 import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart'
     show CheckRow, FormCard, notConnected, showFormSheet, toast;
+import 'attendance_actions.dart';
 import 'roles_screen.dart' show SettingsSearch;
 import 'settings_store.dart';
 import 'settings_widgets.dart';
 
-const _viewKey = 'attendance-view';
+const _viewKey = attendanceDraftKey;
 
 /// Day colours from the web calendar.
 Color _dayFill(DayStatus s) => switch (s) {
@@ -141,33 +142,10 @@ class _TodayCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final store = ref.read(settingsStore.notifier);
     final inAt = day?.checkIn;
     final outAt = day?.checkOut;
     final now = DateTime.now();
-    final locating = ref.watch(
-      draftStore(_viewKey).select((d) => d['locating'] == true),
-    );
-
-    /// Location first (asked once), then the check-in / check-out.
-    Future<void> mark({required bool checkingIn}) async {
-      final draft = ref.read(draftStore(_viewKey).notifier);
-      draft.set('locating', true);
-      try {
-        final fix = await ref.read(locationFixProvider)(context);
-        if (fix == null) return;
-        checkingIn ? store.checkIn(fix) : store.checkOut(fix);
-        if (context.mounted) {
-          toast(
-            context,
-            '${checkingIn ? 'Checked in' : 'Checked out'} at '
-            '${fmtTime(DateTime.now())}',
-          );
-        }
-      } finally {
-        draft.set('locating', false);
-      }
-    }
+    final locating = ref.watch(attendanceBusy);
 
     Widget slot(String label, DateTime? t, GeoFix? at) => Expanded(
       child: Column(
@@ -239,7 +217,7 @@ class _TodayCard extends ConsumerWidget {
                   ? LucideIcons.logIn
                   : LucideIcons.logOut,
               expand: true,
-              onPressed: locating ? null : () => mark(checkingIn: inAt == null),
+              onPressed: locating ? null : () => markAttendance(context, ref),
             ),
             const SizedBox(height: 8),
             Row(
@@ -281,6 +259,27 @@ class _TodayCard extends ConsumerWidget {
                     ),
                   ),
                 ],
+              ),
+            ),
+          if (inAt != null && outAt != null && ref.watch(canResumeDay))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: TextButton.icon(
+                onPressed: () {
+                  ref.read(settingsStore.notifier).resumeDay();
+                },
+                icon: const Icon(
+                  LucideIcons.rotateCcw,
+                  size: 14,
+                  color: Tone.accent,
+                ),
+                label: Text(
+                  'Checked out by mistake? Check in again',
+                  style: AppText.xs.copyWith(
+                    color: Tone.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
         ],
@@ -686,7 +685,6 @@ class _LeaveCard extends ConsumerWidget {
               );
               if (!ok) return;
               ref.read(settingsStore.notifier).revokeLeave(l.id);
-              if (context.mounted) toast(context, 'Leave revoked');
             },
           ),
         ],
@@ -737,7 +735,6 @@ void _openLeaveRequest(BuildContext context, WidgetRef ref) {
             reason: (d['reason'] as String?) ?? '',
           );
       Navigator.of(context).pop();
-      toast(context, 'Leave request sent');
     },
     body: (sheet) => Consumer(
       builder: (sheet, ref, _) {

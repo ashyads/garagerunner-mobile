@@ -1,0 +1,453 @@
+import 'package:flutter/painting.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/api/api_time.dart';
+import 'clients_store.dart';
+
+/// One page of `/customers`.
+class ClientPage {
+  const ClientPage({
+    required this.clients,
+    required this.page,
+    required this.lastPage,
+    required this.total,
+  });
+
+  final List<Client> clients;
+
+  /// Zero-based, as the API counts.
+  final int page;
+  final int lastPage;
+  final int total;
+
+  bool get hasMore => page < lastPage;
+}
+
+/// Client list, detail, groups and stat tiles, as the web's
+/// `customersApi.ts` and `/pr/customers` page call them.
+class ClientsApi {
+  const ClientsApi(this._api);
+
+  final ApiClient _api;
+
+  Future<ClientPage> list(
+    String workspaceId, {
+    required int page,
+    required int size,
+    String search = '',
+    ClientTab tab = ClientTab.all,
+    int? groupId,
+    ClientFilters filters = const ClientFilters(),
+  }) async {
+    final (minVisits, maxVisits) = switch (filters.visits) {
+      VisitBucket.lt10 => (null, 9),
+      VisitBucket.b10to20 => (10, 20),
+      VisitBucket.gt20 => (21, null),
+      null => (null, null),
+    };
+    final res = await _api.get(
+      '/api/workspaces/$workspaceId/customers',
+      query: {
+        'page': page,
+        'size': size,
+        if (search.trim().isNotEmpty) 'search': search.trim(),
+        // A group tab is "All" plus the category, like the web.
+        'tab': groupId != null
+            ? 'All'
+            : switch (tab) {
+                ClientTab.all => 'All',
+                ClientTab.highPaying => 'HighPaying',
+                ClientTab.furrcrew => 'FurrCrew',
+                ClientTab.priority => 'Priority',
+              },
+        'category': ?groupId,
+        if (filters.types.isNotEmpty)
+          'clientTypes': [
+            for (final t in filters.types)
+              t == ClientType.clinic ? 'Clinic' : 'FurrCrew',
+          ].join(','),
+        if (filters.species.isNotEmpty) 'species': filters.species.join(','),
+        'minVisits': ?minVisits,
+        'maxVisits': ?maxVisits,
+        'followUpScheduled': ?filters.followUp,
+        'minRevenue': ?filters.minRevenue?.round(),
+        'maxRevenue': ?filters.maxRevenue?.round(),
+      },
+    );
+    final m = res is Map ? res : const {};
+    return ClientPage(
+      clients: [
+        for (final c in _maps(m['data'])) clientFromJson(c, detail: false),
+      ],
+      page: _int(m['currentPage']) ?? page,
+      lastPage: _int(m['lastPage']) ?? page,
+      total: _int(m['total']) ?? 0,
+    );
+  }
+
+  // ── Pets (the web's `customersApi` pet calls) ──────────
+
+  String _pets(String ws, int clientId) =>
+      '/api/workspaces/$ws/customers/$clientId/pets';
+
+  /// Breeds, coat colours, pet sexes and Yes/No (`/api/public/masters`).
+  Future<List<MasterType>> petMasters() async {
+    final res = _ok(
+      await _api.post(
+        '/api/public/masters',
+        data: {
+          'data': [
+            for (final sp in petSpeciesApi) ...[
+              '$sp Breed Type',
+              '$sp Coat Color Type',
+            ],
+            'Pet Gender Type',
+            'Boolean Type',
+          ],
+        },
+      ),
+    );
+    return [
+      for (final m in _maps(res['data']))
+        if (_int(m['id']) case final id?)
+          MasterType(
+            id: id,
+            type: _text(m['type']),
+            name: _text(m['label']).isNotEmpty
+                ? _text(m['label'])
+                : _text(m['name']),
+          ),
+    ];
+  }
+
+  Future<void> createPet(String ws, int clientId, Map<String, dynamic> body) =>
+      _api.post(_pets(ws, clientId), data: body).then(_ok);
+
+  Future<void> updatePet(
+    String ws,
+    int clientId,
+    int petId,
+    Map<String, dynamic> body,
+  ) => _api.put('${_pets(ws, clientId)}/$petId', data: body).then(_ok);
+
+  Future<void> deletePet(String ws, int clientId, int petId) =>
+      _api.delete('${_pets(ws, clientId)}/$petId').then(_ok);
+
+  /// What marking a pet deceased would cancel, and whether it may.
+  Future<DeceasedImpact> deceasedImpact(
+    String ws,
+    int clientId,
+    int petId,
+  ) async {
+    final res = _ok(
+      await _api.get('${_pets(ws, clientId)}/$petId/life-status/impact'),
+    );
+    final d = _map(res['data']);
+    return DeceasedImpact(
+      appointments: [
+        for (final a in _maps(d['appointments']))
+          '#${_text(a['bookingId'])}'
+              '${parseApiTime(a['startDate']) == null ? '' : ' · ${_dayTime(parseApiTime(a['startDate'])!)}'}',
+      ],
+      labRequests: [
+        for (final l in _maps(d['pendingLabRequests']))
+          '#${_text(l['requestNumber'])} · '
+              '${_text(l['status']).replaceAll('_', ' ')}',
+      ],
+      draftInvoices: [
+        for (final i in _maps(d['draftInvoices']))
+          '#${_text(i['invoiceNumber'])}',
+      ],
+      blockers: [for (final b in _list(d['blockers'])) '$b'],
+      token: _text(d['impactToken']),
+      canProceed: d['canProceed'] == true,
+    );
+  }
+
+  /// Marks a pet deceased (with the impact token) or living again.
+  Future<void> setLifeStatus(
+    String ws,
+    int clientId,
+    int petId, {
+    required bool deceased,
+    DateTime? on,
+    String notes = '',
+    String? token,
+  }) => _api
+      .patch(
+        '${_pets(ws, clientId)}/$petId/life-status',
+        data: {
+          'deceased': deceased,
+          'dateOfPassing': deceased && on != null ? _ymd(on) : null,
+          'notes': deceased && notes.trim().isNotEmpty ? notes.trim() : null,
+          'impactToken': deceased ? token : null,
+        },
+      )
+      .then(_ok);
+
+  /// A 200 can still carry `success: false`.
+  static Map<String, dynamic> _ok(Object? res) {
+    final m = res is Map ? Map<String, dynamic>.from(res) : <String, dynamic>{};
+    if (m['success'] == false) {
+      throw ApiException(
+        _text(m['message']).isNotEmpty
+            ? _text(m['message'])
+            : 'Something went wrong.',
+      );
+    }
+    return m;
+  }
+
+  static String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  static String _dayTime(DateTime d) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final m = d.minute.toString().padLeft(2, '0');
+    return '${d.day} ${months[d.month - 1]} ${d.year}, '
+        '$h:$m ${d.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  Future<Client> detail(String workspaceId, int id) async {
+    final res = await _api.get('/api/workspaces/$workspaceId/customers/$id');
+    final data = res is Map ? res['data'] : null;
+    if (data is! Map) throw const ApiException('Client not found.');
+    return clientFromJson(Map<String, dynamic>.from(data), detail: true);
+  }
+
+  /// Client groups (`categories?type=Customer`), shown as extra tabs.
+  Future<List<ClientGroup>> groups(String workspaceId) async {
+    final res = await _api.get(
+      '/api/workspaces/$workspaceId/categories',
+      query: {'type': 'Customer'},
+    );
+    var data = res is Map ? res['data'] : res;
+    if (data is Map) data = data['data'];
+    return [
+      for (final g in _maps(data))
+        if (_int(g['id']) case final id?)
+          ClientGroup(
+            id: id,
+            name: '${g['name'] ?? ''}',
+            color: _color(g['color']),
+          ),
+    ];
+  }
+
+  /// One stat tile (`/customers/stats/{type}?period=`).
+  Future<({String value, double? growth})> stat(
+    String workspaceId,
+    ClientStat stat,
+    StatPeriod period,
+  ) async {
+    final type = switch (stat) {
+      ClientStat.total => 'TOTAL_CLIENTS',
+      ClientStat.newClients => 'NEW_CLIENTS',
+      ClientStat.active => 'ACTIVE_CLIENTS',
+      ClientStat.avgAppointments => 'AVG_APPOINTMENTS',
+    };
+    final res = await _api.get(
+      '/api/workspaces/$workspaceId/customers/stats/$type',
+      query: stat == ClientStat.total
+          ? null
+          : {
+              'period': switch (period) {
+                StatPeriod.thisMonth => 'THIS_MONTH',
+                StatPeriod.lastMonth => 'LAST_MONTH',
+                StatPeriod.last2Months => 'LAST_2_MONTHS',
+                StatPeriod.last3Months => 'LAST_3_MONTHS',
+              },
+            },
+    );
+    final d = res is Map && res['data'] is Map ? res['data'] as Map : const {};
+    final growth = double.tryParse(
+      '${d['growth'] ?? ''}'.replaceAll(RegExp(r'[^0-9.\-]'), ''),
+    );
+    return (
+      value: '${d['value'] ?? '—'}',
+      growth: growth == null
+          ? null
+          : (d['trend'] == 'DOWN' ? -growth.abs() : growth.abs()),
+    );
+  }
+}
+
+// ── Mapping ─────────────────────────────────────────────────────────────
+
+/// A `/customers` row or `/customers/{id}` body as a [Client].
+Client clientFromJson(Map<String, dynamic> j, {required bool detail}) {
+  final booking = j['bookingInfo'] is Map ? j['bookingInfo'] as Map : const {};
+  final meta = j['meta'] is Map ? j['meta'] as Map : const {};
+  final alt = '${j['altPhone'] ?? ''}'.trim();
+  final altPhones = meta['altPhones'] is List ? meta['altPhones'] as List : [];
+  final groups = <int>{
+    for (final c in _maps(j['categories'])) ?_int(c['id']),
+    if (j['clientGroup'] is Map) ?_int((j['clientGroup'] as Map)['id']),
+  };
+  return Client(
+    id: _int(j['id']) ?? 0,
+    name: _text(j['name']),
+    phone: _text(j['phone']),
+    countryCode: _text(j['countryCode']).isEmpty
+        ? '+91'
+        : _text(j['countryCode']),
+    altPhone: alt.isNotEmpty
+        ? alt
+        : (altPhones.isEmpty ? '' : '${altPhones.first}'),
+    email: _text(j['email']),
+    gender: j['gender'] is Map ? _text((j['gender'] as Map)['name']) : '',
+    isAppUser: j['isAppUser'] == true,
+    isHighPaying: j['isHighPaying'] == true,
+    groupIds: groups,
+    createdAt: parseApiTime(j['createdAt']) ?? DateTime.now(),
+    lastVisit: _visit(j['lastVisit']),
+    nextVisit: _visit(j['nextVisit']),
+    totalVisits: _int(j['totalVisits']) ?? 0,
+    revenue: _num(booking['totalRevenue']),
+    minRevenue: _num(booking['minRevenue']),
+    maxRevenue: _num(booking['maxRevenue']),
+    completed: _int(booking['completedBookings']) ?? 0,
+    upcoming: _int(booking['upcomingBookings']) ?? 0,
+    cancelled: _int(booking['cancelledBookings']) ?? 0,
+    noShows: _int(booking['noShowBookings']) ?? 0,
+    note: _text(j['notes']),
+    pets: [for (final p in _maps(j['pets'])) petFromJson(p)],
+    addresses: [for (final a in _maps(j['addresses'])) _address(a)],
+    dueAmount: _maybeNum(j['dueAmount'] ?? booking['dueAmount']),
+    advanceAmount: _maybeNum(j['advanceBalance'] ?? booking['advanceAmount']),
+    detailLoaded: detail,
+  );
+}
+
+/// The web's pet types, in its order.
+const petSpeciesApi = ['Dog', 'Cat', 'Bird', 'Exotic', 'Cattle'];
+
+/// One master-data choice (`/api/public/masters`).
+class MasterType {
+  const MasterType({required this.id, required this.type, required this.name});
+  final int id;
+  final String type;
+  final String name;
+}
+
+/// What marking a pet deceased would cancel (`life-status/impact`).
+class DeceasedImpact {
+  const DeceasedImpact({
+    required this.appointments,
+    required this.labRequests,
+    required this.draftInvoices,
+    required this.blockers,
+    required this.token,
+    required this.canProceed,
+  });
+
+  final List<String> appointments;
+  final List<String> labRequests;
+  final List<String> draftInvoices;
+  final List<String> blockers;
+  final String token;
+  final bool canProceed;
+}
+
+Pet petFromJson(Map<String, dynamic> p) {
+  final id = _int(p['id']) ?? 0;
+  final dob = parseApiTime(p['dob']);
+  double? metric(String name) {
+    for (final m in _maps(p['metrics'])) {
+      if ('${m['name']}'.toLowerCase().contains(name)) {
+        return double.tryParse('${m['value']}');
+      }
+    }
+    return null;
+  }
+
+  final deceased = p['isDeceased'] == true || p['status'] == 'Deceased';
+  return Pet(
+    id: id,
+    name: _text(p['name']),
+    species: _text(p['type']),
+    breed: _named(p['breed']),
+    sex: _named(p['gender']),
+    dob: dob ?? DateTime.now(),
+    dobKnown: dob != null,
+    weightKg: metric('weight') ?? 0,
+    color: _named(p['color']),
+    avatar: avatarColors[id.abs() % avatarColors.length],
+    neutered: _named(p['neutered']).toLowerCase().startsWith('y'),
+    microchip: _text(p['microchipId']),
+    bloodType: _named(p['bloodType']),
+    behaviour: _named(p['behavior']),
+    marks: _text(p['marks']),
+    heightCm: metric('height'),
+    temperature: metric('temp'),
+    heartRate: metric('heart')?.round(),
+    respiratoryRate: metric('resp')?.round(),
+    deceased: deceased,
+    deceasedOn: parseApiTime(p['dateOfPassing']),
+    deceasedNotes: _text(p['deceasedNotes']),
+    raw: p,
+  );
+}
+
+Address _address(Map<String, dynamic> a) => Address(
+  id: _int(a['id']) ?? 0,
+  line1: _text(a['line1']),
+  line2: _text(a['line2']),
+  city: _text(a['city']),
+  state: _text(a['state']),
+  pincode: _text(a['pincode']),
+  country: _text(a['country']).isEmpty ? 'India' : _text(a['country']),
+  primary: a['isPrimary'] == true,
+);
+
+DateTime? _visit(Object? v) =>
+    v is Map ? parseApiTime(v['dateTime']) : parseApiTime(v);
+
+List<Map<String, dynamic>> _maps(Object? v) => [
+  for (final e in (v is List ? v : const []))
+    if (e is Map) Map<String, dynamic>.from(e),
+];
+
+int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+
+double? _maybeNum(Object? v) =>
+    v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
+
+double _num(Object? v) => _maybeNum(v) ?? 0;
+
+String _text(Object? v) => v == null ? '' : '$v'.trim();
+
+String _named(Object? v) => v is Map ? _text(v['name']) : _text(v);
+
+Color? _color(Object? v) {
+  final hex = '${v ?? ''}'.replaceFirst('#', '');
+  final n = int.tryParse(hex, radix: 16);
+  return hex.length == 6 && n != null ? Color(0xFF000000 | n) : null;
+}
+
+final clientsApiProvider = Provider<ClientsApi?>((ref) {
+  final api = ref.watch(apiClientProvider);
+  return api == null ? null : ClientsApi(api);
+});
+
+Map<String, dynamic> _map(Object? v) =>
+    v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+
+List<Object?> _list(Object? v) => v is List ? v : const [];

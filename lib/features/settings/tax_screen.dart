@@ -9,6 +9,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/app_input.dart';
 import '../../core/widgets/app_refresh.dart';
+import '../../core/widgets/pinned_bar.dart';
 import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart' show FormCard, toast;
 import 'settings_store.dart';
@@ -53,39 +54,41 @@ class TaxAccountsScreen extends ConsumerWidget {
               onPressed: openEditor,
             )
           : null,
-      body: AppRefresh(
-        onRefresh: mockRefresh,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          children: [
-            Text(
-              'Tax Accounts',
-              style: AppText.lg.copyWith(
-                color: Tone.ink,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            Text(
-              'Manage your billing entities and tax registrations',
-              style: AppText.xs.copyWith(color: Tone.muted),
-            ),
-            const SizedBox(height: 14),
-            for (final e in s.entities) ...[
-              _EntityCard(
-                entity: e,
-                onEdit: () => openEditor(e.id),
-                onToggle: () => store.toggleEntityActive(e.id),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (!canAdd)
+      body: Builder(
+        builder: (context) => AppRefresh(
+          onRefresh: mockRefresh,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, pinnedBarInset(context)),
+            children: [
               Text(
-                'Your plan allows ${s.maxEntities} billing '
-                '${s.maxEntities == 1 ? 'entity' : 'entities'}.',
-                textAlign: TextAlign.center,
+                'Tax Accounts',
+                style: AppText.lg.copyWith(
+                  color: Tone.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                'Manage your billing entities and tax registrations',
                 style: AppText.xs.copyWith(color: Tone.muted),
               ),
-          ],
+              const SizedBox(height: 14),
+              for (final e in s.entities) ...[
+                _EntityCard(
+                  entity: e,
+                  onEdit: () => openEditor(e.id),
+                  onToggle: () => store.toggleEntityActive(e.id),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (!canAdd)
+                Text(
+                  'Your plan allows ${s.maxEntities} billing '
+                  '${s.maxEntities == 1 ? 'entity' : 'entities'}.',
+                  textAlign: TextAlign.center,
+                  style: AppText.xs.copyWith(color: Tone.muted),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -105,7 +108,7 @@ class _Splash extends StatelessWidget {
           'inventory items.',
     ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
+      padding: EdgeInsets.fromLTRB(20, 32, 20, pinnedBarInset(context)),
       children: [
         Center(
           child: Container(
@@ -368,7 +371,6 @@ class _EntityEditorState extends ConsumerState<EntityEditorScreen> {
         return;
       }
       ref.read(settingsStore.notifier).saveEntity(e);
-      toast(context, 'Tax account saved');
       Navigator.of(context).pop();
     }
 
@@ -394,214 +396,216 @@ class _EntityEditorState extends ConsumerState<EntityEditorScreen> {
           ),
         ],
       ),
-      body: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: [
-          if (tried && errors.isNotEmpty)
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Tone.negativeWash,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Tone.negativeBorder),
-              ),
-              child: Text(
-                '${errors.length} field${errors.length == 1 ? '' : 's'} '
-                'need attention.',
-                style: AppText.sm.copyWith(color: Tone.negative),
-              ),
-            ),
-          FormCard(
-            title: 'Entity',
-            icon: LucideIcons.building2,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          e.gst ? 'GST entity' : 'Exempt / Non-GST',
-                          style: AppText.sm.copyWith(
-                            color: Tone.ink,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          e.gst
-                              ? 'Invoices carry GST and your GSTIN'
-                              : 'No GST on invoices from this entity',
-                          style: AppText.xs.copyWith(color: Tone.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Switch(
-                    value: e.gst,
-                    activeTrackColor: Tone.accent,
-                    onChanged: (v) => update(e.copyWith(gst: v)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              field(
-                'Tag',
-                'tag',
-                e.tag,
-                (v) => e.copyWith(tag: v),
-                hint: 'Add a tag (e.g. Clinic, Pharmacy)',
-              ),
-              field(
-                'Legal name',
-                'legalName',
-                e.legalName,
-                (v) => e.copyWith(legalName: v),
-                required: true,
-                hint: 'VetCare',
-              ),
-              field(
-                'Trade / brand name',
-                'tradeName',
-                e.tradeName,
-                (v) => e.copyWith(tradeName: v),
-                hint: 'VetCare',
-              ),
-            ],
-          ),
-          FormCard(
-            title: 'Registration',
-            icon: LucideIcons.fileBadge,
-            children: [
-              field(
-                'PAN',
-                'pan',
-                e.pan,
-                (v) => e.copyWith(pan: v.toUpperCase()),
-                required: true,
-                hint: 'ABCDE1234F',
-              ),
-              if (e.gst)
-                field(
-                  'GSTIN',
-                  'gstin',
-                  e.gstin,
-                  (v) => e.copyWith(gstin: v.toUpperCase()),
-                  required: true,
-                  hint: '27ABCDE1234F1Z5',
+      body: Builder(
+        builder: (context) => ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(16, 16, 16, pinnedBarInset(context)),
+          children: [
+            if (tried && errors.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Tone.negativeWash,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Tone.negativeBorder),
                 ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: field(
-                      'PIN code',
-                      'pinCode',
-                      e.pinCode,
-                      (v) => e.copyWith(pinCode: v, state: stateForPin(v)),
-                      required: true,
-                      hint: '560001',
-                      keyboard: TextInputType.number,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: AppInput(
-                        // Re-created when the PIN fills it in.
-                        key: ValueKey('state-${e.state}'),
-                        label: 'State',
-                        required: true,
-                        hint: 'Auto-detected from PIN',
-                        initialValue: e.state,
-                        enabled: false,
+                child: Text(
+                  '${errors.length} field${errors.length == 1 ? '' : 's'} '
+                  'need attention.',
+                  style: AppText.sm.copyWith(color: Tone.negative),
+                ),
+              ),
+            FormCard(
+              title: 'Entity',
+              icon: LucideIcons.building2,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            e.gst ? 'GST entity' : 'Exempt / Non-GST',
+                            style: AppText.sm.copyWith(
+                              color: Tone.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            e.gst
+                                ? 'Invoices carry GST and your GSTIN'
+                                : 'No GST on invoices from this entity',
+                            style: AppText.xs.copyWith(color: Tone.muted),
+                          ),
+                        ],
                       ),
                     ),
+                    Switch(
+                      value: e.gst,
+                      activeTrackColor: Tone.accent,
+                      onChanged: (v) => update(e.copyWith(gst: v)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                field(
+                  'Tag',
+                  'tag',
+                  e.tag,
+                  (v) => e.copyWith(tag: v),
+                  hint: 'Add a tag (e.g. Clinic, Pharmacy)',
+                ),
+                field(
+                  'Legal name',
+                  'legalName',
+                  e.legalName,
+                  (v) => e.copyWith(legalName: v),
+                  required: true,
+                  hint: 'VetCare',
+                ),
+                field(
+                  'Trade / brand name',
+                  'tradeName',
+                  e.tradeName,
+                  (v) => e.copyWith(tradeName: v),
+                  hint: 'VetCare',
+                ),
+              ],
+            ),
+            FormCard(
+              title: 'Registration',
+              icon: LucideIcons.fileBadge,
+              children: [
+                field(
+                  'PAN',
+                  'pan',
+                  e.pan,
+                  (v) => e.copyWith(pan: v.toUpperCase()),
+                  required: true,
+                  hint: 'ABCDE1234F',
+                ),
+                if (e.gst)
+                  field(
+                    'GSTIN',
+                    'gstin',
+                    e.gstin,
+                    (v) => e.copyWith(gstin: v.toUpperCase()),
+                    required: true,
+                    hint: '27ABCDE1234F1Z5',
                   ),
-                ],
-              ),
-              field(
-                'Registered address',
-                'address',
-                e.address,
-                (v) => e.copyWith(address: v),
-                required: true,
-                hint: 'Street, area, city',
-                maxLines: 3,
-              ),
-            ],
-          ),
-          FormCard(
-            title: 'Invoice',
-            icon: LucideIcons.receipt,
-            children: [
-              field(
-                'Invoice prefix',
-                'invoicePrefix',
-                e.invoicePrefix,
-                (v) => e.copyWith(invoicePrefix: v),
-                hint: 'PA-',
-              ),
-              AppDropdown<InvoiceName>(
-                label: 'Show on invoice & Rx',
-                icon: LucideIcons.fileText,
-                value: e.showOnInvoice,
-                options: const [
-                  DropOption(InvoiceName.trade, 'Trade / brand name'),
-                  DropOption(InvoiceName.legal, 'Legal name'),
-                ],
-                onChanged: (v) => update(e.copyWith(showOnInvoice: v)),
-              ),
-            ],
-          ),
-          FormCard(
-            title: 'Bank account',
-            icon: LucideIcons.landmark,
-            children: [
-              field(
-                'Account holder',
-                'holder',
-                e.holder,
-                (v) => e.copyWith(holder: v),
-                required: true,
-                hint: 'VetCare',
-              ),
-              field(
-                'Bank name',
-                'bankName',
-                e.bankName,
-                (v) => e.copyWith(bankName: v),
-                required: true,
-                hint: 'HDFC Bank',
-              ),
-              field(
-                'Account number',
-                'accountNumber',
-                e.accountNumber,
-                (v) => e.copyWith(accountNumber: v),
-                required: true,
-                hint: '50100123456789',
-                keyboard: TextInputType.number,
-              ),
-              field(
-                'IFSC',
-                'ifsc',
-                e.ifsc,
-                (v) => e.copyWith(ifsc: v.toUpperCase()),
-                required: true,
-                hint: 'HDFC0001234',
-              ),
-            ],
-          ),
-          _SourcesCard(
-            sources: e.sources,
-            nextId: () => ref.read(settingsStore.notifier).newId(),
-            onChanged: (list) => update(e.copyWith(sources: list)),
-          ),
-        ],
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: field(
+                        'PIN code',
+                        'pinCode',
+                        e.pinCode,
+                        (v) => e.copyWith(pinCode: v, state: stateForPin(v)),
+                        required: true,
+                        hint: '560001',
+                        keyboard: TextInputType.number,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: AppInput(
+                          // Re-created when the PIN fills it in.
+                          key: ValueKey('state-${e.state}'),
+                          label: 'State',
+                          required: true,
+                          hint: 'Auto-detected from PIN',
+                          initialValue: e.state,
+                          enabled: false,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                field(
+                  'Registered address',
+                  'address',
+                  e.address,
+                  (v) => e.copyWith(address: v),
+                  required: true,
+                  hint: 'Street, area, city',
+                  maxLines: 3,
+                ),
+              ],
+            ),
+            FormCard(
+              title: 'Invoice',
+              icon: LucideIcons.receipt,
+              children: [
+                field(
+                  'Invoice prefix',
+                  'invoicePrefix',
+                  e.invoicePrefix,
+                  (v) => e.copyWith(invoicePrefix: v),
+                  hint: 'PA-',
+                ),
+                AppDropdown<InvoiceName>(
+                  label: 'Show on invoice & Rx',
+                  icon: LucideIcons.fileText,
+                  value: e.showOnInvoice,
+                  options: const [
+                    DropOption(InvoiceName.trade, 'Trade / brand name'),
+                    DropOption(InvoiceName.legal, 'Legal name'),
+                  ],
+                  onChanged: (v) => update(e.copyWith(showOnInvoice: v)),
+                ),
+              ],
+            ),
+            FormCard(
+              title: 'Bank account',
+              icon: LucideIcons.landmark,
+              children: [
+                field(
+                  'Account holder',
+                  'holder',
+                  e.holder,
+                  (v) => e.copyWith(holder: v),
+                  required: true,
+                  hint: 'VetCare',
+                ),
+                field(
+                  'Bank name',
+                  'bankName',
+                  e.bankName,
+                  (v) => e.copyWith(bankName: v),
+                  required: true,
+                  hint: 'HDFC Bank',
+                ),
+                field(
+                  'Account number',
+                  'accountNumber',
+                  e.accountNumber,
+                  (v) => e.copyWith(accountNumber: v),
+                  required: true,
+                  hint: '50100123456789',
+                  keyboard: TextInputType.number,
+                ),
+                field(
+                  'IFSC',
+                  'ifsc',
+                  e.ifsc,
+                  (v) => e.copyWith(ifsc: v.toUpperCase()),
+                  required: true,
+                  hint: 'HDFC0001234',
+                ),
+              ],
+            ),
+            _SourcesCard(
+              sources: e.sources,
+              nextId: () => ref.read(settingsStore.notifier).newId(),
+              onChanged: (list) => update(e.copyWith(sources: list)),
+            ),
+          ],
+        ),
       ),
     );
   }

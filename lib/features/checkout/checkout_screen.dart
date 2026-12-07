@@ -9,6 +9,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/pinned_bar.dart';
 import 'checkout_sheets.dart';
 import 'checkout_store.dart';
 import 'checkout_widgets.dart';
@@ -31,15 +32,9 @@ class CheckoutScreen extends ConsumerWidget {
     final s = ref.watch(checkoutStore);
     final itemCount = s.items.length;
 
-    return DecoratedBox(
-      // Soft vertical wash so the raised cards have something to sit on.
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFEFF3F9), Color(0xFFE7ECF4)],
-        ),
-      ),
+    return ColoredBox(
+      // bg-slate-50, as the web checkout page.
+      color: AppColors.slate50,
       child: Column(
         children: [
           PageHeader(
@@ -67,52 +62,65 @@ class CheckoutScreen extends ConsumerWidget {
             ],
           ),
           Expanded(
-            child: AppRefresh(
-              onRefresh: mockRefresh,
-              child: ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-                children: [
-                  StepHeader(
-                    step: 1,
-                    title: s.isClinic ? 'Dispense details' : 'Visit & client',
-                    subtitle: s.isClinic
-                        ? 'Internal use, recorded against the practice'
-                        : 'Who is this bill for?',
+            // The page scrolls behind the pinned pay bar.
+            child: PinnedBarLayout(
+              background: AppColors.slate50,
+              bar: const _PayBar(),
+              body: Builder(
+                builder: (inner) => AppRefresh(
+                  onRefresh: mockRefresh,
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      20,
+                      16,
+                      pinnedBarInset(inner, 32),
+                    ),
+                    children: [
+                      StepHeader(
+                        step: 1,
+                        title: s.isClinic
+                            ? 'Dispense details'
+                            : 'Visit & client',
+                        subtitle: s.isClinic
+                            ? 'Internal use, recorded against the practice'
+                            : 'Who is this bill for?',
+                      ),
+                      const _BillingContextCard(),
+                      const SizedBox(height: 32),
+                      StepHeader(
+                        step: 2,
+                        title: 'Items',
+                        subtitle: 'Products and services, by billing entity',
+                      ),
+                      if (!s.isClinic) ...[
+                        const CombinedEstimateBanner(),
+                        const SizedBox(height: 20),
+                      ],
+                      for (final l in s.ledgers) ...[
+                        LedgerCard(ledger: l),
+                        const SizedBox(height: 24),
+                      ],
+                      const SizedBox(height: 8),
+                      StepHeader(
+                        step: 3,
+                        title: s.isClinic ? 'Record' : 'Payment',
+                        subtitle: s.isClinic
+                            ? 'Save the dispense to stock'
+                            : 'Discount, dues, credit and how they pay',
+                      ),
+                      if (s.isClinic)
+                        const ClinicDispenseCommandCenter()
+                      else
+                        const PaymentCommandCenter(),
+                    ],
                   ),
-                  const _BillingContextCard(),
-                  const SizedBox(height: 32),
-                  StepHeader(
-                    step: 2,
-                    title: 'Items',
-                    subtitle: 'Products and services, by billing entity',
-                  ),
-                  if (!s.isClinic) ...[
-                    const CombinedEstimateBanner(),
-                    const SizedBox(height: 20),
-                  ],
-                  for (final l in s.ledgers) ...[
-                    LedgerCard(ledger: l),
-                    const SizedBox(height: 24),
-                  ],
-                  const SizedBox(height: 8),
-                  StepHeader(
-                    step: 3,
-                    title: s.isClinic ? 'Record' : 'Payment',
-                    subtitle: s.isClinic
-                        ? 'Save the dispense to stock'
-                        : 'Discount, dues, credit and how they pay',
-                  ),
-                  if (s.isClinic)
-                    const ClinicDispenseCommandCenter()
-                  else
-                    const PaymentCommandCenter(),
-                ],
+                ),
               ),
             ),
           ),
-          const _PayBar(),
         ],
       ),
     );
@@ -199,7 +207,7 @@ class _PayBar extends ConsumerWidget {
                       icon: clinic
                           ? LucideIcons.fileInput
                           : LucideIcons.fileText,
-                      size: AppButtonSize.large,
+                      size: AppButtonSize.cta,
                       expand: true,
                       onPressed: clinic
                           ? (s.generating || s.items.isEmpty
@@ -377,7 +385,7 @@ class _BillingContextCard extends ConsumerWidget {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.blue600),
+                borderSide: const BorderSide(color: AppColors.blue500),
               ),
             ),
           ),
@@ -441,6 +449,11 @@ class _ModeToggle extends StatelessWidget {
             decoration: BoxDecoration(
               color: on ? AppColors.white : Colors.transparent,
               borderRadius: BorderRadius.circular(99),
+              border: Border.all(
+                color: on
+                    ? AppColors.slate200.withValues(alpha: 0.5)
+                    : Colors.transparent,
+              ),
               boxShadow: on
                   ? const [
                       BoxShadow(
@@ -457,14 +470,14 @@ class _ModeToggle extends StatelessWidget {
                 Icon(
                   icon,
                   size: 14,
-                  color: on ? AppColors.slate900 : AppColors.slate500,
+                  color: on ? AppColors.slate900 : AppColors.slate600,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   label,
                   style: AppText.xs.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: on ? AppColors.slate900 : AppColors.slate500,
+                    color: on ? AppColors.slate900 : AppColors.slate600,
                   ),
                 ),
               ],
@@ -600,7 +613,7 @@ class _ClientSection extends ConsumerWidget {
         if (c != null && c.due > 0) ...[
           const SizedBox(height: 12),
           Material(
-            color: AppColors.white,
+            color: AppColors.slate50,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: const BorderSide(color: AppColors.slate200),
@@ -652,7 +665,7 @@ class _ClientSection extends ConsumerWidget {
                         '${c.dueInvoices.length}',
                         style: AppText.xs.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                          color: const Color(0xFF2F3349),
                         ),
                       ),
                     ),
@@ -664,49 +677,54 @@ class _ClientSection extends ConsumerWidget {
         ],
         if (c != null && c.labRequests.isNotEmpty) ...[
           const SizedBox(height: 12),
+          // Same tile as "Clear past dues" (`bg-slate-50 border-slate-200
+          // rounded-[16px]`, slate icon, #F1F3F9 count badge).
           Material(
-            color: const Color(0xFFF5F3FF),
+            color: AppColors.slate50,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xFFDDD6FE)),
+              side: const BorderSide(color: AppColors.slate200),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => openLabRequestsSheet(context, ref),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
+              child: SizedBox(
+                height: 58,
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const Icon(
-                      LucideIcons.flaskConical,
+                      LucideIcons.fileText,
                       size: 20,
-                      color: Color(0xFF6D28D9),
+                      color: AppColors.slate700,
                     ),
                     const SizedBox(width: 10),
-                    Expanded(
+                    Text(
+                      'Lab Requests',
+                      style: AppText.sm.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.slate900,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      height: 24,
+                      constraints: const BoxConstraints(minWidth: 24),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F3F9),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
                       child: Text(
-                        'Lab Requests',
-                        style: AppText.sm.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.slate900,
+                        s.appliedLabIds.isEmpty
+                            ? '${c.labRequests.length}'
+                            : '${s.appliedLabIds.length}/${c.labRequests.length}',
+                        style: AppText.xs.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF2F3349),
                         ),
                       ),
-                    ),
-                    Text(
-                      '${s.appliedLabIds.length}/${c.labRequests.length} added',
-                      style: AppText.xs.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF6D28D9),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      LucideIcons.chevronRight,
-                      size: 16,
-                      color: AppColors.slate400,
                     ),
                   ],
                 ),
@@ -812,11 +830,21 @@ class _PetChip extends StatelessWidget {
                         ),
                       ),
                     )
-                  : InitialsAvatar(
-                      name: pet.name,
-                      size: 36,
-                      radius: 18,
-                      fontSize: 12,
+                  : Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: AppColors.slate100,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        InitialsAvatar.initials(pet.name),
+                        style: AppText.xs.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.slate700,
+                        ),
+                      ),
                     ),
               const SizedBox(width: 10),
               Column(

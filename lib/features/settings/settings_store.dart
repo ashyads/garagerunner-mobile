@@ -1,3 +1,6 @@
+import '../../core/api/api_client.dart';
+import '../auth/auth_store.dart';
+import 'attendance_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/location/location_fix.dart' show GeoFix;
@@ -342,8 +345,12 @@ class AttendanceDay {
     this.checkOut,
     this.checkInAt,
     this.checkOutAt,
+    this.recordId,
   });
   final DayStatus status;
+
+  /// The server's attendance row id (needed to check out).
+  final int? recordId;
   final DateTime? checkIn;
   final DateTime? checkOut;
 
@@ -526,7 +533,50 @@ class SettingsStore extends Notifier<SettingsState> {
   int newId() => _nextId++;
 
   @override
-  SettingsState build() => _mock();
+  SettingsState build() {
+    // A workspace switch starts over with that workspace's attendance.
+    ref.watch(authStore.select((s) => s.user?.workspaceId));
+    if (ref.watch(attendanceApiProvider) != null) {
+      Future.microtask(loadToday);
+    }
+    return _mock();
+  }
+
+  /// Today's check-in / check-out from the server.
+  Future<void> loadToday() async {
+    final api = ref.read(attendanceApiProvider);
+    final ws = ref.read(authStore).user?.workspaceId;
+    if (api == null || ws == null) return;
+    try {
+      final r = await api.today(ws);
+      if (ref.mounted) syncToday(r);
+    } on ApiException {
+      // Keep what is shown; the next open tries again.
+    }
+  }
+
+  /// Puts the server's record in today's slot. [at] is where this phone
+  /// just checked in or out (the server doesn't store it); places
+  /// already captured today are kept.
+  void syncToday(AttendanceRecord? r, {GeoFix? at}) {
+    final d = dateOnly(DateTime.now());
+    final days = {...state.days};
+    final cur = days[d];
+    if (r == null || r.checkIn == null) {
+      days.remove(d);
+    } else {
+      final out = r.checkOut != null;
+      days[d] = AttendanceDay(
+        status: out ? DayStatus.present : DayStatus.partial,
+        checkIn: r.checkIn,
+        checkOut: r.checkOut,
+        checkInAt: !out && at != null ? at : cur?.checkInAt,
+        checkOutAt: out ? (at ?? cur?.checkOutAt) : null,
+        recordId: r.id,
+      );
+    }
+    state = state.copyWith(days: days);
+  }
 
   // Roles (`rolesApi`).
   void setRoleQuery(String q) => state = state.copyWith(roleQuery: q);
@@ -610,6 +660,24 @@ class SettingsStore extends Notifier<SettingsState> {
           checkInAt: cur?.checkInAt,
           checkOut: now,
           checkOutAt: at,
+        ),
+      },
+    );
+  }
+
+  /// Undo today's check-out (checked out by mistake): the day carries on
+  /// from the original check-in time and place.
+  void resumeDay() {
+    final d = dateOnly(DateTime.now());
+    final cur = state.days[d];
+    if (cur?.checkIn == null || cur?.checkOut == null) return;
+    state = state.copyWith(
+      days: {
+        ...state.days,
+        d: AttendanceDay(
+          status: DayStatus.partial,
+          checkIn: cur!.checkIn,
+          checkInAt: cur.checkInAt,
         ),
       },
     );

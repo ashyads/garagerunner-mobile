@@ -207,7 +207,6 @@ class _Hero extends ConsumerWidget {
       title: 'Profile photo',
       onPicked: (path) {
         ref.read(profileStore.notifier).setPhoto(path);
-        toast(context, 'Profile photo updated');
       },
       extra: [
         if (p.hasPhoto)
@@ -855,14 +854,6 @@ class _Gallery extends ConsumerWidget {
                     () async {
                       final ps = await ImagePick.many(context);
                       store.addGalleryImages(ps);
-                      if (ps.isNotEmpty && context.mounted) {
-                        toast(
-                          context,
-                          ps.length == 1
-                              ? 'Image added'
-                              : '${ps.length} images added',
-                        );
-                      }
                     },
                   ),
                 ],
@@ -1021,7 +1012,6 @@ class _ServicesPanel extends ConsumerWidget {
                         activeTrackColor: Tone.positive,
                         onChanged: (v) {
                           store.toggleService(sv.id, v);
-                          toast(context, 'Service updated');
                         },
                       ),
                     ],
@@ -1727,7 +1717,6 @@ void _openEditor(BuildContext context, WidgetRef ref) {
       }
       ref.read(profileStore.notifier).save(p);
       Navigator.of(context).pop();
-      toast(context, 'Profile updated');
     },
     body: (sheet) => Consumer(
       builder: (sheet, ref, _) {
