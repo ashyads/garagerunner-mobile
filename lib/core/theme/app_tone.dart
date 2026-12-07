@@ -68,15 +68,16 @@ BoxDecoration surface({double radius = 18, Color? border}) => BoxDecoration(
   ],
 );
 
-/// A card lifted off the page (Home, invoice and receipt cards): the same
+/// A card lifted off the page (Home, client, invoice and receipt cards): the same
 /// white card, with a firmer contact edge, a soft mid shadow and a wide
 /// ambient one below, so it reads as raised without looking glossy.
-BoxDecoration raisedSurface({double radius = 18}) => BoxDecoration(
-  color: Colors.white,
-  borderRadius: BorderRadius.circular(radius),
-  border: Border.all(color: const Color(0xFFE9ECF2)),
-  boxShadow: raisedShadows,
-);
+BoxDecoration raisedSurface({double radius = 18, Color? border}) =>
+    BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: border ?? const Color(0xFFE9ECF2)),
+      boxShadow: raisedShadows,
+    );
 
 /// The raised card's shadow, for cards with their own fill (the Home hero).
 const raisedShadows = [

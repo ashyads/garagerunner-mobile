@@ -110,7 +110,7 @@ class ClientsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                     sliver: SliverList.separated(
                       itemCount: visible.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 16),
                       itemBuilder: (_, i) => ClientCard(client: visible[i]),
                     ),
                   ),
@@ -781,7 +781,7 @@ class ClientCard extends ConsumerWidget {
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
-      decoration: surface(radius: 18, border: selected ? Tone.accent : null),
+      decoration: raisedSurface(border: selected ? Tone.accent : null),
       child: Material(
         color: selected ? const Color(0xFFF7F8FE) : Colors.transparent,
         borderRadius: BorderRadius.circular(18),
