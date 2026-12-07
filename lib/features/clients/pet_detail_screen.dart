@@ -8,6 +8,7 @@ import '../../core/widgets/app_button.dart';
 import 'client_detail_screen.dart' show ActivityCard;
 import 'client_sheets.dart';
 import 'clients_store.dart';
+import 'pet_actions.dart';
 import 'clients_widgets.dart';
 import '../../core/widgets/status_bar.dart';
 import '../../core/widgets/app_refresh.dart';

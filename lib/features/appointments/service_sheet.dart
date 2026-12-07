@@ -306,7 +306,11 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
   @override
   void initState() {
     super.initState();
-    ref.read(serviceDraftStore.notifier).start(line: widget.editing);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(serviceDraftStore.notifier).start(line: widget.editing);
+      }
+    });
   }
 
   @override
