@@ -57,19 +57,43 @@ class PageHeader extends StatelessWidget implements PreferredSizeWidget {
             ),
             const SizedBox(width: 8),
           ],
-          Expanded(
-            child:
-                leading ??
-                Text(
-                  title ?? '',
-                  style: AppText.headerTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          if (title == null && leading == null)
+            // No title (the page's tabs say where you are): the actions
+            // fill the bar from the right and scroll sideways if a narrow
+            // phone can't fit them all.
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < actions.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        actions[i],
+                      ],
+                    ],
+                  ),
                 ),
-          ),
-          for (var i = 0; i < actions.length; i++) ...[
-            if (i > 0) const SizedBox(width: 12),
-            actions[i],
+              ),
+            )
+          else ...[
+            Expanded(
+              child:
+                  leading ??
+                  Text(
+                    title ?? '',
+                    style: AppText.headerTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+            ),
+            for (var i = 0; i < actions.length; i++) ...[
+              if (i > 0) const SizedBox(width: 12),
+              actions[i],
+            ],
           ],
         ],
       ),

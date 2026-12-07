@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -6,6 +8,9 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
+import '../calendar/calendar_store.dart' show calendarStore;
+import '../invoices/invoices_screen.dart' show returnToInvoices;
+import '../invoices/invoices_store.dart' show invoicesStore;
 import 'checkout_sheets.dart';
 import 'checkout_store.dart';
 import 'checkout_widgets.dart';
@@ -347,15 +352,17 @@ Future<void> generateInvoice(
   }
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
-  final no = await ref.read(checkoutStore.notifier).generate(draft: draft);
-  if (no == null) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(draft ? 'Draft $no saved' : 'Invoice $no generated'),
-      ),
-    );
+  final res = await ref.read(checkoutStore.notifier).generate(draft: draft);
+  if (res.error case final err?) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(err)));
+    return;
+  }
+  // The visit is now checked out; the new invoice tops the list.
+  unawaited(ref.read(calendarStore.notifier).refresh());
+  ref.invalidate(invoicesStore);
+  if (context.mounted) returnToInvoices(context);
 }
 
 class _TotalHeader extends StatelessWidget {
@@ -1485,10 +1492,10 @@ class _LedgerPaymentCard extends ConsumerWidget {
                 crossAxisSpacing: 8,
                 childAspectRatio: 1.05,
                 children: [
-                  for (final m in s.paymentModes)
+                  for (final m in s.modesFor(l))
                     _ModeButton(
                       label: m.label,
-                      icon: _modeIcon(m.label),
+                      icon: _modeIcon(m.kind ?? m.label),
                       selected: selected == m.id,
                       onTap: () => store.selectPaymentMode(l.id, m.id),
                     ),
@@ -1866,7 +1873,7 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
 
 Future<void> recordDispense(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
-  await ref.read(checkoutStore.notifier).generate(draft: true);
+  await ref.read(checkoutStore.notifier).recordDispense();
   messenger.showSnackBar(
     const SnackBar(content: Text('Clinic dispense recorded successfully')),
   );

@@ -23,6 +23,7 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(shellStore.select((s) => s.tabIndex));
+    final visit = ref.watch(shellStore.select((s) => s.visit));
 
     // White icons over the dark bottom nav; the drawer overrides the top.
     // Back on a tab's first screen asks for a second press before leaving
@@ -58,11 +59,14 @@ class AppShell extends ConsumerWidget {
           drawerScrimColor: AppColors.sidebar.withValues(alpha: 0.55),
           body: IndexedStack(
             index: tab,
-            children: const [
-              HomeScreen(),
-              CalendarScreen(),
-              ClientsScreen(),
-              CheckoutScreen(),
+            children: [
+              for (final (i, page) in const [
+                HomeScreen(),
+                CalendarScreen(),
+                ClientsScreen(),
+                CheckoutScreen(),
+              ].indexed)
+                _TabPage(active: i == tab, visit: visit, child: page),
             ],
           ),
           bottomNavigationBar: AppBottomNav(
@@ -71,7 +75,9 @@ class AppShell extends ConsumerWidget {
               if (bottomTabs[i].destination == null) {
                 openMenu();
               } else {
-                ref.read(shellStore.notifier).selectTab(i);
+                ref.read(shellStore.notifier)
+                  ..selectTab(i)
+                  ..collapseGroups();
               }
             },
           ),
@@ -79,6 +85,63 @@ class AppShell extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A bottom tab's page. Tabs stay alive in the [IndexedStack], so their
+/// lists would reopen where they were left: this scrolls a page back to
+/// the top when it's left (hidden, so no jump shows) and when its tab is
+/// tapped again while open.
+class _TabPage extends StatefulWidget {
+  const _TabPage({
+    required this.active,
+    required this.visit,
+    required this.child,
+  });
+
+  final bool active;
+  final int visit;
+  final Widget child;
+
+  @override
+  State<_TabPage> createState() => _TabPageState();
+}
+
+class _TabPageState extends State<_TabPage> {
+  @override
+  void didUpdateWidget(_TabPage old) {
+    super.didUpdateWidget(old);
+    final left = old.active && !widget.active;
+    final tappedAgain =
+        old.active && widget.active && old.visit != widget.visit;
+    if (left || tappedAgain) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) scrollToTop(context);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Puts every vertical list under [context] back where it opens: the top,
+/// or the controller's own starting offset (the calendar's current hour).
+void scrollToTop(BuildContext context) {
+  void visit(Element e) {
+    if (e is StatefulElement && e.state is ScrollableState) {
+      final state = e.state as ScrollableState;
+      final p = state.position;
+      if (p.axis == Axis.vertical && p.hasPixels && p.hasContentDimensions) {
+        final home = (state.widget.controller?.initialScrollOffset ?? 0)
+            .clamp(p.minScrollExtent, p.maxScrollExtent)
+            .toDouble();
+        if (p.pixels != home) p.jumpTo(home);
+      }
+    }
+    e.visitChildElements(visit);
+  }
+
+  context.visitChildElements(visit);
 }
 
 /// Flat full-width bottom bar in the desktop sidebar's colours (#020A52

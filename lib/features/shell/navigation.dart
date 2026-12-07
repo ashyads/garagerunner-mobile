@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../invoices/invoices_screen.dart';
 import '../placeholder/placeholder_screen.dart';
 import '../settings/settings_screen.dart';
 import 'nav_config.dart';
@@ -17,16 +18,28 @@ void openDestination(
   WidgetRef ref,
   AppDestination destination,
 ) {
-  final scaffold = shellScaffoldKey.currentState;
-  if (scaffold?.isDrawerOpen ?? false) scaffold!.closeDrawer();
-
   final store = ref.read(shellStore.notifier);
+  final scaffold = shellScaffoldKey.currentState;
+  if (scaffold?.isDrawerOpen ?? false) {
+    scaffold!.closeDrawer();
+    // Fold the menu's open groups once the drawer has slid away, so the
+    // next time it opens it starts tidy (not visibly while closing).
+    Future.delayed(const Duration(milliseconds: 350), store.collapseGroups);
+  } else {
+    store.collapseGroups();
+  }
+
   final tab = store.tabFor(destination);
   if (tab >= 0) {
     store.selectTab(tab);
     return;
   }
-  Navigator.of(context, rootNavigator: true).push(
+  final nav = Navigator.of(context, rootNavigator: true);
+  if (destination == AppDestination.invoices) {
+    nav.push(invoicesRoute());
+    return;
+  }
+  nav.push(
     MaterialPageRoute<void>(
       builder: (_) => switch (destination) {
         AppDestination.settings => const SettingsScreen(),

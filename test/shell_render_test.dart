@@ -34,6 +34,8 @@ void main() {
     await tester.pumpAndSettle();
     for (final e in mainNav.where((e) => e.hasDropdown)) {
       container.read(shellStore.notifier).toggleGroup(e.title);
+      // Opening a group closes the one open before it.
+      expect(container.read(shellStore).expanded, {e.title});
     }
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -3000));

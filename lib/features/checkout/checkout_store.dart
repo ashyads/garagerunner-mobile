@@ -3,6 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_client.dart';
+import '../appointments/appointments_api.dart'
+    show AppointmentChannel, AppointmentDetail, appointmentsApiProvider;
+import '../auth/auth_store.dart';
+import 'checkout_api.dart';
+
 /// Port of the web Checkout V2 (`store/useCheckoutV2Store.ts` and the
 /// money logic in `PaymentCommandCenter.tsx`). Mock clients, catalog and
 /// billing entities until the APIs are wired (`fetchTaxSetup`, customers,
@@ -154,10 +160,16 @@ class Customer {
 
 /// A billing entity / tax account (`LedgerCard` entity).
 class Ledger {
-  const Ledger(this.id, this.name, this.isGst);
+  const Ledger(this.id, this.name, this.isGst, {List<PaymentSource>? sources})
+    : _sources = sources;
   final int id;
   final String name;
   final bool isGst;
+
+  /// Where this entity takes payments, when the clinic set them up
+  /// (otherwise the plain payment modes are used).
+  final List<PaymentSource>? _sources;
+  List<PaymentSource> get sources => _sources ?? const [];
 
   String get title => '$name · ${isGst ? 'Taxable Ledger' : 'Exempt Ledger'}';
   String get subtitle => isGst
@@ -198,9 +210,26 @@ class StaffOption {
 }
 
 class PaymentMode {
-  const PaymentMode(this.id, this.label);
+  const PaymentMode(this.id, this.label, {this.kind});
   final int id;
   final String label;
+
+  /// The payment mode's name when [label] is a nickname (for its icon).
+  final String? kind;
+}
+
+/// A billing entity's configured payment source (UPI id, bank, cash box).
+class PaymentSource {
+  const PaymentSource({
+    required this.id,
+    required this.modeId,
+    required this.label,
+    required this.modeName,
+  });
+  final int id;
+  final int modeId;
+  final String label;
+  final String modeName;
 }
 
 class CartItem {
@@ -223,7 +252,11 @@ class CartItem {
     this.byPack = false,
     this.staffId,
     this.labRequestId,
-  });
+    this.itemId,
+    this.appointmentDetailId,
+    this.batchId,
+    Map<String, dynamic>? meta,
+  }) : _meta = meta;
 
   final String id;
   final int ledgerId;
@@ -247,6 +280,15 @@ class CartItem {
   final bool byPack;
   final int? staffId;
   final int? labRequestId;
+
+  /// The service or product id on the server; null for sample items.
+  final int? itemId;
+
+  /// A line the client prepaid in the FurrCrew app.
+  final int? appointmentDetailId;
+  final int? batchId;
+  final Map<String, dynamic>? _meta;
+  Map<String, dynamic> get meta => _meta ?? const {};
 
   bool get hasPacks => type == ItemType.product && unitsPerPack > 1;
   double get mrp => byPack ? unitMrp * unitsPerPack : unitMrp;
@@ -299,6 +341,10 @@ class CartItem {
     byPack: byPack ?? this.byPack,
     staffId: staffId == null ? this.staffId : staffId(),
     labRequestId: labRequestId,
+    itemId: itemId,
+    appointmentDetailId: appointmentDetailId,
+    batchId: batchId,
+    meta: meta,
   );
 }
 
@@ -350,6 +396,40 @@ class LedgerCalc {
   bool get billed => payable > 0 || pastDue > 0;
 }
 
+/// The appointment being checked out (`?appointmentId=` on the web).
+class CheckoutAppointment {
+  const CheckoutAppointment({
+    required this.eventId,
+    this.appointmentId,
+    this.bookingCode = '',
+    this.loading = false,
+    this.error,
+  });
+
+  final int eventId;
+  final int? appointmentId;
+  final String bookingCode;
+
+  /// The API's checkout data is still on its way.
+  final bool loading;
+
+  /// Why the API's checkout data didn't load.
+  final String? error;
+
+  CheckoutAppointment copyWith({
+    int? appointmentId,
+    String? bookingCode,
+    bool? loading,
+    String? Function()? error,
+  }) => CheckoutAppointment(
+    eventId: eventId,
+    appointmentId: appointmentId ?? this.appointmentId,
+    bookingCode: bookingCode ?? this.bookingCode,
+    loading: loading ?? this.loading,
+    error: error == null ? this.error : error(),
+  );
+}
+
 class CheckoutState {
   const CheckoutState({
     required this.customers,
@@ -388,7 +468,10 @@ class CheckoutState {
     this.breakdownOpen = false,
     this.customerQuery = '',
     this.catalogQuery = '',
-  });
+    this.appointment,
+    this.furrcrewModeId,
+    Set<int>? blankHidden,
+  }) : _blankHidden = blankHidden;
 
   final List<Customer> customers;
   final List<Ledger> ledgers;
@@ -441,6 +524,27 @@ class CheckoutState {
   final bool breakdownOpen;
   final String customerQuery;
   final String catalogQuery;
+
+  /// Set when checking out an appointment: its client, pet and items are
+  /// filled in and the client can't be swapped.
+  final CheckoutAppointment? appointment;
+
+  /// The "FurrCrew" payment mode, used when nothing else is picked.
+  final int? furrcrewModeId;
+
+  /// Ledgers whose always-open blank line was deleted. Nullable underneath
+  /// so a state kept across a hot reload (made before the field existed)
+  /// still reads as "none".
+  final Set<int>? _blankHidden;
+  Set<int> get blankHidden => _blankHidden ?? const {};
+
+  /// Payment choices for [l]: its configured sources, else the modes.
+  List<PaymentMode> modesFor(Ledger l) => l.sources.isEmpty
+      ? paymentModes
+      : [
+          for (final x in l.sources)
+            PaymentMode(x.id, x.label, kind: x.modeName),
+        ];
 
   bool get isClinic => billingMode == BillingMode.clinic;
 
@@ -734,6 +838,12 @@ class CheckoutState {
 
   CheckoutState copyWith({
     List<Customer>? customers,
+    List<Ledger>? ledgers,
+    List<StaffOption>? staff,
+    List<PaymentMode>? paymentModes,
+    int? furrcrewModeId,
+    Set<int>? blankHidden,
+    CheckoutAppointment? Function()? appointment,
     BillingMode? billingMode,
     DateTime? visitDate,
     String? channel,
@@ -768,10 +878,13 @@ class CheckoutState {
     formId: formId,
     rev: rev ?? this.rev,
     customers: customers ?? this.customers,
-    ledgers: ledgers,
+    ledgers: ledgers ?? this.ledgers,
     catalog: catalog,
-    staff: staff,
-    paymentModes: paymentModes,
+    staff: staff ?? this.staff,
+    appointment: appointment == null ? this.appointment : appointment(),
+    furrcrewModeId: furrcrewModeId ?? this.furrcrewModeId,
+    blankHidden: blankHidden ?? this.blankHidden,
+    paymentModes: paymentModes ?? this.paymentModes,
     billingMode: billingMode ?? this.billingMode,
     visitDate: visitDate ?? this.visitDate,
     channel: channel ?? this.channel,
@@ -1018,15 +1131,285 @@ class CheckoutStore extends Notifier<CheckoutState> {
     );
   }
 
+  /// The client's pets after one was added: a pet that wasn't there
+  /// before gets selected.
+  void syncPets(String customerId, List<Pet> pets) {
+    final c = state.customers.where((x) => x.id == customerId).firstOrNull;
+    if (c == null) return;
+    final before = {for (final p in c.pets) p.id};
+    final added = pets.where((p) => !before.contains(p.id)).firstOrNull;
+    state = state.copyWith(
+      customers: [
+        for (final x in state.customers)
+          x.id == customerId
+              ? Customer(
+                  id: x.id,
+                  name: x.name,
+                  phone: x.phone,
+                  email: x.email,
+                  pets: pets,
+                  advance: x.advance,
+                  isAppUser: x.isAppUser,
+                  prepaid: x.prepaid,
+                  dueInvoices: x.dueInvoices,
+                  labRequests: x.labRequests,
+                )
+              : x,
+      ],
+      petId: added == null ? null : () => added.id,
+    );
+  }
+
+  /// The blank line under a ledger's items: deleted, or back again.
+  void setBlankLine(int ledgerId, {required bool open}) =>
+      state = state.copyWith(
+        blankHidden: open
+            ? ({...state.blankHidden}..remove(ledgerId))
+            : {...state.blankHidden, ledgerId},
+      );
+
   void togglePet(int id) =>
       state = state.copyWith(petId: () => state.petId == id ? null : id);
+
+  // ── Appointment checkout (`loadAppointmentCheckoutDetails`) ──
+
+  /// Opens checkout for the appointment behind calendar event [eventId].
+  /// [detail], when the caller has it, fills the form at once; the API's
+  /// checkout data (billing entities, tax, staff, dues, credit) follows.
+  Future<void> loadAppointment(int eventId, {AppointmentDetail? detail}) async {
+    _furrcrewTimer?.cancel();
+    var next = _fresh().copyWith(
+      appointment: () => CheckoutAppointment(
+        eventId: eventId,
+        appointmentId: detail?.appointmentId,
+        bookingCode: detail?.bookingCode ?? '',
+        loading: true,
+      ),
+    );
+    if (detail != null) next = _withBill(next, _billOf(detail));
+    state = next;
+    final formId = state.formId;
+    bool current() => ref.mounted && state.formId == formId;
+
+    final ws = ref.read(authStore).user?.workspaceId;
+    final api = ref.read(checkoutApiProvider);
+    final appointments = ref.read(appointmentsApiProvider);
+    if (ws == null || api == null || appointments == null) {
+      _setAppointment((a) => a.copyWith(loading: false));
+      return;
+    }
+    try {
+      final d = detail ?? await appointments.detail(ws, eventId);
+      if (!current()) return;
+      if (detail == null) {
+        state = _withBill(state, _billOf(d));
+      }
+      _setAppointment(
+        (a) => a.copyWith(
+          appointmentId: d.appointmentId,
+          bookingCode: d.bookingCode,
+        ),
+      );
+      final (ledgers, raw, modes) = await (
+        api.ledgers(ws),
+        api.appointment(ws, d.appointmentId),
+        api.paymentModes(),
+      ).wait;
+      if (!current()) return;
+      final bill = appointmentBillFromJson(raw);
+      state = _withBill(
+        state.copyWith(
+          ledgers: ledgers.isEmpty ? null : ledgers,
+          paymentModes: modes.modes.isEmpty ? null : modes.modes,
+          furrcrewModeId: modes.furrcrew,
+          // Picks made against the sample modes don't apply.
+          paymentModeByLedger: const {},
+        ),
+        bill,
+      );
+      _setAppointment((a) => a.copyWith(loading: false));
+      if (bill.customer case final c?) await _loadBalances(ws, c.id, formId);
+    } on ParallelWaitError<dynamic, dynamic> catch (e) {
+      final err = [
+        for (final x in [e.errors.$1, e.errors.$2, e.errors.$3])
+          if (x is AsyncError && x.error is ApiException)
+            (x.error as ApiException).message,
+      ].firstOrNull;
+      if (current()) {
+        _setAppointment(
+          (a) => a.copyWith(
+            loading: false,
+            error: () => err ?? 'Could not load the appointment.',
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      if (current()) {
+        _setAppointment(
+          (a) => a.copyWith(loading: false, error: () => e.message),
+        );
+      }
+    }
+  }
+
+  /// Leaves the appointment and starts an empty checkout.
+  void exitAppointment() => clear();
+
+  void _setAppointment(
+    CheckoutAppointment Function(CheckoutAppointment) change,
+  ) {
+    final a = state.appointment;
+    if (a != null) state = state.copyWith(appointment: () => change(a));
+  }
+
+  /// Credit balance and past dues, like `loadCustomerDetailsAndBalance`.
+  /// Either one failing leaves the bill as it is.
+  Future<void> _loadBalances(String ws, String customerId, int formId) async {
+    final api = ref.read(checkoutApiProvider);
+    final id = int.tryParse(customerId);
+    if (api == null || id == null) return;
+    double? advance;
+    List<DueInvoice>? dues;
+    try {
+      advance = await api.advance(ws, id);
+    } on ApiException catch (_) {}
+    try {
+      dues = await api.dues(ws, id);
+    } on ApiException catch (_) {}
+    if (!ref.mounted || state.formId != formId) return;
+    state = state.copyWith(
+      customers: [
+        for (final c in state.customers)
+          c.id == customerId
+              ? Customer(
+                  id: c.id,
+                  name: c.name,
+                  phone: c.phone,
+                  email: c.email,
+                  pets: c.pets,
+                  advance: advance ?? c.advance,
+                  isAppUser: c.isAppUser,
+                  prepaid: c.prepaid,
+                  dueInvoices: dues ?? c.dueInvoices,
+                  labRequests: c.labRequests,
+                )
+              : c,
+      ],
+    );
+  }
+
+  /// What the appointment screen already shows, as a bill.
+  AppointmentBill _billOf(AppointmentDetail d) {
+    final names = {
+      for (final l in d.lines)
+        if (l.staffName.isNotEmpty) l.staffName,
+      if (d.staffName.isNotEmpty) d.staffName,
+    }.toList();
+    // No staff ids on this screen's data; the API's replace these.
+    int? staffOf(String name) {
+      final i = names.indexOf(name);
+      return i < 0 ? null : -(i + 1);
+    }
+
+    return AppointmentBill(
+      customer: d.customerId == null
+          ? null
+          : Customer(
+              id: '${d.customerId}',
+              name: d.customerName,
+              phone: d.customerPhone,
+              email: d.customerEmail,
+              pets: [
+                if (d.petId case final id?) Pet(id, d.petName, d.petBreed, ''),
+              ],
+            ),
+      petId: d.petId,
+      channel: AppointmentChannel.fromLabel(d.channelLabel)?.label ?? 'Walk In',
+      visitDate: d.start,
+      notes: d.notes,
+      staff: [
+        for (var i = 0; i < names.length; i++) StaffOption(-(i + 1), names[i]),
+      ],
+      lines: [
+        for (final l in d.lines)
+          BillLine(
+            type: ItemType.service,
+            name: l.serviceName,
+            qty: l.quantity.toDouble(),
+            rate: l.quantity > 0 ? l.amount / l.quantity : l.amount,
+            staffId: staffOf(l.staffName),
+          ),
+        for (final p in d.products)
+          BillLine(
+            type: ItemType.product,
+            name: p.name,
+            qty: p.quantity > 0 ? p.quantity : 1,
+            rate: p.price,
+          ),
+      ],
+    );
+  }
+
+  /// [s] with the appointment's client, pet, visit and items in it.
+  CheckoutState _withBill(CheckoutState s, AppointmentBill b) {
+    final c = b.customer;
+    final ledgers = s.ledgers;
+    int ledgerFor(BillLine l) {
+      if (ledgers.any((x) => x.id == l.ledgerId)) return l.ledgerId!;
+      return (ledgers.where((x) => x.isGst == (l.gst > 0)).firstOrNull ??
+              ledgers.first)
+          .id;
+    }
+
+    return s.copyWith(
+      billingMode: BillingMode.client,
+      customers: [
+        ?c,
+        for (final x in s.customers)
+          if (x.id != c?.id) x,
+      ],
+      customerId: c?.id ?? anonymousId,
+      petId: () =>
+          b.petId ?? (c != null && c.pets.length == 1 ? c.pets.first.id : null),
+      channel: channels.contains(b.channel) ? b.channel : 'Walk In',
+      visitDate: b.visitDate ?? s.visitDate,
+      notes: b.notes,
+      staff: b.staff.isEmpty ? null : b.staff,
+      items: [
+        for (final l in b.lines)
+          CartItem(
+            id: 'i${++_seq}',
+            ledgerId: ledgerFor(l),
+            type: l.type,
+            name: l.name,
+            qty: l.qty,
+            unitMrp: l.mrp ?? l.rate,
+            rate: l.rate,
+            discount: l.discount,
+            gst: l.gst,
+            hsn: l.hsn,
+            staffId: l.staffId,
+            itemId: l.itemId,
+            appointmentDetailId: l.appointmentDetailId,
+            batchId: l.batchId,
+            meta: l.meta,
+          ),
+      ],
+    );
+  }
+
+  /// [id] when it's one of ours, else a taxable or exempt ledger to suit.
+  int _ledgerFor(int? id, {required bool gst}) {
+    final ls = state.ledgers;
+    if (ls.any((l) => l.id == id)) return id!;
+    return (ls.where((l) => l.isGst == gst).firstOrNull ?? ls.first).id;
+  }
 
   // ── Items ──
 
   /// Adds [c] to [ledgerId], or to the ledger its tax suggests.
   void addItem(CatalogItem c, {int? ledgerId}) {
-    final target =
-        ledgerId ?? state.ledgers.firstWhere((l) => l.isGst == (c.gst > 0)).id;
+    final target = ledgerId ?? _ledgerFor(null, gst: c.gst > 0);
     state = state.copyWith(
       items: [
         ...state.items,
@@ -1245,7 +1628,7 @@ class CheckoutStore extends Notifier<CheckoutState> {
       );
       return;
     }
-    final exempt = state.ledgers.firstWhere((l) => !l.isGst);
+    final exempt = state.ledgerById(_ledgerFor(null, gst: false));
     state = state.copyWith(
       appliedLabIds: {...state.appliedLabIds, r.id},
       items: [
@@ -1332,15 +1715,77 @@ class CheckoutStore extends Notifier<CheckoutState> {
 
   // ── Submit ──
 
-  /// Stub for `handleGenerateInvoice`; returns a fake invoice number.
-  Future<String?> generate({bool draft = false}) async {
-    if (!draft && !state.canGenerate) return null;
+  /// Clinic dispense isn't on the API in the app yet: clears the form.
+  Future<void> recordDispense() async {
     state = state.copyWith(generating: true);
     await Future.delayed(const Duration(milliseconds: 800));
-    final no = 'INV-${DateTime.now().millisecondsSinceEpoch % 100000}';
     _furrcrewTimer?.cancel();
     state = _fresh();
-    return no;
+  }
+
+  /// `handleGenerateInvoice` for an appointment: checks the form the way
+  /// the web does, then `POST /invoices`. On success the form is cleared
+  /// and the new invoice id comes back; otherwise the reason.
+  Future<({int? invoiceId, String? error})> generate({
+    bool draft = false,
+  }) async {
+    ({int? invoiceId, String? error}) fail(String m) =>
+        (invoiceId: null, error: m);
+    final s = state;
+    if (s.generating) return fail('Already generating.');
+    final appointmentId = s.appointment?.appointmentId;
+    if (appointmentId == null) {
+      return fail(
+        'In the app, invoices can be generated for appointments only. '
+        'Open the appointment and tap Checkout.',
+      );
+    }
+    final ws = ref.read(authStore).user?.workspaceId;
+    final api = ref.read(checkoutApiProvider);
+    if (ws == null || api == null) {
+      return fail('Connect to the internet to generate the invoice.');
+    }
+    if (s.appointment!.loading) {
+      return fail('Wait for the appointment to finish loading.');
+    }
+    final error = invoiceProblem(s, draft: draft);
+    if (error != null) return fail(error);
+
+    state = s.copyWith(generating: true);
+    try {
+      final id = await api.createInvoice(
+        ws,
+        invoiceBody(
+          s,
+          appointmentId: appointmentId,
+          draft: draft,
+          requestId: _requestId(),
+        ),
+      );
+      if (!ref.mounted) return (invoiceId: id, error: null);
+      _furrcrewTimer?.cancel();
+      state = _fresh();
+      return (invoiceId: id, error: null);
+    } on ApiException catch (e) {
+      if (ref.mounted) state = state.copyWith(generating: false);
+      final m = e.message;
+      return fail(
+        m.contains('Pet.getParent()')
+            ? 'Please select a valid Pet to generate this invoice.'
+            : m,
+      );
+    }
+  }
+
+  /// A UUID v4 for the payment plan (`crypto.randomUUID()`).
+  static String _requestId() {
+    final r = math.Random.secure();
+    final b = [for (var i = 0; i < 16; i++) r.nextInt(256)];
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-'
+        '${h.substring(16, 20)}-${h.substring(20)}';
   }
 
   void clear() {
@@ -1357,3 +1802,189 @@ class CheckoutStore extends Notifier<CheckoutState> {
 final checkoutStore = NotifierProvider<CheckoutStore, CheckoutState>(
   CheckoutStore.new,
 );
+
+// ── Invoice payload (`buildInvoicePayload`) ─────────────────
+
+/// Why [s] can't be invoiced yet (the web's checks, in its order).
+String? invoiceProblem(CheckoutState s, {required bool draft}) {
+  if (s.items.isEmpty) return 'Please add at least one service or product.';
+  if (s.items.any((i) => i.itemId == null)) {
+    return 'Remove the items added from the sample catalog; only the '
+        "appointment's own services and products can be billed in the app "
+        'for now.';
+  }
+  if (s.items.any((i) => i.qty <= 0)) {
+    return 'Quantity must be more than 0 for every item.';
+  }
+  if (s.needsPet) return 'Select a pet to generate the invoice.';
+  if (!draft && s.advanceError != null) return s.advanceError;
+  final billed = {for (final c in s.payments) c.ledger.id};
+  if (!draft &&
+      s.appliedDueInvoices.any(
+        (i) => !billed.contains(s.pastDueAssignments[i.id]),
+      )) {
+    return 'Assign every selected past-due invoice to a billed entity '
+        'before checkout.';
+  }
+  if (draft || s.fullyCoveredByCredit) return null;
+  final unpaid = [
+    for (final c in s.payments)
+      if (c.remainder > 0.005 &&
+          (s.paymentOffLedgers.contains(c.ledger.id) ||
+              s.paymentModeByLedger[c.ledger.id] == null))
+        c.ledger.name,
+  ];
+  if (unpaid.isEmpty) return null;
+  return 'Please select a payment mode for: ${unpaid.join(', ')}. '
+      'Otherwise, add this amount to Due to proceed further.';
+}
+
+/// `POST /invoices` body for [s], one child invoice per billed entity.
+Map<String, dynamic> invoiceBody(
+  CheckoutState s, {
+  required int appointmentId,
+  required bool draft,
+  required String requestId,
+}) {
+  final visit = s.visitDate.toUtc();
+  final start = visit.toIso8601String();
+  final end = visit.add(const Duration(minutes: 30)).toIso8601String();
+  final channel = AppointmentChannel.fromLabel(s.channel)?.api ?? 'WalkIn';
+  final calcs = s.calcs;
+  final payments = s.payments;
+  final usesSources = payments.any((c) => c.ledger.sources.isNotEmpty);
+  final covered = s.fullyCoveredByCredit;
+  int? chosen;
+  for (final c in payments) {
+    if (s.paymentOffLedgers.contains(c.ledger.id)) continue;
+    chosen ??= s.paymentModeByLedger[c.ledger.id];
+  }
+  int? modeOf(Ledger l) {
+    final picked = s.paymentOffLedgers.contains(l.id)
+        ? null
+        : s.paymentModeByLedger[l.id];
+    if (l.sources.isEmpty) return picked;
+    return l.sources.where((x) => x.id == picked).firstOrNull?.modeId;
+  }
+
+  Map<String, dynamic> discount(CartItem i) => {
+    'discountType': i.discountType == DiscountType.fixed
+        ? 'fixed'
+        : 'percentage',
+    'appliedDiscountScale': i.discount,
+    'discount': money(i.discountAmount),
+  };
+
+  final prepaidBound = s.items.any((i) => i.appointmentDetailId != null);
+  final toPay = money(calcs.fold<double>(0, (a, c) => a + c.toPay));
+  final prepaid = money(calcs.fold<double>(0, (a, c) => a + c.prepaid));
+
+  return {
+    'invoiceDate': start,
+    'appointmentId': appointmentId,
+    'channel': channel,
+    'notes': s.notes,
+    'paymentModeId': draft || covered || usesSources
+        ? null
+        : (chosen ?? s.furrcrewModeId),
+    if (!draft && usesSources)
+      'paymentPlan': {
+        'strategy': 'SEPARATE',
+        'pastDueAllocations': [
+          for (final i in s.appliedDueInvoices)
+            {
+              'invoiceId': i.id,
+              'billingEntityId': s.pastDueAssignments[i.id],
+              'amount': i.balanceDue,
+            },
+        ],
+        'entityPayments': [
+          for (final c in payments)
+            {
+              'billingEntityId': c.ledger.id,
+              'payments': [
+                if (c.remainder > 0.005 &&
+                    !s.paymentOffLedgers.contains(c.ledger.id))
+                  if (s.paymentModeByLedger[c.ledger.id] case final src?)
+                    {'paymentSourceId': src, 'amount': money(c.remainder)},
+              ],
+            },
+        ],
+        'requestId': requestId,
+      },
+    'subtotal': money(calcs.fold<double>(0, (a, c) => a + c.payable)),
+    'discountTotal': money(
+      calcs.fold<double>(0, (a, c) => a + c.discountShare),
+    ),
+    'taxTotal': money(calcs.fold<double>(0, (a, c) => a + c.gst)),
+    'balanceDue': money(s.totalDue),
+    'total': prepaidBound ? money(toPay + prepaid) : (covered ? 0 : toPay),
+    'isDraft': draft,
+    'dueInvoices': draft ? const <int>[] : [...s.appliedDueIds],
+    if (s.appliedLabIds.isNotEmpty) 'labRequestIds': [...s.appliedLabIds],
+    if (s.appliedAdvance > 0) 'advancePayment': money(s.appliedAdvance),
+    'childInvoices': [
+      for (final c in calcs)
+        if (s.itemsOf(c.ledger.id) case final items when items.isNotEmpty)
+          {
+            'billingEntityId': c.ledger.id,
+            'services': [
+              for (final i in items)
+                if (i.type == ItemType.service)
+                  {
+                    'petId': s.petId ?? 0,
+                    'serviceId': i.itemId ?? 0,
+                    'appointmentDetailId': ?i.appointmentDetailId,
+                    'teamMemberId': (i.staffId ?? 0) > 0 ? i.staffId : 0,
+                    'price': i.rate,
+                    'quantity': i.qty,
+                    ...discount(i),
+                    'duration': 30,
+                    'startDate': start,
+                    'endDate': end,
+                  },
+            ],
+            'products': [
+              for (final i in items)
+                if (i.type == ItemType.product)
+                  {
+                    'productId': i.itemId ?? 0,
+                    'batchId': ?i.batchId,
+                    'quantity': i.byPack ? i.qty * i.unitsPerPack : i.qty,
+                    'price': i.byPack ? i.rate / i.unitsPerPack : i.rate,
+                    'meta': {
+                      ...i.meta,
+                      'selectedUnit': i.byPack ? 'pack' : 'dispense',
+                    },
+                    ...discount(i),
+                  },
+            ],
+            'invoice': {
+              'invoiceDate': start,
+              'channel': channel,
+              'notes': s.notes,
+              'paymentModeId': draft || covered
+                  ? null
+                  : (modeOf(c.ledger) ?? chosen ?? s.furrcrewModeId),
+              'subtotal': money(items.fold<double>(0, (a, i) => a + i.gross)),
+              'discountTotal': money(
+                items.fold<double>(
+                      0,
+                      (a, i) =>
+                          a +
+                          (i.appointmentDetailId != null
+                              ? 0
+                              : i.discountAmount),
+                    ) +
+                    c.discountShare,
+              ),
+              'taxTotal': money(c.gst),
+              'balanceDue': money(c.due),
+              'total': c.total,
+              'advancePayment': money(c.advance),
+              'isDraft': draft,
+            },
+          },
+    ],
+  };
+}

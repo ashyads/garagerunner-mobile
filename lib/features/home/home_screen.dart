@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../checkout/checkout_entry.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -767,11 +768,8 @@ class _UpNextCard extends ConsumerWidget {
                         label: 'Checkout',
                         icon: LucideIcons.shoppingCart,
                         expand: true,
-                        onPressed: () => openDestination(
-                          context,
-                          ref,
-                          AppDestination.checkout,
-                        ),
+                        onPressed: () =>
+                            openAppointmentCheckout(context, ref, b.id),
                       )
                     : AppButton.positive(
                         label: 'Check In',
@@ -807,11 +805,7 @@ class _QuickActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final items = <(IconData, String, VoidCallback)>[
       (LucideIcons.calendarPlus, 'Book', () => openNewAppointment(context)),
-      (
-        LucideIcons.shoppingCart,
-        'Checkout',
-        () => openDestination(context, ref, AppDestination.checkout),
-      ),
+      (LucideIcons.shoppingCart, 'Checkout', () => openCheckout(context)),
       (LucideIcons.userPlus, 'Add Client', () => createClient(context, ref)),
       (LucideIcons.layoutGrid, 'More', () => openCreateSheet(context, ref)),
     ];

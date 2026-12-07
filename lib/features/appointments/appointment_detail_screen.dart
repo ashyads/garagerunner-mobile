@@ -18,10 +18,9 @@ import '../../core/widgets/pinned_bar.dart';
 import '../clients/clients_screen.dart' show openClient;
 import 'new_appointment_screen.dart' show openEditAppointment;
 import '../session/session_store.dart';
-import '../shell/nav_config.dart';
-import '../shell/navigation.dart';
 import 'appointment_detail_store.dart';
 import 'appointments_api.dart';
+import '../checkout/checkout_entry.dart';
 
 /// Opens the appointment behind calendar event [eventId].
 void openAppointment(BuildContext context, int eventId) =>
@@ -1322,10 +1321,7 @@ class _ActionBar extends ConsumerWidget {
           size: AppButtonSize.cta,
           expand: true,
           onPressed: canCheckout
-              ? () {
-                  Navigator.of(context).popUntil((r) => r.isFirst);
-                  openDestination(context, ref, AppDestination.checkout);
-                }
+              ? () => openAppointmentCheckout(context, ref, eventId, detail: d)
               : null,
         ),
         if (!checkedIn && !checkedOut) ...[

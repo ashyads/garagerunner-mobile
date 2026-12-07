@@ -13,7 +13,7 @@ import 'live_data_test.dart' show userJson, utc;
 import 'support/fake_server.dart';
 
 /// `/events/{id}` with a booking long enough to scroll (made-up people).
-Map<String, dynamic> _detail(DateTime start) => {
+Map<String, dynamic> detailJson(DateTime start) => {
   'id': 1,
   'modelId': 55,
   'startDate': utc(start),
@@ -47,7 +47,7 @@ Map<String, dynamic> _detail(DateTime start) => {
           'id': i,
           'price': 500,
           'quantity': 1,
-          'service': {'name': 'Service $i', 'duration': 30},
+          'service': {'id': 100 + i, 'name': 'Service $i', 'duration': 30},
           'startDate': utc(start.add(Duration(minutes: 30 * i))),
           'endDate': utc(start.add(Duration(minutes: 30 * i + 30))),
         },
@@ -72,10 +72,10 @@ Future<void> _pumpDetail(WidgetTester tester) async {
     'GET /api/auth/csrf': csrf,
     'GET /api/auth/me': (_) => ok({'success': true, 'data': userJson()}),
     'GET /api/workspaces/3/events/1': (_) =>
-        ok({'success': true, 'data': _detail(DateTime(2026, 12, 7, 10))}),
+        ok({'success': true, 'data': detailJson(DateTime(2026, 12, 7, 10))}),
     'GET /api/workspaces/3/appointments/55': (_) => ok({
       'success': true,
-      'data': _detail(DateTime(2026, 12, 7, 10))['booking'],
+      'data': detailJson(DateTime(2026, 12, 7, 10))['booking'],
     }),
   });
   SharedPreferences.setMockInitialValues({});

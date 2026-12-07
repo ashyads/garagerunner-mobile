@@ -39,13 +39,14 @@ class ClientsScreen extends ConsumerWidget {
                   child: _SelectionHeader(count: s.selected.length),
                 )
               : PageHeader(
-                  title: 'Clients',
                   showBack: pushed,
                   actions: [
-                    HeaderIconButton(
-                      icon: LucideIcons.fileArchive,
-                      tooltip: 'Import Docs',
-                      onTap: () => openImportSheet(
+                    // Same pair as Invoices: outlined Import, solid create.
+                    AppButton.negative(
+                      label: 'Import',
+                      icon: LucideIcons.fileInput,
+                      size: AppButtonSize.small,
+                      onPressed: () => openImportSheet(
                         context,
                         'Import Documents',
                         'Upload a ZIP of pet records. Files are matched to '
@@ -53,7 +54,7 @@ class ClientsScreen extends ConsumerWidget {
                       ),
                     ),
                     AppButton.positive(
-                      label: 'Add',
+                      label: 'Create Client',
                       icon: LucideIcons.plus,
                       size: AppButtonSize.small,
                       onPressed: () => createClient(context, ref),

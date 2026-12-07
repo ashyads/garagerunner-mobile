@@ -4,27 +4,38 @@ import 'nav_config.dart';
 
 /// App-wide navigation state (the Flutter counterpart of a Zustand store).
 class ShellState {
-  const ShellState({this.tabIndex = 0, this.expanded = const {}});
+  const ShellState({
+    this.tabIndex = 0,
+    this.visit = 0,
+    this.expanded = const {},
+  });
 
   /// Selected bottom tab (0..3; the Menu tab never becomes selected).
   final int tabIndex;
+
+  /// Bumped on every tab selection, the current tab included, so a page
+  /// can go back to its top each time it's opened.
+  final int visit;
 
   /// Sidebar groups that are open in the menu.
   final Set<String> expanded;
 
   AppDestination get activeDestination => bottomTabs[tabIndex].destination!;
 
-  ShellState copyWith({int? tabIndex, Set<String>? expanded}) => ShellState(
-    tabIndex: tabIndex ?? this.tabIndex,
-    expanded: expanded ?? this.expanded,
-  );
+  ShellState copyWith({int? tabIndex, int? visit, Set<String>? expanded}) =>
+      ShellState(
+        tabIndex: tabIndex ?? this.tabIndex,
+        visit: visit ?? this.visit,
+        expanded: expanded ?? this.expanded,
+      );
 }
 
 class ShellStore extends Notifier<ShellState> {
   @override
   ShellState build() => const ShellState();
 
-  void selectTab(int index) => state = state.copyWith(tabIndex: index);
+  void selectTab(int index) =>
+      state = state.copyWith(tabIndex: index, visit: state.visit + 1);
 
   DateTime? _lastBack;
 
@@ -46,10 +57,19 @@ class ShellStore extends Notifier<ShellState> {
   int tabFor(AppDestination d) =>
       bottomTabs.indexWhere((t) => t.destination == d);
 
+  /// Opens [title]'s group and closes any other (one open at a time), or
+  /// closes it if it was already open.
   void toggleGroup(String title) {
-    final next = {...state.expanded};
-    next.contains(title) ? next.remove(title) : next.add(title);
-    state = state.copyWith(expanded: next);
+    state = state.copyWith(
+      expanded: state.expanded.contains(title) ? const {} : {title},
+    );
+  }
+
+  /// Folds every menu group (after navigating, so the menu reopens tidy).
+  void collapseGroups() {
+    if (state.expanded.isNotEmpty) {
+      state = state.copyWith(expanded: const {});
+    }
   }
 }
 

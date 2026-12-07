@@ -134,7 +134,14 @@ class LedgerCard extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (items.isEmpty)
+                for (final item in items) ...[
+                  LedgerItemCard(item: item, isGstLedger: isGst),
+                  const SizedBox(height: 14),
+                ],
+                if (!s.blankHidden.contains(ledger.id)) ...[
+                  _BlankLine(ledger: ledger),
+                  const SizedBox(height: 14),
+                ] else if (items.isEmpty) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(vertical: 28),
                     alignment: Alignment.center,
@@ -158,20 +165,21 @@ class LedgerCard extends ConsumerWidget {
                         ),
                       ],
                     ),
-                  )
-                else
-                  for (final item in items) ...[
-                    LedgerItemCard(item: item, isGstLedger: isGst),
-                    const SizedBox(height: 14),
-                  ],
-                if (items.isEmpty) const SizedBox(height: 14),
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 DecoratedBox(
                   decoration: raisedDecoration(radius: 12),
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: () => openCatalogSheet(context, ref, ledger.id),
+                      onTap: () {
+                        ref
+                            .read(checkoutStore.notifier)
+                            .setBlankLine(ledger.id, open: true);
+                        openCatalogSheet(context, ref, ledger.id);
+                      },
                       child: SizedBox(
                         height: 50,
                         child: Row(
@@ -221,6 +229,80 @@ class LedgerCard extends ConsumerWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The empty line kept open under a ledger's items (the web's blank
+/// `LedgerItemRow`): tap to pick a product or service; the bin closes it.
+class _BlankLine extends ConsumerWidget {
+  const _BlankLine({required this.ledger});
+
+  final Ledger ledger;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final clinic = ref.watch(checkoutStore.select((s) => s.isClinic));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.slate200),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Material(
+              color: AppColors.slate50,
+              borderRadius: BorderRadius.circular(10),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => openCatalogSheet(context, ref, ledger.id),
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.slate200),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        LucideIcons.search,
+                        size: 16,
+                        color: AppColors.slate400,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          clinic
+                              ? 'Search product...'
+                              : 'Search product or service...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.sm.copyWith(color: AppColors.slate400),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Remove line',
+            onPressed: () => ref
+                .read(checkoutStore.notifier)
+                .setBlankLine(ledger.id, open: false),
+            icon: const Icon(
+              LucideIcons.trash2,
+              size: 18,
+              color: AppColors.slate400,
             ),
           ),
         ],

@@ -596,7 +596,7 @@ class _SubItem extends ConsumerWidget {
                 child: Text(
                   destination.title,
                   style: AppText.sm.copyWith(
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                     color: active
                         ? Colors.white
                         : Colors.white.withValues(alpha: 0.7),

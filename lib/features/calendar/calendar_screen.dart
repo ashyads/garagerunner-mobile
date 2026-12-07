@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../checkout/checkout_entry.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1097,10 +1098,7 @@ class _BookingSheet extends ConsumerWidget {
       ),
       BookingStatus.checkedIn || BookingStatus.recordedVisit => (
         'Checkout',
-        () {
-          Navigator.of(context).pop();
-          openDestination(context, ref, AppDestination.checkout);
-        },
+        () => openAppointmentCheckout(context, ref, b.id),
       ),
       _ => null,
     };
@@ -1261,16 +1259,49 @@ class _InfoRow extends StatelessWidget {
 
 // ── Create New ────────────────────────────────────────────
 
-/// The round plus button that opens [openCreateSheet] (calendar, client
-/// profile): one design for every "Create New" entry point.
+/// The app's one floating action button (calendar, client profile,
+/// Invoices +, Receipts' Receive Payment). With [label] it widens to show
+/// the text beside [icon]; colour, radius, height and shadow stay the same.
 class CreateFab extends StatelessWidget {
-  const CreateFab({super.key, required this.onTap});
+  const CreateFab({
+    super.key,
+    required this.onTap,
+    this.icon = LucideIcons.plus,
+    this.label,
+    this.tooltip,
+  });
 
   final VoidCallback onTap;
+  final IconData icon;
+  final String? label;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
+    final content = label == null
+        ? SizedBox(
+            width: 56,
+            height: 56,
+            child: Icon(icon, size: 26, color: AppColors.white),
+          )
+        : Container(
+            height: 56,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20, color: AppColors.white),
+                const SizedBox(width: 8),
+                Text(
+                  label!,
+                  style: AppText.buttonPositive.copyWith(
+                    color: AppColors.white,
+                  ),
+                ),
+              ],
+            ),
+          );
+    final fab = Material(
       // REVERT (action colour): the old shade was AppColors.primary
       // (#3244F9). Swap these lines back to revert.
       // color: AppColors.primary,
@@ -1282,13 +1313,10 @@ class CreateFab extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.xl + 2),
-        child: const SizedBox(
-          width: 56,
-          height: 56,
-          child: Icon(LucideIcons.plus, size: 26, color: AppColors.white),
-        ),
+        child: content,
       ),
     );
+    return tooltip == null ? fab : Tooltip(message: tooltip, child: fab);
   }
 }
 
@@ -1344,7 +1372,7 @@ void openCreateSheet(
             LucideIcons.shoppingBag,
             'New Product Sale',
             'Sell products at the desk',
-            () => openDestination(context, ref, AppDestination.checkout),
+            () => openCheckout(context),
           ),
         ],
   );

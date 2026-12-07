@@ -1,0 +1,471 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/api/api_time.dart';
+import '../calendar/calendar_api.dart' show cleanText;
+
+/// One row of the Invoices list (`InvoiceListItem`).
+class InvoiceRow {
+  const InvoiceRow({
+    required this.id,
+    required this.number,
+    required this.status,
+    required this.amount,
+    this.customerName = '',
+    this.customerPhone = '',
+    this.petName = '',
+    this.petBreed = '',
+    this.bookingId = '',
+    this.appointmentDate,
+    this.createdAt,
+    this.paymentModes = '',
+    this.generatedBy = '',
+    this.rawStatus = '',
+    this.countryCode = '',
+    this.petType = '',
+    this.paid = 0,
+    this.due = 0,
+    this.credit = 0,
+    this.canEdit = false,
+    this.canNullify = false,
+    this.canDelete = false,
+    this.canRefund = false,
+    this.canReceivePayment = false,
+    this.parentId,
+  });
+
+  final int id;
+  final String number;
+
+  /// The API's `statusLabel` ("Paid", "Partially Paid", "Due", "Draft"...).
+  final String status;
+  final double amount;
+  final String customerName;
+  final String customerPhone;
+  final String petName;
+  final String petBreed;
+  final String bookingId;
+  final DateTime? appointmentDate;
+  final DateTime? createdAt;
+
+  /// How it was paid (`invoicePaymentModeLabel`).
+  final String paymentModes;
+  final String generatedBy;
+
+  /// `status` as the API keeps it ("Draft", "Generated", "Nullified"...).
+  final String rawStatus;
+  final String countryCode;
+  final String petType;
+
+  /// `paymentBreakup`: paid now, left due, client credit used.
+  final double paid;
+  final double due;
+  final double credit;
+
+  /// `flowStatus`: what the server allows for this invoice.
+  final bool canEdit;
+  final bool canNullify;
+  final bool canDelete;
+  final bool canRefund;
+  final bool canReceivePayment;
+  final int? parentId;
+
+  bool get isDraft => rawStatus.toLowerCase() == 'draft';
+
+  /// Nullified invoices are read-only (`invoiceIsReadOnly`).
+  bool get readOnly =>
+      rawStatus.toLowerCase() == 'nullified' ||
+      status.toLowerCase() == 'nullified';
+
+  bool get anonymous =>
+      customerName.isEmpty || customerName.toLowerCase() == 'anonymous';
+}
+
+/// One row of the Receipts tab (`ManagedReceipt`).
+class ReceiptRow {
+  const ReceiptRow({
+    required this.id,
+    required this.number,
+    required this.amount,
+    required this.kind,
+    this.date,
+    this.clientName = '',
+    this.invoices = '',
+    this.method = '',
+    this.receivedIn = '',
+    this.voided = false,
+  });
+
+  final int id;
+  final String number;
+  final double amount;
+
+  /// `getReceiptTypeInfo`: Refund, Credit note, Dues or Invoice.
+  final String kind;
+  final DateTime? date;
+  final String clientName;
+
+  /// "#INV-1, #INV-2" or "—".
+  final String invoices;
+  final String method;
+  final String receivedIn;
+  final bool voided;
+
+  bool get isRefund => kind == 'Refund';
+}
+
+/// `GET /invoices/{id}/nullify/preview`.
+class NullifyPreview {
+  const NullifyPreview({
+    required this.invoiceNumber,
+    required this.paymentsToSettle,
+    required this.dueToClear,
+    required this.advanceToRestore,
+    required this.entities,
+    required this.receipts,
+    required this.canCreateAdvance,
+    required this.refundOptions,
+    required this.fingerprint,
+  });
+
+  final String invoiceNumber;
+  final double paymentsToSettle;
+  final double dueToClear;
+  final double advanceToRestore;
+  final List<(String, double)> entities;
+  final List<String> receipts;
+  final bool canCreateAdvance;
+
+  /// "source:ID" / "mode:ID" → label, as the web's refund select.
+  final List<(String, String)> refundOptions;
+  final String fingerprint;
+}
+
+class InvoicePage {
+  const InvoicePage(
+    this.rows, {
+    required this.page,
+    required this.lastPage,
+    required this.total,
+  });
+  final List<InvoiceRow> rows;
+
+  /// 1-based.
+  final int page;
+  final int lastPage;
+  final int total;
+}
+
+class InvoicesApi {
+  const InvoicesApi(this._api);
+  final ApiClient _api;
+
+  /// `fetchReceipts`: the Invoices page's list. [page] is 1-based; the API
+  /// takes it 0-based.
+  Future<InvoicePage> list(
+    String ws, {
+    int page = 1,
+    int size = 20,
+    String search = '',
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final res = await _api.get(
+      '/api/workspaces/$ws/invoices/receipts',
+      query: {
+        'page': '${page > 0 ? page - 1 : 0}',
+        'size': '$size',
+        if (search.trim().isNotEmpty) 'search': search.trim(),
+        if (from != null) 'startDate': apiDate(from),
+        if (to != null) 'endDate': apiDate(to),
+      },
+    );
+    final m = _map(res);
+    if (m['success'] == false) {
+      throw ApiException(
+        _str(m['message']).isEmpty
+            ? 'Could not load invoices.'
+            : _str(m['message']),
+      );
+    }
+    return InvoicePage(
+      [for (final r in _maps(m['data'])) ?invoiceRowFromJson(r)],
+      page: _int(m['currentPage']) ?? page,
+      lastPage: _int(m['lastPage']) ?? page,
+      total: _int(m['total']) ?? 0,
+    );
+  }
+}
+
+extension InvoiceActionsApi on InvoicesApi {
+  String _ws(String ws) => '/api/workspaces/$ws';
+
+  /// `fetchManagedReceipts` (the Receipts tab). [page] is 1-based.
+  Future<({List<ReceiptRow> rows, int page, int lastPage, int total})> receipts(
+    String ws, {
+    int page = 1,
+    int size = 20,
+    String search = '',
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final m = _map(
+      await _api.get(
+        '${_ws(ws)}/pos-receipts/management',
+        query: {
+          'page': '${page > 0 ? page - 1 : 0}',
+          'size': '$size',
+          'sort': 'generatedOn,desc',
+          if (search.trim().isNotEmpty) 'search': search.trim(),
+          if (from != null) 'startDate': apiDate(from),
+          if (to != null) 'endDate': apiDate(to),
+        },
+      ),
+    );
+    if (m['success'] == false || m['data'] is! List) {
+      throw ApiException(
+        _str(m['message']).isEmpty
+            ? 'The receipts request could not be completed.'
+            : _str(m['message']),
+      );
+    }
+    return (
+      rows: [for (final r in _maps(m['data'])) ?receiptRowFromJson(r)],
+      page: _int(m['currentPage']) ?? page,
+      lastPage: _int(m['lastPage']) ?? page,
+      total: _int(m['total']) ?? 0,
+    );
+  }
+
+  /// Discards a draft invoice (`deleteInvoice`).
+  Future<void> deleteInvoice(String ws, int id) async {
+    _check(
+      await _api.delete('${_ws(ws)}/invoices/$id'),
+      'Failed to discard draft',
+    );
+  }
+
+  /// The full invoice (`getInvoiceById`), raw.
+  Future<Map<String, dynamic>> invoice(String ws, int id) async {
+    final m = _check(
+      await _api.get('${_ws(ws)}/invoices/$id'),
+      'Failed to load invoice details',
+    );
+    return _map(m['data']);
+  }
+
+  Future<NullifyPreview> nullifyPreview(String ws, int id) async {
+    final m = _check(
+      await _api.get('${_ws(ws)}/invoices/$id/nullify/preview'),
+      'Could not load nullification details',
+    );
+    final d = m['data'] is Map ? _map(m['data']) : m;
+    return NullifyPreview(
+      invoiceNumber: _str(d['invoiceNumber']),
+      paymentsToSettle: _num(d['paymentsToSettle']) ?? 0,
+      dueToClear: _num(d['dueToClear']) ?? 0,
+      advanceToRestore: _num(d['advanceToRestore']) ?? 0,
+      entities: [
+        for (final e in _maps(d['entities']))
+          (_str(e['invoiceNumber']), _num(e['amount']) ?? 0),
+      ],
+      receipts: [for (final r in _list(d['receipts'])) _str(r)],
+      canCreateAdvance: d['canCreateAdvance'] == true,
+      refundOptions: [
+        for (final x in _maps(d['refundSources']))
+          ('source:${_str(x['id'])}', _str(x['label'])),
+        for (final x in _maps(d['refundModes']))
+          ('mode:${_str(x['id'])}', _str(x['label'])),
+      ],
+      fingerprint: _str(d['fingerprint']),
+    );
+  }
+
+  /// `confirmInvoiceNullification`.
+  Future<void> nullify(String ws, int id, Map<String, dynamic> body) async {
+    _check(
+      await _api.put('${_ws(ws)}/invoices/$id/nullify', data: body),
+      'Could not nullify invoice',
+    );
+  }
+
+  static Map<String, dynamic> _check(Object? res, String fallback) {
+    final m = _map(res);
+    if (m['success'] == false) {
+      throw ApiException(
+        _str(m['message']).isEmpty ? fallback : _str(m['message']),
+      );
+    }
+    return m;
+  }
+}
+
+/// `invoiceHasRestockProducts`: an active product line on the invoice.
+bool invoiceHasProducts(Map<String, dynamic> inv) {
+  bool nullified(Object? s) => _str(s).toLowerCase() == 'nullified';
+  if (inv['deletedAt'] != null || nullified(inv['status'])) return false;
+  final active = {
+    for (final c in _maps(inv['childInvoices']))
+      if (c['deletedAt'] == null && !nullified(c['status'])) _str(c['id']),
+  };
+  bool belongs(Map<String, dynamic> row) =>
+      row['billingInvoiceId'] == null ||
+      _str(row['billingInvoiceId']) == _str(inv['id']) ||
+      active.contains(_str(row['billingInvoiceId']));
+  final rows = [
+    ..._maps(inv['details']),
+    ..._maps(inv['products']),
+    for (final c in _maps(inv['childInvoices']))
+      if (active.contains(_str(c['id']))) ..._maps(c['details']),
+  ];
+  return rows.any((r) {
+    if (r['deletedAt'] != null || !belongs(r)) return false;
+    final q = _num(r['quantity']);
+    if (q != null && q <= 0) return false;
+    final kind = _str(r['type']).toLowerCase();
+    final model = _str(r['modelType']).toLowerCase();
+    if (kind == 'service' ||
+        model == 'service' ||
+        model == 'appointmentservice') {
+      return false;
+    }
+    return kind == 'product' ||
+        model.contains('product') ||
+        r['product'] is Map;
+  });
+}
+
+ReceiptRow? receiptRowFromJson(Map<String, dynamic> r) {
+  final id = _int(r['id']);
+  if (id == null) return null;
+  final kind = _str(r['receiptKind']);
+  final type = _str(r['receiptType']);
+  final label = _str(r['receiptLabel']).toLowerCase();
+  final String typeLabel;
+  if (kind == 'REFUND' || type == 'REFUND' || label.contains('refund')) {
+    typeLabel = 'Refund';
+  } else if (kind == 'ADVANCE' ||
+      type == 'ADVANCE' ||
+      label.contains('advance') ||
+      label.contains('credit')) {
+    typeLabel = 'Credit note';
+  } else {
+    final invoice =
+        label == 'invoice' ||
+        (label.isEmpty && (type == 'PAYMENT' || type == 'PAYMENT_GROUP'));
+    typeLabel = invoice ? 'Invoice' : 'Dues';
+  }
+  final numbers = _list(r['invoiceNumbers']).isNotEmpty
+      ? [for (final n in _list(r['invoiceNumbers'])) _str(n)]
+      : [_str(r['invoiceNumber'])];
+  final refs = numbers.where((n) => n.isNotEmpty).map((n) => '#$n').join(', ');
+  return ReceiptRow(
+    id: id,
+    number: _str(r['receiptNumber']),
+    amount: _num(r['amount']) ?? 0,
+    kind: typeLabel,
+    date: parseApiTime(r['reissuedAt'] ?? r['generatedOn']),
+    clientName: cleanText(_str(_map(r['client'])['name'])),
+    invoices: refs.isEmpty ? '—' : refs,
+    method: _str(r['method']),
+    receivedIn: _str(r['receivedIn']),
+    voided: _str(r['documentStatus']) == 'Voided',
+  );
+}
+
+final invoicesApiProvider = Provider<InvoicesApi?>((ref) {
+  final api = ref.watch(apiClientProvider);
+  return api == null ? null : InvoicesApi(api);
+});
+
+InvoiceRow? invoiceRowFromJson(Map<String, dynamic> r) {
+  final id = _int(r['id']);
+  if (id == null) return null;
+  final customer = _map(r['customer']);
+  final pet = _map(r['pet']);
+  final breed = pet['breed'];
+  return InvoiceRow(
+    id: id,
+    number: _str(r['invoiceNumber']).isEmpty ? '$id' : _str(r['invoiceNumber']),
+    status: _str(r['statusLabel']).isNotEmpty
+        ? _str(r['statusLabel'])
+        : _str(r['status']),
+    amount: _num(r['salePrice']) ?? 0,
+    customerName: cleanText(_str(customer['name'])),
+    customerPhone: _str(customer['phone']),
+    petName: cleanText(_str(pet['name'])),
+    petBreed: cleanText(breed is Map ? _str(breed['name']) : _str(breed)),
+    bookingId: _str(r['appointmentBookingId']),
+    appointmentDate: parseApiTime(r['appointmentDate']),
+    createdAt: parseApiTime(r['createdAt'] ?? r['issueDate']),
+    paymentModes: paymentModesLabel(r),
+    generatedBy: cleanText(_str(r['generatedBy'])),
+    rawStatus: _str(r['status']),
+    countryCode: _str(customer['countryCode']),
+    petType: _str(pet['type']),
+    paid: _num(_map(r['paymentBreakup'])['paidAmount']) ?? 0,
+    due: _num(_map(r['paymentBreakup'])['dueAmount']) ?? 0,
+    credit: _num(_map(r['paymentBreakup'])['creditApplied']) ?? 0,
+    canEdit: _map(r['flowStatus'])['canEdit'] == true,
+    canNullify: _map(r['flowStatus'])['canNullify'] == true,
+    canDelete: _map(r['flowStatus'])['canDelete'] == true,
+    canRefund: _map(r['flowStatus'])['canRefund'] == true,
+    canReceivePayment: _map(r['flowStatus'])['canReceivePayment'] == true,
+    parentId: _int(r['parentId']),
+  );
+}
+
+/// `invoicePaymentModeLabel`: the methods, with "Advance Amount" first
+/// when client credit paid part of it.
+String paymentModesLabel(Map<String, dynamic> r) {
+  final mode = r['paymentMode'];
+  final methods = _list(r['paymentModes']).isNotEmpty
+      ? [for (final x in _list(r['paymentModes'])) _str(x)]
+      : _str(r['paymentModeName']).isNotEmpty
+      ? [_str(r['paymentModeName'])]
+      : mode is String && mode.isNotEmpty
+      ? [mode]
+      : mode is Map && _str(mode['Name']).isNotEmpty
+      ? [_str(mode['Name'])]
+      : <String>[];
+  final breakup = _map(r['paymentBreakup']);
+  if (!((_num(breakup['creditApplied']) ?? 0) > 0)) {
+    return methods.isEmpty ? '-' : methods.join(', ');
+  }
+  final paid = _num(breakup['paidAmount']);
+  if (paid != null && paid <= 0) return 'Advance Amount';
+  const advance = {
+    'advance amount',
+    'advance',
+    'advance payment',
+    'client advance',
+    'credit note',
+    'credit',
+    'advance / credit',
+  };
+  final recorded = {
+    for (final x in methods)
+      if (x.trim().isNotEmpty &&
+          x.trim() != '-' &&
+          !advance.contains(x.trim().toLowerCase()))
+        x.trim(),
+  };
+  return ['Advance Amount', ...recorded].join(', ');
+}
+
+Map<String, dynamic> _map(Object? v) =>
+    v is Map ? Map<String, dynamic>.from(v) : const {};
+
+List<Object?> _list(Object? v) => v is List ? v : const [];
+
+List<Map<String, dynamic>> _maps(Object? v) => [
+  for (final e in _list(v))
+    if (e is Map) Map<String, dynamic>.from(e),
+];
+
+String _str(Object? v) => v == null ? '' : '$v'.trim();
+
+int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+
+double? _num(Object? v) =>
+    v is num ? v.toDouble() : double.tryParse('${v ?? ''}');

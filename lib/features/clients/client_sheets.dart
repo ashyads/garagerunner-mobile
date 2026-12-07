@@ -1030,7 +1030,8 @@ void openAddressForm(
 
 /// Add a pet to [clientId], or edit [pet] when given (pre-filled, saved in
 /// place with its records kept).
-void openPetForm(
+/// Closes once saved or dismissed.
+Future<void> openPetForm(
   BuildContext context,
   WidgetRef ref,
   int clientId, {
@@ -1063,7 +1064,7 @@ void openPetForm(
             },
     );
   ref.read(petMastersStore.notifier).ensure();
-  showFormSheet<void>(
+  return showFormSheet<void>(
     context,
     title: pet == null ? 'Add New Pet' : 'Edit ${pet.name}',
     subtitle: owner == null ? null : 'For ${owner.name}',
