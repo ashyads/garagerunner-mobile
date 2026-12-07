@@ -758,8 +758,9 @@ class _ResultBar extends ConsumerWidget {
   }
 }
 
-/// One client: quiet white surface, neutral initials, colour only where it
-/// carries meaning (money due, next visit, selection).
+/// One client, in the invoice card's three bands: who (avatar, name,
+/// markers, phone, actions), their pets as chips, and a tinted strip with
+/// visits, last seen and money due or the next visit.
 class ClientCard extends ConsumerWidget {
   const ClientCard({super.key, required this.client});
 
@@ -772,12 +773,8 @@ class ClientCard extends ConsumerWidget {
     final selected = s.selected.contains(c.id);
     final store = ref.read(clientsStore.notifier);
     final pets = c.sortedPets;
-    final petLine = pets.isEmpty
-        ? 'No pets yet'
-        : pets.length == 1
-        ? '${pets.first.name} · ${pets.first.breed}'
-        : pets.take(3).map((p) => p.name).join(', ') +
-              (pets.length > 3 ? ' +${pets.length - 3}' : '');
+    const shown = 2;
+    final meta = AppText.xs.copyWith(color: Tone.muted);
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
@@ -796,17 +793,19 @@ class ClientCard extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // ── Who ──
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 6, 14),
+                padding: const EdgeInsets.fromLTRB(16, 14, 4, 0),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     selected
                         ? Container(
-                            width: 46,
-                            height: 46,
+                            width: 44,
+                            height: 44,
                             decoration: BoxDecoration(
                               color: Tone.navy,
-                              borderRadius: BorderRadius.circular(15),
+                              borderRadius: BorderRadius.circular(14),
                             ),
                             child: const Icon(
                               LucideIcons.check,
@@ -814,90 +813,152 @@ class ClientCard extends ConsumerWidget {
                               color: Colors.white,
                             ),
                           )
-                        : ClientAvatar(name: c.name, size: 46),
-                    const SizedBox(width: 14),
+                        : ClientAvatar(name: c.name, size: 44),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  c.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.base.copyWith(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.1,
-                                    color: Tone.ink,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    c.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.base.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: Tone.ink,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (c.isHighPaying) ...[
-                                const SizedBox(width: 6),
-                                const Tooltip(
-                                  message: 'High paying',
-                                  child: Icon(
-                                    Icons.star_rounded,
-                                    size: 15,
-                                    color: Tone.gold,
+                                if (c.isPriority) ...[
+                                  const SizedBox(width: 6),
+                                  const Tooltip(
+                                    message: 'Priority client',
+                                    child: Icon(
+                                      LucideIcons.flag,
+                                      size: 13,
+                                      color: Tone.negative,
+                                    ),
                                   ),
-                                ),
+                                ],
+                                if (c.isHighPaying) ...[
+                                  const SizedBox(width: 6),
+                                  const Tooltip(
+                                    message: 'High paying',
+                                    child: Icon(
+                                      Icons.star_rounded,
+                                      size: 15,
+                                      color: Tone.gold,
+                                    ),
+                                  ),
+                                ],
+                                if (c.isAppUser) ...[
+                                  const SizedBox(width: 6),
+                                  const _AppBadge(),
+                                ],
                               ],
-                              if (c.isAppUser) ...[
-                                const SizedBox(width: 6),
-                                const _AppBadge(),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            c.phoneDisplay,
-                            maxLines: 1,
-                            style: AppText.sm.copyWith(
-                              fontSize: 13,
-                              color: Tone.body,
-                              fontFeatures: tabular,
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              if (pets.isNotEmpty) ...[
-                                PetStack(pets: pets, size: 20),
-                                const SizedBox(width: 6),
-                              ],
-                              Expanded(
-                                child: Text(
-                                  petLine,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.xs.copyWith(color: Tone.muted),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                const Icon(
+                                  LucideIcons.phone,
+                                  size: 12,
+                                  color: Tone.faint,
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    c.phoneDisplay,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: meta.copyWith(fontFeatures: tabular),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     IconButton(
-                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Actions for ${c.name}',
                       onPressed: () => clientActions(context, ref, c),
                       icon: const Icon(
                         LucideIcons.ellipsisVertical,
                         size: 18,
-                        color: Tone.faint,
+                        color: Tone.body,
                       ),
                     ),
                   ],
                 ),
               ),
+
+              // ── Pets ──
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: pets.isEmpty
+                    ? Row(
+                        children: [
+                          const Icon(
+                            LucideIcons.pawPrint,
+                            size: 13,
+                            color: Tone.faint,
+                          ),
+                          const SizedBox(width: 6),
+                          Text('No pets yet', style: meta),
+                        ],
+                      )
+                    // One line, always: chips shrink (names ellipsize)
+                    // so "+N more" sits beside them and every card keeps
+                    // the same height.
+                    : Row(
+                        children: [
+                          for (final (i, p) in pets.take(shown).indexed) ...[
+                            if (i > 0) const SizedBox(width: 6),
+                            Flexible(
+                              child: PetChip(
+                                name: p.name,
+                                breed: p.breed,
+                                species: p.species,
+                                deceased: p.deceased,
+                              ),
+                            ),
+                          ],
+                          if (pets.length > shown) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              height: 40,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Tone.wash,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '+${pets.length - shown} more',
+                                style: AppText.xs.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: Tone.body,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+
+              // ── Visits and money ──
               Container(
-                padding: const EdgeInsets.fromLTRB(16, 11, 16, 12),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 decoration: const BoxDecoration(
-                  color: Color(0xFFFAFBFC),
+                  color: Color(0xFFF8F9FB),
                   border: Border(top: BorderSide(color: Tone.hairline)),
                 ),
                 child: Row(
@@ -987,9 +1048,9 @@ class _Stat extends StatelessWidget {
           Text(
             label.toUpperCase(),
             style: AppText.xs.copyWith(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.6,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
               color: Tone.faint,
             ),
           ),
@@ -1000,7 +1061,7 @@ class _Stat extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: AppText.sm.copyWith(
               fontSize: 13,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: color ?? Tone.ink,
               fontFeatures: tabular,
             ),

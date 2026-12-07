@@ -101,6 +101,77 @@ IconData speciesIcon(String species) => switch (species) {
   _ => LucideIcons.pawPrint,
 };
 
+/// A pet as a soft accent chip: species glyph, name and breed (client and
+/// invoice cards). [species] is "Dog", "Cat", ...
+class PetChip extends StatelessWidget {
+  const PetChip({
+    super.key,
+    required this.name,
+    this.breed = '',
+    this.species = '',
+    this.deceased = false,
+    this.maxWidth = 150,
+  });
+
+  final String name;
+  final String breed;
+  final String species;
+  final bool deceased;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
+        decoration: BoxDecoration(
+          color: deceased ? Tone.wash : Tone.selectedWash,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              speciesIcon(species),
+              size: 14,
+              color: deceased ? Tone.faint : Tone.accent,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.xs.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: deceased ? Tone.muted : Tone.ink,
+                    ),
+                  ),
+                  if (breed.isNotEmpty)
+                    Text(
+                      breed,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.xs.copyWith(
+                        fontSize: 10.5,
+                        color: Tone.muted,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Round pet avatar: neutral well with the species glyph (`PetAvatar`).
 class PetAvatar extends StatelessWidget {
   const PetAvatar({

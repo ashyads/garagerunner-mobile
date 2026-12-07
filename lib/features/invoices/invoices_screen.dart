@@ -19,7 +19,7 @@ import '../checkout/checkout_entry.dart' show openNewCheckout;
 import '../checkout/checkout_widgets.dart' show formatAmount;
 import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart'
-    show ClientAvatar, EmptyNote, SectionCard, showFormSheet, speciesIcon;
+    show ClientAvatar, EmptyNote, PetChip, SectionCard, showFormSheet;
 import '../session/session_store.dart';
 import 'invoices_api.dart';
 import 'invoices_store.dart';
@@ -660,53 +660,11 @@ class InvoiceCard extends ConsumerWidget {
                 ),
                 if (r.petName.isNotEmpty) ...[
                   const SizedBox(width: 10),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 140),
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
-                      decoration: BoxDecoration(
-                        color: Tone.selectedWash,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            speciesIcon(_species(r.petType)),
-                            size: 14,
-                            color: Tone.accent,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  r.petName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.xs.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: Tone.ink,
-                                  ),
-                                ),
-                                if (r.petBreed.isNotEmpty)
-                                  Text(
-                                    r.petBreed,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppText.xs.copyWith(
-                                      fontSize: 10.5,
-                                      color: Tone.muted,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  PetChip(
+                    name: r.petName,
+                    breed: r.petBreed,
+                    species: _species(r.petType),
+                    maxWidth: 140,
                   ),
                 ],
               ],

@@ -265,4 +265,48 @@ void main() {
     expect(pets.length, before + 1);
     expect(pets.last.breed, 'Persian');
   });
+
+  testWidgets('client card keeps pets and "+N more" on one line', (
+    tester,
+  ) async {
+    Pet pet(int id, String name) => Pet(
+      id: id,
+      name: name,
+      species: 'Dog',
+      breed: 'Bernese Mountain Dog',
+      sex: 'Male',
+      dob: DateTime(2020),
+      weightKg: 30,
+      color: '',
+      avatar: const Color(0xFFEEEEEE),
+    );
+    final c = Client(
+      id: 1,
+      name: 'Meenakshi Sundaram Venkataraman',
+      phone: '9000000001',
+      isAppUser: true,
+      isHighPaying: true,
+      isPriority: true,
+      createdAt: DateTime(2024),
+      pets: [
+        pet(1, 'Bella Maximiliana'),
+        pet(2, 'Google the Great'),
+        pet(3, 'Coco'),
+        pet(4, 'Max'),
+      ],
+    );
+    await _pump(
+      tester,
+      Scaffold(
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [ClientCard(client: c)],
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final more = tester.getCenter(find.text('+2 more'));
+    final first = tester.getCenter(find.text('Bella Maximiliana'));
+    expect((more.dy - first.dy).abs(), lessThan(12));
+  });
 }
