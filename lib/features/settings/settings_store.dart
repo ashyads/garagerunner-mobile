@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/location/location_fix.dart' show GeoFix;
+
 /// Settings (the web `/pr/settings` area): roles and permissions, tax
 /// accounts (billing entities), subscription and attendance.
 ///
@@ -334,13 +336,23 @@ enum DayStatus {
 }
 
 class AttendanceDay {
-  const AttendanceDay({required this.status, this.checkIn, this.checkOut});
+  const AttendanceDay({
+    required this.status,
+    this.checkIn,
+    this.checkOut,
+    this.checkInAt,
+    this.checkOutAt,
+  });
   final DayStatus status;
   final DateTime? checkIn;
   final DateTime? checkOut;
+
+  /// Where the check-in / check-out happened (captured in the app).
+  final GeoFix? checkInAt;
+  final GeoFix? checkOutAt;
 }
 
-enum LeaveStatus { pending, approved, revoked }
+enum LeaveStatus { pending, approved, rejected, revoked }
 
 class LeaveRequest {
   const LeaveRequest({
@@ -362,6 +374,10 @@ class LeaveRequest {
   final LeaveStatus status;
 
   bool get multipleDays => !_sameDay(start, end);
+
+  /// Still counts on the calendar (not rejected or revoked).
+  bool get live =>
+      status == LeaveStatus.pending || status == LeaveStatus.approved;
 
   bool covers(DateTime day) {
     final d = DateTime(day.year, day.month, day.day);
@@ -565,17 +581,23 @@ class SettingsStore extends Notifier<SettingsState> {
     month: DateTime(state.month.year, state.month.month + by),
   );
 
-  void checkIn() {
+  /// `POST /attendance/check-in`, with where it happened.
+  void checkIn(GeoFix at) {
     final now = DateTime.now();
     state = state.copyWith(
       days: {
         ...state.days,
-        dateOnly(now): AttendanceDay(status: DayStatus.partial, checkIn: now),
+        dateOnly(now): AttendanceDay(
+          status: DayStatus.partial,
+          checkIn: now,
+          checkInAt: at,
+        ),
       },
     );
   }
 
-  void checkOut() {
+  /// `POST /attendance/check-out`, with where it happened.
+  void checkOut(GeoFix at) {
     final now = DateTime.now();
     final d = dateOnly(now);
     final cur = state.days[d];
@@ -585,7 +607,9 @@ class SettingsStore extends Notifier<SettingsState> {
         d: AttendanceDay(
           status: DayStatus.present,
           checkIn: cur?.checkIn ?? now,
+          checkInAt: cur?.checkInAt,
           checkOut: now,
+          checkOutAt: at,
         ),
       },
     );
@@ -610,10 +634,13 @@ class SettingsStore extends Notifier<SettingsState> {
     ],
   );
 
-  void revokeLeave(int id) => state = state.copyWith(
+  void revokeLeave(int id) => setLeaveStatus(id, LeaveStatus.revoked);
+
+  /// Owner approves or rejects from Leave(s) History
+  /// (`PATCH /leave-requests/:id`).
+  void setLeaveStatus(int id, LeaveStatus status) => state = state.copyWith(
     leaves: [
-      for (final l in state.leaves)
-        l.id == id ? l.copyWith(status: LeaveStatus.revoked) : l,
+      for (final l in state.leaves) l.id == id ? l.copyWith(status: status) : l,
     ],
   );
 

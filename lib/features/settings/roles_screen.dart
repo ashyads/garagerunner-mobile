@@ -315,7 +315,7 @@ class _RoleEditorState extends ConsumerState<RoleEditorScreen> {
             ),
           ),
           for (final e in groups.entries) ...[
-            _PermissionGroup(
+            PermissionGroupCard(
               name: e.key,
               items: e.value,
               selected: perms,
@@ -336,14 +336,17 @@ class _RoleEditorState extends ConsumerState<RoleEditorScreen> {
   }
 }
 
-class _PermissionGroup extends StatelessWidget {
-  const _PermissionGroup({
+/// Collapsible permission group with a group tick and one tick per
+/// permission; read-only when [onChanged] is null.
+class PermissionGroupCard extends StatelessWidget {
+  const PermissionGroupCard({
+    super.key,
     required this.name,
     required this.items,
     required this.selected,
     required this.open,
     required this.onToggleOpen,
-    required this.onChanged,
+    this.onChanged,
   });
 
   final String name;
@@ -351,10 +354,11 @@ class _PermissionGroup extends StatelessWidget {
   final Set<int> selected;
   final bool open;
   final VoidCallback onToggleOpen;
-  final ValueChanged<Set<int>> onChanged;
+  final ValueChanged<Set<int>>? onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final change = onChanged;
     final on = items.where((p) => selected.contains(p.id)).length;
     final all = on == items.length;
     final groupValue = all ? true : (on == 0 ? false : null);
@@ -395,20 +399,22 @@ class _PermissionGroup extends StatelessWidget {
                   Checkbox(
                     tristate: true,
                     value: groupValue,
-                    activeColor: Tone.navy,
+                    fillColor: _tick,
                     side: const BorderSide(color: Tone.faint, width: 1.4),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(5),
                     ),
-                    onChanged: (_) {
-                      final next = {...selected};
-                      if (all) {
-                        next.removeAll(items.map((p) => p.id));
-                      } else {
-                        next.addAll(items.map((p) => p.id));
-                      }
-                      onChanged(next);
-                    },
+                    onChanged: change == null
+                        ? null
+                        : (_) {
+                            final next = {...selected};
+                            if (all) {
+                              next.removeAll(items.map((p) => p.id));
+                            } else {
+                              next.addAll(items.map((p) => p.id));
+                            }
+                            change(next);
+                          },
                   ),
                 ],
               ),
@@ -418,11 +424,13 @@ class _PermissionGroup extends StatelessWidget {
             const Divider(height: 1, color: Tone.hairline),
             for (final p in items)
               InkWell(
-                onTap: () => onChanged(
-                  selected.contains(p.id)
-                      ? ({...selected}..remove(p.id))
-                      : {...selected, p.id},
-                ),
+                onTap: change == null
+                    ? null
+                    : () => change(
+                        selected.contains(p.id)
+                            ? ({...selected}..remove(p.id))
+                            : {...selected, p.id},
+                      ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(38, 2, 6, 2),
                   child: Row(
@@ -435,16 +443,18 @@ class _PermissionGroup extends StatelessWidget {
                       ),
                       Checkbox(
                         value: selected.contains(p.id),
-                        activeColor: Tone.navy,
+                        fillColor: _tick,
                         side: const BorderSide(color: Tone.faint, width: 1.4),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(5),
                         ),
-                        onChanged: (v) => onChanged(
-                          v == true
-                              ? {...selected, p.id}
-                              : ({...selected}..remove(p.id)),
-                        ),
+                        onChanged: change == null
+                            ? null
+                            : (v) => change(
+                                v == true
+                                    ? {...selected, p.id}
+                                    : ({...selected}..remove(p.id)),
+                              ),
                       ),
                     ],
                   ),
@@ -513,3 +523,8 @@ class SettingsSearch extends StatelessWidget {
     );
   }
 }
+
+/// Navy when ticked, even read-only (the web shows them at full opacity).
+final _tick = WidgetStateProperty.resolveWith<Color>(
+  (s) => s.contains(WidgetState.selected) ? Tone.navy : Colors.transparent,
+);

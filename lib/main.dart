@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/app_info.dart';
 import 'core/storage/local_session.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/auth_store.dart';
@@ -20,9 +21,13 @@ Future<void> main() async {
   // Read the saved sign-in before the first frame, so a signed-in
   // relaunch opens on Home without flashing the login screen.
   final prefs = await SharedPreferences.getInstance();
+  final version = await AppVersion.load();
   runApp(
     ProviderScope(
-      overrides: [prefsProvider.overrideWithValue(prefs)],
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        appVersionProvider.overrideWithValue(version),
+      ],
       child: const CrewApp(),
     ),
   );

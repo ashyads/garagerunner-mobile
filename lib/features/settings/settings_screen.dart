@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/app_info.dart';
 import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_refresh.dart';
@@ -10,6 +11,7 @@ import '../session/session_store.dart';
 import '../shell/nav_config.dart';
 import '../shell/navigation.dart';
 import 'attendance_screen.dart';
+import 'profile_screen.dart';
 import 'roles_screen.dart';
 import 'settings_store.dart';
 import 'settings_widgets.dart';
@@ -77,7 +79,7 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             _ProfileBanner(
               onAttendance: () => push(const AttendanceScreen()),
-              onProfile: () => notConnected(context, 'Staff profiles'),
+              onProfile: () => push(const ProfileScreen()),
             ),
             const SizedBox(height: 20),
             const SectionLabel('Workspace settings'),
@@ -85,6 +87,7 @@ class SettingsScreen extends ConsumerWidget {
               _OptionCard(option: o),
               const SizedBox(height: 10),
             ],
+            const _VersionFooter(),
           ],
         ),
       ),
@@ -350,6 +353,39 @@ class _OptionCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// App name and installed version under the last card.
+class _VersionFooter extends ConsumerWidget {
+  const _VersionFooter();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final v = ref.watch(appVersionProvider);
+    if (v == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        children: [
+          Text(
+            'FurrPartner',
+            style: AppText.xs.copyWith(
+              color: Tone.muted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            v.label,
+            style: AppText.xs.copyWith(
+              color: Tone.faint,
+              fontFeatures: tabular,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/location/location_fix.dart';
 import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/action_menu.dart';
@@ -114,7 +115,7 @@ class _MyAttendance extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 16),
-        _MonthCalendar(state: s),
+        AttendanceCalendar(state: s),
       ],
     );
   }
@@ -125,7 +126,7 @@ class _MyAttendance extends ConsumerWidget {
     var n = 0;
     for (var d = 1; d <= last; d++) {
       final day = DateTime(month.year, month.month, d);
-      if (leaves.any((l) => l.status != LeaveStatus.revoked && l.covers(day))) {
+      if (leaves.any((l) => l.live && l.covers(day))) {
         n++;
       }
     }
@@ -144,7 +145,31 @@ class _TodayCard extends ConsumerWidget {
     final inAt = day?.checkIn;
     final outAt = day?.checkOut;
     final now = DateTime.now();
-    Widget slot(String label, DateTime? t) => Expanded(
+    final locating = ref.watch(
+      draftStore(_viewKey).select((d) => d['locating'] == true),
+    );
+
+    /// Location first (asked once), then the check-in / check-out.
+    Future<void> mark({required bool checkingIn}) async {
+      final draft = ref.read(draftStore(_viewKey).notifier);
+      draft.set('locating', true);
+      try {
+        final fix = await ref.read(locationFixProvider)(context);
+        if (fix == null) return;
+        checkingIn ? store.checkIn(fix) : store.checkOut(fix);
+        if (context.mounted) {
+          toast(
+            context,
+            '${checkingIn ? 'Checked in' : 'Checked out'} at '
+            '${fmtTime(DateTime.now())}',
+          );
+        }
+      } finally {
+        draft.set('locating', false);
+      }
+    }
+
+    Widget slot(String label, DateTime? t, GeoFix? at) => Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -158,6 +183,7 @@ class _TodayCard extends ConsumerWidget {
               fontFeatures: tabular,
             ),
           ),
+          if (at != null) ...[const SizedBox(height: 4), _PlaceLine(at)],
         ],
       ),
     );
@@ -191,29 +217,46 @@ class _TodayCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Row(children: [slot('Check-in', inAt), slot('Check-out', outAt)]),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              slot('Check-in', inAt, day?.checkInAt),
+              const SizedBox(width: 12),
+              slot('Check-out', outAt, day?.checkOutAt),
+            ],
+          ),
           const SizedBox(height: 14),
-          if (inAt == null)
+          if (inAt == null || outAt == null) ...[
             AppButton.positive(
-              label: 'Check-In (Today)',
-              icon: LucideIcons.logIn,
+              label: locating
+                  ? 'Getting location…'
+                  : inAt == null
+                  ? 'Check-In (Today)'
+                  : 'Check-Out (Today)',
+              icon: locating
+                  ? LucideIcons.locateFixed
+                  : inAt == null
+                  ? LucideIcons.logIn
+                  : LucideIcons.logOut,
               expand: true,
-              onPressed: () {
-                store.checkIn();
-                toast(context, 'Checked in at ${fmtTime(DateTime.now())}');
-              },
-            )
-          else if (outAt == null)
-            AppButton.positive(
-              label: 'Check-Out (Today)',
-              icon: LucideIcons.logOut,
-              expand: true,
-              onPressed: () {
-                store.checkOut();
-                toast(context, 'Checked out at ${fmtTime(DateTime.now())}');
-              },
-            )
-          else
+              onPressed: locating ? null : () => mark(checkingIn: inAt == null),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(LucideIcons.mapPin, size: 12, color: Tone.faint),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    'Your location is recorded when you check in and out',
+                    textAlign: TextAlign.center,
+                    style: AppText.xs.copyWith(color: Tone.faint, fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          ] else
             Container(
               height: 44,
               alignment: Alignment.center,
@@ -242,6 +285,35 @@ class _TodayCard extends ConsumerWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// "📍 12.97160, 77.59460 · ±12 m".
+class _PlaceLine extends StatelessWidget {
+  const _PlaceLine(this.at);
+
+  final GeoFix at;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Icon(LucideIcons.mapPin, size: 11, color: Tone.muted),
+        const SizedBox(width: 3),
+        Flexible(
+          child: Text(
+            '${at.coords} · ${at.precision}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.xs.copyWith(
+              color: Tone.muted,
+              fontSize: 10.5,
+              fontFeatures: tabular,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -288,10 +360,18 @@ class _StatTile extends StatelessWidget {
   }
 }
 
-class _MonthCalendar extends ConsumerWidget {
-  const _MonthCalendar({required this.state});
+/// Month grid with the web's attendance colours; tap a day for details.
+class AttendanceCalendar extends ConsumerWidget {
+  const AttendanceCalendar({
+    super.key,
+    required this.state,
+    this.counts = false,
+  });
 
   final SettingsState state;
+
+  /// Day counts in the legend, as on the staff profile.
+  final bool counts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -303,11 +383,17 @@ class _MonthCalendar extends ConsumerWidget {
     final today = dateOnly(DateTime.now());
 
     DayStatus? statusOf(DateTime d) {
-      final leaves = state
-          .leavesOn(d)
-          .where((l) => l.status != LeaveStatus.revoked);
+      final leaves = state.leavesOn(d).where((l) => l.live);
       if (leaves.isNotEmpty) return DayStatus.onLeave;
       return state.days[d]?.status;
+    }
+
+    final tally = <DayStatus, int>{};
+    if (counts) {
+      for (var d = 1; d <= daysIn; d++) {
+        final st = statusOf(DateTime(m.year, m.month, d));
+        if (st != null) tally[st] = (tally[st] ?? 0) + 1;
+      }
     }
 
     Widget navBtn(IconData icon, int by) => Material(
@@ -407,7 +493,8 @@ class _MonthCalendar extends ConsumerWidget {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      st == DayStatus.onLeave ? 'Leave' : st.label,
+                      '${st == DayStatus.onLeave ? (counts ? 'On Leave' : 'Leave') : st.label}'
+                      '${counts ? ' (${tally[st] ?? 0})' : ''}',
                       style: AppText.xs.copyWith(color: Tone.body),
                     ),
                   ],
@@ -501,6 +588,18 @@ void _openDay(BuildContext context, WidgetRef ref, DateTime day) {
                     'Check-out',
                     record.checkOut == null ? '—' : fmtTime(record.checkOut!),
                   ),
+                  if (record.checkInAt != null)
+                    _Line(
+                      'Checked in at',
+                      '${record.checkInAt!.coords}\n'
+                          '${record.checkInAt!.precision}',
+                    ),
+                  if (record.checkOutAt != null)
+                    _Line(
+                      'Checked out at',
+                      '${record.checkOutAt!.coords}\n'
+                          '${record.checkOutAt!.precision}',
+                    ),
                 ],
               ),
             for (final l in live) _LeaveCard(leave: l),
@@ -528,6 +627,7 @@ class _Line extends StatelessWidget {
           ),
           Text(
             value,
+            textAlign: TextAlign.right,
             style: AppText.sm.copyWith(
               color: Tone.ink,
               fontWeight: FontWeight.w600,
@@ -551,6 +651,7 @@ class _LeaveCard extends ConsumerWidget {
     final (label, color) = switch (l.status) {
       LeaveStatus.pending => ('Pending', const Color(0xFFB7791F)),
       LeaveStatus.approved => ('Approved', Tone.positive),
+      LeaveStatus.rejected => ('Rejected', Tone.negative),
       LeaveStatus.revoked => ('Revoked', Tone.muted),
     };
     String when(DateTime d) =>
@@ -570,7 +671,7 @@ class _LeaveCard extends ConsumerWidget {
             style: AppText.sm.copyWith(color: Tone.body, height: 1.4),
           ),
         ],
-        if (l.status != LeaveStatus.revoked) ...[
+        if (l.live) ...[
           const SizedBox(height: 12),
           AppButton.negative(
             label: 'Revoke',

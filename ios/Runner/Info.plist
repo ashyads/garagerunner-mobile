@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FurrPartner records where you check in and check out for attendance.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>FurrPartner uses the camera to take your profile and gallery photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>FurrPartner uses your photo library to pick profile and gallery photos.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
