@@ -1,0 +1,113 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../theme/app_colors.dart';
+import '../theme/app_typography.dart';
+
+/// Form input (`components/app/AppInput.tsx`): label above, 40px field on
+/// the `bg-light` fill with a gray-300 border and primary focus ring.
+///
+/// Uncontrolled: give [initialValue] and read changes from [onChanged]
+/// (write them into a store).
+class AppInput extends StatelessWidget {
+  const AppInput({
+    super.key,
+    required this.label,
+    this.initialValue,
+    this.onChanged,
+    this.hint,
+    this.keyboardType,
+    this.maxLines = 1,
+    this.maxLength,
+    this.required = false,
+    this.enabled = true,
+    this.prefixText,
+    this.error,
+    this.hideLabel = false,
+    this.numeric = false,
+  });
+
+  final String label;
+  final String? initialValue;
+  final ValueChanged<String>? onChanged;
+  final String? hint;
+  final TextInputType? keyboardType;
+  final int maxLines;
+  final int? maxLength;
+  final bool required;
+  final bool enabled;
+  final String? prefixText;
+  final String? error;
+  final bool hideLabel;
+
+  /// Decimal number keyboard and filter.
+  final bool numeric;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!hideLabel) AppFieldLabel(label, required: required),
+        TextFormField(
+          initialValue: initialValue,
+          onChanged: onChanged,
+          enabled: enabled,
+          maxLines: maxLines,
+          minLines: maxLines > 1 ? 3 : 1,
+          maxLength: maxLength,
+          keyboardType: numeric
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : keyboardType,
+          inputFormatters: numeric
+              ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))]
+              : null,
+          style: AppText.sm.copyWith(color: AppColors.textDark),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: AppText.sm.copyWith(color: AppColors.gray500),
+            prefixText: prefixText,
+            errorText: error,
+            counterText: '',
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 11,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Field label (`text-sm font-medium text-gray-700`, red asterisk).
+class AppFieldLabel extends StatelessWidget {
+  const AppFieldLabel(this.text, {super.key, this.required = false});
+
+  final String text;
+  final bool required;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text.rich(
+        TextSpan(
+          text: text,
+          children: [
+            if (required)
+              const TextSpan(
+                text: ' *',
+                style: TextStyle(color: AppColors.red500),
+              ),
+          ],
+        ),
+        style: AppText.sm.copyWith(
+          fontWeight: FontWeight.w500,
+          color: AppColors.gray700,
+        ),
+      ),
+    );
+  }
+}

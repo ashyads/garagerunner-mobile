@@ -1,0 +1,855 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/app_dropdown.dart';
+import '../../core/theme/app_typography.dart';
+import '../../core/widgets/app_button.dart';
+import '../../core/widgets/common.dart';
+import '../../core/widgets/page_header.dart';
+import 'checkout_sheets.dart';
+import 'checkout_store.dart';
+import 'checkout_widgets.dart';
+import 'ledger_card.dart';
+import 'payment_panel.dart';
+import '../clients/client_sheets.dart' show openClientForm;
+import '../clients/clients_store.dart' show clientsStore;
+import '../../core/widgets/app_refresh.dart';
+
+/// Checkout (`app/pr/checkout/page.tsx`, Checkout V2) at its mobile
+/// breakpoint: billing context, combined estimate, one card per ledger,
+/// then the payment (or clinic dispense) command center, stacked.
+class CheckoutScreen extends ConsumerWidget {
+  const CheckoutScreen({super.key, this.pushed = false});
+
+  final bool pushed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(checkoutStore);
+    final itemCount = s.items.length;
+
+    return DecoratedBox(
+      // Soft vertical wash so the raised cards have something to sit on.
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFEFF3F9), Color(0xFFE7ECF4)],
+        ),
+      ),
+      child: Column(
+        children: [
+          PageHeader(
+            title: 'Checkout',
+            showBack: pushed,
+            actions: [
+              if (itemCount > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgSelected,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    '$itemCount item${itemCount == 1 ? '' : 's'}',
+                    style: AppText.xs.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          Expanded(
+            child: AppRefresh(
+              onRefresh: mockRefresh,
+              child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+                children: [
+                  StepHeader(
+                    step: 1,
+                    title: s.isClinic ? 'Dispense details' : 'Visit & client',
+                    subtitle: s.isClinic
+                        ? 'Internal use, recorded against the practice'
+                        : 'Who is this bill for?',
+                  ),
+                  const _BillingContextCard(),
+                  const SizedBox(height: 32),
+                  StepHeader(
+                    step: 2,
+                    title: 'Items',
+                    subtitle: 'Products and services, by billing entity',
+                  ),
+                  if (!s.isClinic) ...[
+                    const CombinedEstimateBanner(),
+                    const SizedBox(height: 20),
+                  ],
+                  for (final l in s.ledgers) ...[
+                    LedgerCard(ledger: l),
+                    const SizedBox(height: 24),
+                  ],
+                  const SizedBox(height: 8),
+                  StepHeader(
+                    step: 3,
+                    title: s.isClinic ? 'Record' : 'Payment',
+                    subtitle: s.isClinic
+                        ? 'Save the dispense to stock'
+                        : 'Discount, dues, credit and how they pay',
+                  ),
+                  if (s.isClinic)
+                    const ClinicDispenseCommandCenter()
+                  else
+                    const PaymentCommandCenter(),
+                ],
+              ),
+            ),
+          ),
+          const _PayBar(),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sticky bottom bar: what to collect and the main action, always in
+/// reach on a long page.
+class _PayBar extends ConsumerWidget {
+  const _PayBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(checkoutStore);
+    final visible = s.items.isNotEmpty || s.pastDueTotal > 0;
+    final clinic = s.isClinic;
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      child: !visible
+          ? const SizedBox(width: double.infinity)
+          : Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F172B).withValues(alpha: 0.12),
+                    blurRadius: 24,
+                    offset: const Offset(0, -6),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          clinic ? 'DISPENSE VALUE' : 'TO COLLECT',
+                          style: AppText.xs.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            color: AppColors.slate500,
+                          ),
+                        ),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            formatAmount(clinic ? s.itemsTotal : s.grandTotal),
+                            style: AppText.xl.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.slate900,
+                            ),
+                          ),
+                        ),
+                        if (!clinic && s.totalDue > 0)
+                          Text(
+                            '${formatAmount(s.totalDue)} left as due',
+                            style: AppText.xs.copyWith(
+                              color: AppColors.amber600,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 190,
+                    child: AppButton.positive(
+                      label: clinic
+                          ? 'Record Dispense'
+                          : (s.generating
+                                ? 'Generating...'
+                                : 'Generate Invoice'),
+                      icon: clinic
+                          ? LucideIcons.fileInput
+                          : LucideIcons.fileText,
+                      size: AppButtonSize.large,
+                      expand: true,
+                      onPressed: clinic
+                          ? (s.generating || s.items.isEmpty
+                                ? null
+                                : () => recordDispense(context, ref))
+                          : (s.canGenerate
+                                ? () => generateInvoice(
+                                    context,
+                                    ref,
+                                    draft: false,
+                                  )
+                                : null),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+/// `BillingContextCard.tsx`.
+class _BillingContextCard extends ConsumerWidget {
+  const _BillingContextCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(checkoutStore);
+    final store = ref.read(checkoutStore.notifier);
+    final clinic = s.isClinic;
+
+    return CheckoutCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FieldLabel(clinic ? 'Date of Dispense' : 'Visit Date'),
+                    BoxButton(
+                      text: DateFormat('dd MMM yyyy').format(s.visitDate),
+                      icon: LucideIcons.calendar,
+                      trailing: null,
+                      onTap: () async {
+                        final d = await showDatePicker(
+                          context: context,
+                          initialDate: s.visitDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now(),
+                        );
+                        if (d == null) return;
+                        final v = s.visitDate;
+                        store.setVisitDate(
+                          DateTime(d.year, d.month, d.day, v.hour, v.minute),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              if (!clinic) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const FieldLabel('Start Time'),
+                      BoxButton(
+                        text: DateFormat('hh:mm a').format(s.visitDate),
+                        icon: LucideIcons.clock,
+                        trailing: null,
+                        onTap: () async {
+                          final t = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay.fromDateTime(s.visitDate),
+                          );
+                          if (t == null) return;
+                          final v = s.visitDate;
+                          store.setVisitDate(
+                            DateTime(v.year, v.month, v.day, t.hour, t.minute),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (!clinic) ...[
+            const SizedBox(height: 16),
+            const FieldLabel('Communication Channel'),
+            BoxButton(
+              text: s.channel,
+              white: true,
+              onTap: () async {
+                final v = await showAppPicker<String>(
+                  context,
+                  title: 'Communication Channel',
+                  selected: s.channel,
+                  options: [for (final c in channels) DropOption(c, c)],
+                );
+                if (v != null) store.setChannel(v.value);
+              },
+            ),
+          ],
+          const SizedBox(height: 16),
+          _ModeToggle(
+            mode: s.billingMode,
+            onChanged: (m) => _requestMode(context, ref, m),
+          ),
+          if (clinic) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.blue50.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.blue200),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    LucideIcons.building2,
+                    size: 16,
+                    color: AppColors.blue700,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Internal clinic dispense — items below are recorded '
+                      'against the practice; no client invoice or payment '
+                      'is generated.',
+                      style: AppText.xs.copyWith(color: AppColors.slate600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 24),
+            const _ClientSection(),
+            const SizedBox(height: 24),
+            const Divider(height: 1, color: AppColors.slate100),
+          ],
+          const SizedBox(height: 20),
+          FieldLabel(clinic ? 'Internal Notes' : 'Comment / Notes'),
+          TextFormField(
+            key: ValueKey('notes-${s.formId}'),
+            initialValue: s.notes,
+            onChanged: store.setNotes,
+            minLines: 4,
+            maxLines: 8,
+            style: AppText.sm.copyWith(color: AppColors.slate700),
+            decoration: InputDecoration(
+              hintText: clinic
+                  ? 'Add internal notes about this dispense...'
+                  : 'Add any notes about this visit...',
+              hintStyle: AppText.sm.copyWith(color: AppColors.slate400),
+              filled: true,
+              fillColor: AppColors.slate50,
+              contentPadding: const EdgeInsets.all(16),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.slate200),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.slate200),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.blue600),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Switching mode clears the cart, so confirm first when it has items.
+  Future<void> _requestMode(
+    BuildContext context,
+    WidgetRef ref,
+    BillingMode m,
+  ) async {
+    final store = ref.read(checkoutStore.notifier);
+    if (ref.read(checkoutStore).items.isEmpty) {
+      store.setBillingMode(m);
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Switch dispense mode?'),
+        content: const Text(
+          'Switching between Client and Clinic will clear the products and '
+          'checkout selections already added.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(d).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(d).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) store.setBillingMode(m);
+  }
+}
+
+/// Client / Clinic pill toggle (`rounded-full bg-slate-100 p-1`).
+class _ModeToggle extends StatelessWidget {
+  const _ModeToggle({required this.mode, required this.onChanged});
+
+  final BillingMode mode;
+  final ValueChanged<BillingMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget seg(BillingMode m, IconData icon, String label) {
+      final on = m == mode;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => onChanged(m),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 32,
+            decoration: BoxDecoration(
+              color: on ? AppColors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(99),
+              boxShadow: on
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 2,
+                        offset: Offset(0, 1),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 14,
+                  color: on ? AppColors.slate900 : AppColors.slate500,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: AppText.xs.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: on ? AppColors.slate900 : AppColors.slate500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.slate100,
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: AppColors.slate200),
+      ),
+      child: Row(
+        children: [
+          seg(BillingMode.client, LucideIcons.user, 'Client'),
+          seg(BillingMode.clinic, LucideIcons.building2, 'Clinic'),
+        ],
+      ),
+    );
+  }
+}
+
+/// Client picker, past dues and the patient gallery.
+class _ClientSection extends ConsumerWidget {
+  const _ClientSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(checkoutStore);
+    final store = ref.read(checkoutStore.notifier);
+    final c = s.customer;
+    final label = AppText.xs.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 1.1,
+      color: AppColors.slate500,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('CLIENT', style: label)),
+            GhostAddButton(
+              label: 'New Client',
+              onTap: () async {
+                final id = await openClientForm(context, ref);
+                if (id == null) return;
+                final made = ref.read(clientsStore).byId(id);
+                if (made == null) return;
+                ref
+                    .read(checkoutStore.notifier)
+                    .addCustomer(
+                      Customer(
+                        id: '$id',
+                        name: made.name,
+                        phone: '${made.countryCode} ${made.phone}',
+                        email: made.email,
+                      ),
+                    );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Material(
+          color: AppColors.slate50,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: AppColors.slate200),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => openClientSheet(context, ref),
+            child: SizedBox(
+              height: 58,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          text: c?.name ?? 'Walk-in Customer',
+                          style: AppText.base.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.slate900,
+                          ),
+                          children: [
+                            if (c != null)
+                              TextSpan(
+                                text: '   ${c.phoneDisplay}',
+                                style: AppText.sm.copyWith(
+                                  color: AppColors.slate500,
+                                ),
+                              ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (c != null)
+                      InkWell(
+                        onTap: () => store.selectCustomer(anonymousId),
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(
+                            LucideIcons.x,
+                            size: 16,
+                            color: AppColors.slate400,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      LucideIcons.chevronsUpDown,
+                      size: 16,
+                      color: AppColors.slate400,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (c != null && c.due > 0) ...[
+          const SizedBox(height: 12),
+          Material(
+            color: AppColors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: AppColors.slate200),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => openPastDuesSheet(context, ref),
+              child: SizedBox(
+                height: 58,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      LucideIcons.receiptText,
+                      size: 20,
+                      color: AppColors.slate700,
+                    ),
+                    const SizedBox(width: 10),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Clear past dues',
+                          style: AppText.sm.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.slate900,
+                          ),
+                        ),
+                        Text(
+                          formatAmount(c.due),
+                          style: AppText.xs.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.red500,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      width: 24,
+                      height: 24,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF1F3F9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${c.dueInvoices.length}',
+                        style: AppText.xs.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (c != null && c.labRequests.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Material(
+            color: const Color(0xFFF5F3FF),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Color(0xFFDDD6FE)),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => openLabRequestsSheet(context, ref),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.flaskConical,
+                      size: 20,
+                      color: Color(0xFF6D28D9),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Lab Requests',
+                        style: AppText.sm.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.slate900,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${s.appliedLabIds.length}/${c.labRequests.length} added',
+                      style: AppText.xs.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF6D28D9),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(
+                      LucideIcons.chevronRight,
+                      size: 16,
+                      color: AppColors.slate400,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (c != null) ...[
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'PATIENT GALLERY — SELECT ACTIVE PET',
+                  style: label.copyWith(fontSize: 10, letterSpacing: 0.5),
+                ),
+              ),
+              GhostAddButton(
+                label: 'New Pet',
+                onTap: () => checkoutNotReady(context, 'New pet'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (c.pets.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.slate50,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.slate200),
+              ),
+              child: Text(
+                'No pets found for this client.',
+                style: AppText.sm.copyWith(color: AppColors.slate500),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final p in c.pets)
+                  _PetChip(
+                    pet: p,
+                    selected: s.petId == p.id,
+                    onTap: () => store.togglePet(p.id),
+                  ),
+              ],
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PetChip extends StatelessWidget {
+  const _PetChip({
+    required this.pet,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Pet pet;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = [
+      pet.breed,
+      pet.age,
+    ].where((x) => x.isNotEmpty).join(' · ');
+    return Material(
+      color: selected ? AppColors.petSelected : AppColors.slate50,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected ? AppColors.petSelected : AppColors.slate200,
+        ),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              selected
+                  ? Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.white.withValues(alpha: 0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        InitialsAvatar.initials(pet.name),
+                        style: AppText.xs.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.white,
+                        ),
+                      ),
+                    )
+                  : InitialsAvatar(
+                      name: pet.name,
+                      size: 36,
+                      radius: 18,
+                      fontSize: 12,
+                    ),
+              const SizedBox(width: 10),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    pet.name,
+                    style: AppText.base.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? AppColors.white : AppColors.slate900,
+                    ),
+                  ),
+                  if (subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
+                      style: AppText.xs.copyWith(
+                        color: selected
+                            ? const Color(0xFFDBEAFE)
+                            : AppColors.slate500,
+                      ),
+                    ),
+                ],
+              ),
+              if (selected) ...[
+                const SizedBox(width: 8),
+                const Icon(LucideIcons.check, size: 16, color: AppColors.white),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,684 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_typography.dart';
+import '../../core/widgets/common.dart';
+import '../auth/auth_store.dart';
+import '../calendar/calendar_screen.dart';
+import '../session/session_store.dart';
+import 'nav_config.dart';
+import 'navigation.dart';
+import 'shell_store.dart';
+import '../../core/widgets/status_bar.dart';
+import '../clients/clients_screen.dart' show createClient;
+import '../../core/widgets/action_menu.dart';
+
+/// The full menu, in the desktop sidebar's navy (`AppSidebar.tsx` at `lg`)
+/// laid out like the Garage dashboard's full-screen mobile menu: workspace
+/// card, quick actions, icon-tile rows, and a pinned footer grid.
+class AppMenuDrawer extends ConsumerWidget {
+  const AppMenuDrawer({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shell = ref.watch(shellStore);
+    final active = shell.activeDestination;
+
+    return StatusBarStyle(
+      light: true,
+      lightNav: true,
+      child: Drawer(
+        width: MediaQuery.sizeOf(context).width,
+        backgroundColor: AppColors.sidebar,
+        shape: const RoundedRectangleBorder(),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(-1, -1),
+              radius: 1.3,
+              colors: [Color(0x593244F9), Color(0x003244F9)],
+            ),
+          ),
+          child: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _DrawerHeader(),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    children: [
+                      const _WorkspaceCard(),
+                      const SizedBox(height: 12),
+                      const _CheckIn(),
+                      const SizedBox(height: 12),
+                      const _QuickActions(),
+                      const SizedBox(height: 24),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 8),
+                        child: Text(
+                          'MENU',
+                          style: AppText.xs.copyWith(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.9,
+                            color: Colors.white.withValues(alpha: 0.4),
+                          ),
+                        ),
+                      ),
+                      for (final entry in mainNav)
+                        _NavItem(
+                          entry: entry,
+                          active:
+                              entry.destination == active ||
+                              entry.children.contains(active),
+                          expanded: shell.expanded.contains(entry.title),
+                          activeChild: active,
+                        ),
+                    ],
+                  ),
+                ),
+                _Footer(active: active),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void _soon(BuildContext context, String what) => ScaffoldMessenger.of(
+  context,
+).showSnackBar(SnackBar(content: Text('$what is not connected yet')));
+
+/// Square icon tile: #3244F9 with a glow when active, faint white otherwise.
+class _IconTile extends StatelessWidget {
+  const _IconTile({required this.icon, required this.active});
+
+  final NavIcon icon;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = active ? Colors.white : Colors.white.withValues(alpha: 0.8);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active
+            ? AppColors.primary
+            : Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: active
+            ? [
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.6),
+                  blurRadius: 12,
+                  spreadRadius: -2,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
+      ),
+      child: icon.icon != null
+          ? Icon(icon.icon, size: 18, color: fg)
+          : SvgIcon(icon.asset!, size: 18, color: fg),
+    );
+  }
+}
+
+/// Logo + round close button, with a hairline below.
+class _DrawerHeader extends StatelessWidget {
+  const _DrawerHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+      ),
+      child: Row(
+        children: [
+          SvgPicture.asset(
+            'assets/images/logo_mobile.svg',
+            height: 20,
+            colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+          ),
+          const Spacer(),
+          Tooltip(
+            message: 'Close menu',
+            child: Material(
+              color: Colors.white.withValues(alpha: 0.1),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => Navigator.of(context).pop(),
+                child: const SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: Icon(LucideIcons.x, size: 20, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Workspace card: brand gradient with initials, name, user and phone.
+class _WorkspaceCard extends ConsumerWidget {
+  const _WorkspaceCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(sessionStore);
+    final white70 = Colors.white.withValues(alpha: 0.72);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _soon(context, 'Workspace switching'),
+        child: Ink(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF2433E0), Color(0xFF0A1597)],
+            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      _initials(s.workspaceName),
+                      style: AppText.sm.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.workspaceName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.sm.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        Text(
+                          s.userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.xs.copyWith(color: white70),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(LucideIcons.chevronsUpDown, size: 16, color: white70),
+                ],
+              ),
+              Container(
+                height: 1,
+                margin: const EdgeInsets.symmetric(vertical: 12),
+                color: Colors.white.withValues(alpha: 0.15),
+              ),
+              Row(
+                children: [
+                  Icon(LucideIcons.phone, size: 14, color: white70),
+                  const SizedBox(width: 6),
+                  Text(
+                    s.displayPhone,
+                    style: AppText.xs.copyWith(color: white70),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+    return parts.take(2).map((p) => p[0].toUpperCase()).join();
+  }
+}
+
+/// Attendance row (`CheckInControl` sidebar variant).
+class _CheckIn extends StatelessWidget {
+  const _CheckIn();
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.06),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _soon(context, 'Attendance'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.35),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Not checked in',
+                  style: AppText.sm.copyWith(
+                    color: Colors.white.withValues(alpha: 0.8),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.emerald500,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      LucideIcons.logIn,
+                      size: 14,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Check in',
+                      style: AppText.xs.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// New Booking (solid white) and New Client (glass) shortcuts.
+class _QuickActions extends ConsumerWidget {
+  const _QuickActions();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Widget button({
+      required IconData icon,
+      required String label,
+      required bool solid,
+      required VoidCallback onTap,
+    }) {
+      final fg = solid ? const Color(0xFF0A1597) : Colors.white;
+      return Expanded(
+        child: Material(
+          color: solid ? Colors.white : Colors.white.withValues(alpha: 0.1),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: solid
+                ? BorderSide.none
+                : BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: SizedBox(
+              height: 44,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 16, color: fg),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        style: AppText.sm.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        button(
+          icon: LucideIcons.plus,
+          label: 'New Booking',
+          solid: true,
+          onTap: () {
+            // Close the menu, then open the sheet from the shell's context.
+            final shellContext = shellScaffoldKey.currentContext;
+            Navigator.of(context).pop();
+            if (shellContext != null) openCreateSheet(shellContext, ref);
+          },
+        ),
+        const SizedBox(width: 8),
+        button(
+          icon: LucideIcons.userPlus,
+          label: 'New Client',
+          solid: false,
+          onTap: () {
+            final shellContext = shellScaffoldKey.currentContext;
+            Navigator.of(context).pop();
+            if (shellContext != null) createClient(shellContext, ref);
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _NavItem extends ConsumerWidget {
+  const _NavItem({
+    required this.entry,
+    required this.active,
+    required this.expanded,
+    required this.activeChild,
+  });
+
+  final NavEntry entry;
+  final bool active;
+  final bool expanded;
+  final AppDestination activeChild;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Material(
+            color: active && !entry.hasDropdown
+                ? Colors.white.withValues(alpha: 0.09)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              highlightColor: Colors.white.withValues(alpha: 0.06),
+              splashColor: Colors.white.withValues(alpha: 0.06),
+              onTap: () {
+                if (entry.hasDropdown) {
+                  ref.read(shellStore.notifier).toggleGroup(entry.title);
+                } else {
+                  openDestination(context, ref, entry.destination!);
+                }
+              },
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 52),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    _IconTile(icon: entry.icon, active: active),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        entry.title,
+                        style: AppText.sm.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: active
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ),
+                    if (entry.hasDropdown)
+                      AnimatedRotation(
+                        turns: expanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(
+                          LucideIcons.chevronDown,
+                          size: 16,
+                          color: Colors.white.withValues(alpha: 0.5),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (entry.hasDropdown && expanded)
+            Container(
+              margin: const EdgeInsets.only(left: 26, top: 2, bottom: 4),
+              padding: const EdgeInsets.only(left: 12),
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final child in entry.children)
+                    _SubItem(destination: child, active: child == activeChild),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Dropdown child: 44px row; active gets a tinted fill and a bright bar
+/// on the guide line.
+class _SubItem extends ConsumerWidget {
+  const _SubItem({required this.destination, required this.active});
+
+  final AppDestination destination;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: Material(
+            color: active
+                ? AppColors.primary.withValues(alpha: 0.3)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              highlightColor: Colors.white.withValues(alpha: 0.06),
+              onTap: () => openDestination(context, ref, destination),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  destination.title,
+                  style: AppText.sm.copyWith(
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                    color: active
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.7),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (active)
+          Positioned(
+            left: -13,
+            top: 8,
+            bottom: 10,
+            child: Container(
+              width: 2,
+              decoration: BoxDecoration(
+                color: const Color(0xFF6C7BFF),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Pinned footer: the web sidebar's "Others" plus Logout, as a tile grid.
+class _Footer extends ConsumerWidget {
+  const _Footer({required this.active});
+
+  final AppDestination active;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Widget tile({
+      required NavIcon icon,
+      required String label,
+      required VoidCallback onTap,
+      bool selected = false,
+      bool danger = false,
+    }) {
+      final fg = danger
+          ? const Color(0xFFFDA4AF)
+          : selected
+          ? Colors.white
+          : Colors.white.withValues(alpha: 0.8);
+      final bg = danger
+          ? const Color(0xFFF43F5E).withValues(alpha: 0.1)
+          : selected
+          ? AppColors.primary.withValues(alpha: 0.3)
+          : Colors.white.withValues(alpha: 0.06);
+      return Expanded(
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: SizedBox(
+              height: 64,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  icon.icon != null
+                      ? Icon(icon.icon, size: 18, color: fg)
+                      : SvgIcon(icon.asset!, size: 18, color: fg),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.xs.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: fg,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+      ),
+      child: Row(
+        children: [
+          for (final e in othersNav) ...[
+            tile(
+              icon: e.icon,
+              label: e.title == 'Help Center' ? 'Help' : e.title,
+              selected: e.destination == active,
+              onTap: () => openDestination(context, ref, e.destination!),
+            ),
+            const SizedBox(width: 8),
+          ],
+          tile(
+            icon: const NavIcon.lucide(LucideIcons.logOut),
+            label: 'Logout',
+            danger: true,
+            onTap: () async {
+              // Confirm first: Logout is one tap away in the menu.
+              final yes = await showConfirmSheet(
+                context,
+                title: 'Log out?',
+                message:
+                    'You will need to sign in again to use FurrPartner '
+                    'on this device.',
+                icon: LucideIcons.logOut,
+              );
+              if (!yes || !context.mounted) return;
+              Navigator.of(context).pop();
+              ref.read(authStore.notifier).signOut();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
