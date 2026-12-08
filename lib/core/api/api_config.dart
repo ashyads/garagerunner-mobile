@@ -110,6 +110,16 @@ abstract final class Endpoints {
   static String posReceipts(String ws) =>
       '${workspace(ws)}/pos-receipts/management';
 
+  /// A receipt by id; send `receiptType` as a query parameter.
+  static String receipt(String ws, Object id) =>
+      '${workspace(ws)}/pos-receipts/$id';
+
+  /// A receipt by its number, for receipts without a record type.
+  static String receiptByNumber(String ws, String number) =>
+      '${posReceipts(ws)}/${Uri.encodeComponent(number)}';
+  static String shareReceipt(String ws, String number) =>
+      '${receiptByNumber(ws, number)}/share';
+
   // ── Attendance ──
   static String attendance(String ws) => '${workspace(ws)}/attendance';
   static String attendanceCheckIn(String ws) => '${attendance(ws)}/check-in';

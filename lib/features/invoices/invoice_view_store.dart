@@ -27,6 +27,9 @@ class InvoiceLine {
     this.hsn = '',
     this.staffId,
     this.prepaid = false,
+    this.mrp,
+    this.unit = '',
+    this.batch = '',
   });
 
   final String name;
@@ -41,9 +44,16 @@ class InvoiceLine {
   final int? staffId;
   final bool prepaid;
 
+  /// MRP of one unit, when the invoice kept it (services: the rate).
+  final double? mrp;
+  final String unit;
+  final String batch;
+
   double get gross => math.max(0, qty * rate);
 
+  /// Prepaid lines were paid in the app; no discount applies to them.
   double get discountAmount {
+    if (prepaid) return 0;
     final d = discountType == DiscountType.fixed
         ? discount
         : gross * discount / 100;
@@ -53,6 +63,9 @@ class InvoiceLine {
   double get total => gross - discountAmount;
 
   double gstAmount(bool isGst) => isGst ? total * gst / (100 + gst) : 0;
+
+  /// Total less the GST in it.
+  double net(bool isGst) => math.max(0, total - gstAmount(isGst));
 }
 
 /// A billing entity's part of the invoice (`childInvoices[]`).
@@ -65,6 +78,7 @@ class InvoiceEntity {
     this.balanceDue = 0,
     this.nullified = false,
     this.advanceApplied = 0,
+    this.discountTotal = 0,
   });
 
   final int id;
@@ -74,6 +88,9 @@ class InvoiceEntity {
   final double balanceDue;
   final bool nullified;
   final double advanceApplied;
+
+  /// Line discounts plus this entity's share of the overall discount.
+  final double discountTotal;
 }
 
 /// A recorded payment, labelled as the web's view mode does.
@@ -124,6 +141,8 @@ class InvoiceView {
     this.petSpecies = '',
     this.channel = '',
     this.issueDate,
+    this.issueHasTime = true,
+    this.createdAt,
     this.notes = '',
     this.entities = const [],
     this.lines = const [],
@@ -146,7 +165,18 @@ class InvoiceView {
   final String petSpecies;
   final String channel;
   final DateTime? issueDate;
+
+  /// False when the server sent the issue date without a time.
+  final bool issueHasTime;
+  final DateTime? createdAt;
   final String notes;
+
+  /// The visit's day: the issue date, else when the invoice was made.
+  DateTime? get visitDate => issueDate ?? createdAt;
+
+  /// The visit's time; a date-only issue date takes the creation time.
+  DateTime? get visitTime =>
+      issueDate != null && issueHasTime ? issueDate : createdAt;
   final List<InvoiceEntity> entities;
   final List<InvoiceLine> lines;
   final List<InvoicePayment> payments;
@@ -172,11 +202,49 @@ class InvoiceView {
             if (l.entityId == e.id) l,
         ];
 
+  /// The ledger's lines after their own discounts (web: subtotal,
+  /// `payableBeforeOverallDiscount`).
   double subtotalOf(InvoiceEntity e) =>
-      linesOf(e).fold(0, (a, l) => a + l.gross);
-  double discountOf(InvoiceEntity e) =>
-      linesOf(e).fold(0, (a, l) => a + l.discountAmount);
-  double totalOf(InvoiceEntity e) => linesOf(e).fold(0, (a, l) => a + l.total);
+      linesOf(e).fold(0, (a, l) => a + l.total);
+
+  /// The ledger's share of the overall discount: its saved discount total
+  /// less the line discounts (`deriveInvoiceDiscountState`).
+  double discountOf(InvoiceEntity e) {
+    final lineDiscounts = linesOf(e).fold(0.0, (a, l) => a + l.discountAmount);
+    final share = e.discountTotal - lineDiscounts;
+    return share > 0.005 ? (share * 100).roundToDouble() / 100 : 0;
+  }
+
+  double totalOf(InvoiceEntity e) => math.max(0, subtotalOf(e) - discountOf(e));
+
+  double get overallDiscount => entities.fold(0, (a, e) => a + discountOf(e));
+
+  /// Where the overall discount went, as the web's target picker reads.
+  String get discountTarget {
+    final shared = [
+      for (final e in entities)
+        if (discountOf(e) > 0) e,
+    ];
+    if (entities.length <= 1 || shared.isEmpty) return '';
+    if (shared.length == 1) return 'Apply to ${shared.single.name}';
+    final first = discountOf(shared.first);
+    final equal = shared.every((e) => (discountOf(e) - first).abs() < 0.01);
+    return equal ? 'Apply to $_both' : 'Set discount on $_both';
+  }
+
+  /// Where the due was left.
+  String get dueTarget {
+    final owing = [
+      for (final e in entities)
+        if (e.balanceDue > 0.004) e,
+    ];
+    if (entities.length <= 1) return '';
+    return owing.length == 1
+        ? 'Apply to ${owing.single.name}'
+        : 'Set Due on $_both';
+  }
+
+  String get _both => entities.length == 2 ? 'Both' : 'All';
 
   double get total => entities.isEmpty
       ? lines.fold(0, (a, l) => a + l.total)
@@ -213,6 +281,7 @@ InvoiceView invoiceViewFromJson(Map<String, dynamic> d) {
         number: _str(c['invoiceNumber']),
         balanceDue: _num(c['balanceDue']) ?? 0,
         nullified: c['deletedAt'] != null || _nullified(c['status']),
+        discountTotal: _num(c['discountTotal']) ?? 0,
         advanceApplied: advances
             .where((a) => _int(a['billingEntityId']) == id)
             .fold(0, (s, a) => s + (_num(a['amount']) ?? 0)),
@@ -247,6 +316,11 @@ InvoiceView invoiceViewFromJson(Map<String, dynamic> d) {
             : _str(_map(l['meta'])['sacCode']),
         staffId: _int(_map(l['meta'])['teamMemberId']),
         prepaid: l['isPrepaid'] == true,
+        mrp: l['modelType'] == 'Product'
+            ? _num(l['mrp'] ?? _map(l['meta'])['mrp'])
+            : _num(l['unitPrice']),
+        unit: _str(_map(l['meta'])['unit'] ?? l['unit']),
+        batch: _str(_map(l['meta'])['batchNumber']),
       ),
   ];
 
@@ -277,6 +351,8 @@ InvoiceView invoiceViewFromJson(Map<String, dynamic> d) {
     petSpecies: titleName(_named(pet['species'])),
     channel: AppointmentChannel.fromLabel(channel)?.label ?? channel,
     issueDate: parseApiTime(d['issueDate']),
+    issueHasTime: _str(d['issueDate']).length > 10,
+    createdAt: parseApiTime(d['createdAt']),
     notes: _str(d['notes']),
     entities: entities,
     lines: lines,

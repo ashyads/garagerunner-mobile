@@ -1,0 +1,217 @@
+import 'dart:convert';
+
+import 'package:crew_mobile/core/api/api_client.dart';
+import 'package:crew_mobile/core/storage/local_session.dart';
+import 'package:crew_mobile/core/theme/app_theme.dart';
+import 'package:crew_mobile/features/invoices/receipt_view_screen.dart';
+import 'package:crew_mobile/features/invoices/receipt_view_store.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'live_data_test.dart' show userJson;
+import 'support/fake_server.dart';
+
+Map<String, dynamic> receiptJson({
+  String kind = 'DUES',
+  String type = 'PAYMENT',
+  String? status,
+  String? context = 'PETS',
+}) => {
+  'receipt': {
+    'id': 12,
+    'receiptNumber': 'RCPT-2026-000987654',
+    'receiptType': type,
+    'receiptKind': kind,
+    'receiptLabel': 'Invoice',
+    'generatedOn': '2026-12-07 10:30:00',
+    'method': 'Counter UPI · UPI',
+    'receivedIn': 'Paws Clinic',
+    'amount': 1500,
+    'advanceBookedAmount': 200,
+    'cashReturnedAmount': 0,
+    'documentStatus': ?status,
+    'replacedByReceiptNumber': status == null ? null : 'RCPT-13',
+    'voidReason': status == null ? null : 'Wrong till',
+    'client': {'id': 2, 'name': 'meera iyer'},
+    'pets': [
+      {'id': 9, 'name': 'bruno'},
+    ],
+  },
+  'allocations': [
+    {
+      'invoiceId': 55,
+      'invoiceNumber': 'INV-55',
+      'billingInvoiceNumber': 'INV-56',
+      'billingEntityName': 'Paws Clinic',
+      'amount': 1300,
+    },
+  ],
+  'transactionReference': 'UTR123',
+  'displayContext': ?context,
+  'clientDetails': {
+    'id': 2,
+    'name': 'Meera Iyer',
+    'phone': '9000000001',
+    'countryCode': '+91',
+  },
+  'petDetails': [
+    {'id': 9, 'name': 'Bruno', 'species': 'DOG', 'breed': 'labrador retriever'},
+  ],
+  'sharing': [
+    {'channel': 'SMS', 'available': true, 'recipient': '+91 9000000001'},
+    {'channel': 'EMAIL', 'available': false, 'reason': 'No email on file'},
+    {'channel': 'WHATSAPP', 'available': true},
+    {'channel': 'PUSH', 'available': false, 'reason': 'No app account'},
+  ],
+};
+
+void main() {
+  test('a receipt reads the client, pets, allocations and sharing', () {
+    final r = receiptViewFromJson(receiptJson())!;
+    expect(r.row.number, 'RCPT-2026-000987654');
+    expect(r.row.kind, 'Invoice');
+    expect(r.title, 'Payment Receipt');
+    expect(r.row.clientName, 'Meera Iyer');
+    expect(r.clientPhone, '+91 9000000001');
+    expect(r.showPets, isTrue);
+    expect(r.pets.single.breed, 'Labrador Retriever');
+    expect(r.allocations.single.number, 'INV-56');
+    expect(r.allocations.single.invoiceId, 55);
+    expect(r.reference, 'UTR123');
+    expect(r.advanceBooked, 200);
+    expect(r.canShare, isTrue);
+    expect(r.shareOption(ShareChannel.sms).available, isTrue);
+    expect(r.shareOption(ShareChannel.email).reason, 'No email on file');
+  });
+
+  test('refund and advance receipts show the client only', () {
+    final refund = receiptViewFromJson(
+      receiptJson(kind: 'REFUND', type: 'REFUND', context: null)
+        ..['refund'] = {'target': 'ADVANCE', 'reason': 'Overpaid'},
+    )!;
+    expect(refund.title, 'Refund Receipt');
+    expect(refund.refundReason, 'Overpaid');
+    expect(refund.showPets, isFalse);
+
+    final client = receiptViewFromJson(receiptJson(context: 'CLIENT'))!;
+    expect(client.showPets, isFalse);
+  });
+
+  test('a voided receipt cannot be shared', () {
+    final r = receiptViewFromJson(receiptJson(status: 'Voided'))!;
+    expect(r.row.voided, isTrue);
+    expect(r.canShare, isFalse);
+    expect(r.replacedBy, 'RCPT-13');
+  });
+
+  Future<(ProviderContainer, FakeServer)> setUp() async {
+    final server = FakeServer({
+      'GET /api/auth/csrf': csrf,
+      'GET /api/workspaces/3/pos-receipts/12': (_) =>
+          ok({'success': true, 'data': receiptJson()}),
+      'GET /api/workspaces/3/pos-receipts/management/RCPT-1': (_) =>
+          ok({'success': true, 'data': receiptJson()}),
+      'POST /api/workspaces/3/pos-receipts/management/RCPT-2026-000987654/share':
+          (_) => ok({'success': true, 'data': {}}),
+    });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await LocalSession(prefs).save('9876543210', user: userJson());
+    final container = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        apiClientProvider.overrideWithValue(client(server)),
+      ],
+    );
+    return (container, server);
+  }
+
+  test('loads by id and type, else by number; shares one channel', () async {
+    final (container, server) = await setUp();
+    addTearDown(container.dispose);
+
+    const byId = (id: 12, recordType: 'PAYMENT', number: 'RCPT-x');
+    final sub = container.listen(receiptViewStore(byId), (_, _) {});
+    addTearDown(sub.close);
+    await container.read(receiptViewStore(byId).notifier).load();
+    expect(container.read(receiptViewStore(byId)).receipt, isNotNull);
+    final get = server.calls.firstWhere(
+      (c) => c.path == '/api/workspaces/3/pos-receipts/12',
+    );
+    expect(get.queryParameters, {'receiptType': 'PAYMENT'});
+
+    const byNumber = (id: 1, recordType: '', number: 'RCPT-1');
+    final sub2 = container.listen(receiptViewStore(byNumber), (_, _) {});
+    addTearDown(sub2.close);
+    await container.read(receiptViewStore(byNumber).notifier).load();
+    expect(container.read(receiptViewStore(byNumber)).error, isNull);
+
+    final store = container.read(receiptViewStore(byId).notifier);
+    expect(await store.share(ShareChannel.whatsApp), isNull);
+    expect(container.read(receiptViewStore(byId)).shared, {
+      ShareChannel.whatsApp,
+    });
+    final sent = server.calls.singleWhere((c) => c.path.endsWith('/share'));
+    final body = sent.data is String
+        ? jsonDecode(sent.data as String)
+        : sent.data;
+    expect(body, {
+      'sendOnSMS': false,
+      'sendOnEmail': false,
+      'sendOnWhatsApp': true,
+      'sendOnPush': false,
+    });
+  });
+
+  testWidgets('the receipt view fits a phone', (tester) async {
+    tester.view.physicalSize = const Size(1084, 2412);
+    tester.view.devicePixelRatio = 2.8;
+    addTearDown(tester.view.reset);
+    final user = userJson();
+    final server = FakeServer({
+      'GET /api/auth/csrf': csrf,
+      'GET /api/auth/me': (_) => ok({'success': true, 'data': user}),
+      'GET /api/workspaces/3/pos-receipts/12': (_) =>
+          ok({'success': true, 'data': receiptJson()}),
+    });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await LocalSession(prefs).save('9876543210', user: user);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          apiClientProvider.overrideWithValue(client(server)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const ReceiptViewScreen(
+            receipt: (id: 12, recordType: 'PAYMENT', number: ''),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      if (find.text('#RCPT-2026-000987654').evaluate().isNotEmpty) break;
+    }
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('#RCPT-2026-000987654'), findsOneWidget);
+    expect(find.text('Payment Receipt'), findsOneWidget);
+    expect(find.text('Share'), findsOneWidget);
+    expect(find.text('Bruno'), findsWidgets);
+
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(find.text('Share to Client'), findsOneWidget);
+    expect(find.text('No email on file'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

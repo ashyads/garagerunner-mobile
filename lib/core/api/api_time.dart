@@ -3,6 +3,8 @@
 DateTime? parseApiTime(Object? v) {
   if (v is! String || v.isEmpty) return null;
   var s = v.trim().replaceFirst(' ', 'T');
+  // A date alone ("2026-12-07") is that local day; "2026-12-07Z" won't parse.
+  if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s)) return DateTime.tryParse(s);
   final zoned = s.endsWith('Z') || RegExp(r'[+-]\d\d:?\d\d$').hasMatch(s);
   if (!zoned) s = '${s}Z';
   return DateTime.tryParse(s)?.toLocal();

@@ -23,6 +23,7 @@ import '../clients/clients_widgets.dart'
 import '../session/session_store.dart';
 import 'invoice_view_screen.dart' show openInvoiceView;
 import 'invoices_api.dart';
+import 'receipt_view_screen.dart' show openReceiptView;
 import 'invoices_store.dart';
 
 /// Route name of a pushed Invoices page.
@@ -1194,12 +1195,7 @@ class ReceiptCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = row;
-    final (Color bg, Color fg) = switch (r.kind) {
-      'Refund' => (const Color(0xFFFEE4E2), _red),
-      'Credit note' => (const Color(0xFFF4EBFF), const Color(0xFF6941C6)),
-      'Invoice' => (const Color(0xFFEFF8FF), const Color(0xFF175CD3)),
-      _ => (const Color(0xFFFEF9C3), const Color(0xFF854D0E)),
-    };
+    final (bg, fg) = receiptKindColors(r.kind);
     final client = r.clientName.isEmpty ? 'Anonymous' : r.clientName;
     final meta = AppText.xs.copyWith(color: Tone.muted);
 
@@ -1211,7 +1207,7 @@ class ReceiptCard extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            onTap: () => _notYet(context, 'Receipt view'),
+            onTap: () => openReceiptView(context, r),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1241,10 +1237,14 @@ class ReceiptCard extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                _Pill(r.kind, bg, fg),
+                                InvoicePill(r.kind, bg, fg),
                                 if (r.voided) ...[
                                   const SizedBox(width: 6),
-                                  const _Pill('Void', Color(0xFFFEE4E2), _red),
+                                  const InvoicePill(
+                                    'Void',
+                                    Color(0xFFFEE4E2),
+                                    _red,
+                                  ),
                                 ],
                               ],
                             ),
@@ -1418,6 +1418,15 @@ class ReceiptCard extends StatelessWidget {
   }
 }
 
+/// `getReceiptTypeInfo` colours: Refund red, Credit note purple, Invoice
+/// blue, Dues amber.
+(Color, Color) receiptKindColors(String kind) => switch (kind) {
+  'Refund' => (const Color(0xFFFEE4E2), _red),
+  'Credit note' => (const Color(0xFFF4EBFF), const Color(0xFF6941C6)),
+  'Invoice' => (const Color(0xFFEFF8FF), const Color(0xFF175CD3)),
+  _ => (const Color(0xFFFEF9C3), const Color(0xFF854D0E)),
+};
+
 /// Status colours as the web's card: paid/generated green, refund red,
 /// draft grey, due amber, app payments purple.
 class InvoiceStatusBadge extends StatelessWidget {
@@ -1451,8 +1460,8 @@ class InvoiceStatusBadge extends StatelessWidget {
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill(this.text, this.bg, this.fg);
+class InvoicePill extends StatelessWidget {
+  const InvoicePill(this.text, this.bg, this.fg, {super.key});
 
   final String text;
   final Color bg;

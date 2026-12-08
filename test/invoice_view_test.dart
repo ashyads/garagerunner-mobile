@@ -43,6 +43,8 @@ Map<String, dynamic> invoiceJson({String status = 'Generated'}) => {
       'id': 57,
       'invoiceNumber': 'INV-57',
       'balanceDue': 0,
+      // 120 of line discount + 100 of the overall discount.
+      'discountTotal': 220,
       'status': 'Completed',
       'billingEntity': {'id': 31, 'tradeName': 'Paws Clinic'},
     },
@@ -189,12 +191,26 @@ void main() {
 
     // 2 × 600 less 10% = 1080; 3 × 100 less a fixed 50 = 250.
     expect(v.linesOf(clinic).single.name, 'General Consultation');
-    expect(v.totalOf(clinic), 1080);
-    expect(v.discountOf(clinic), 120);
+    expect(v.subtotalOf(clinic), 1080);
+    expect(v.discountOf(clinic), 100);
+    expect(v.totalOf(clinic), 980);
     expect(v.totalOf(pharmacy), 250);
+    expect(v.overallDiscount, 100);
+    expect(v.discountTarget, 'Apply to Paws Clinic');
+    expect(v.dueTarget, 'Apply to Paws Pharmacy');
+    final consult = v.linesOf(clinic).single;
+    expect(consult.hsn, '998314');
+    expect(consult.mrp, 600);
+    expect(consult.gross, 1200);
+    // Exempt ledger: net is the total; on a GST ledger GST comes out.
+    expect(consult.net(false), 1080);
+    final drontal = v.linesOf(pharmacy).single;
+    expect(drontal.net(true), closeTo(211.86, 0.01));
+    expect(v.visitDate, isNotNull);
+    expect(v.visitTime!.toUtc().hour, 10);
     expect(v.linesOf(pharmacy).single.hsn, '3004');
-    expect(v.total, 1330);
-    expect(v.grandTotal, 1250);
+    expect(v.total, 1230);
+    expect(v.grandTotal, 1150);
     expect(v.due, 200);
 
     final [upi, cash, refund, credit, combined] = v.payments;
@@ -207,6 +223,27 @@ void main() {
     expect(credit.amount, 30);
     expect(combined.combined, isTrue);
     expect(combined.entityIds, {30, 31});
+  });
+
+  test('a date-only issue date keeps the day and takes the creation time', () {
+    final v = invoiceViewFromJson(
+      invoiceJson()
+        ..['issueDate'] = '2026-12-07'
+        ..['createdAt'] = '2026-12-07 04:15:00',
+    );
+    expect(v.visitDate, DateTime(2026, 12, 7));
+    expect(v.visitTime!.toUtc(), DateTime.utc(2026, 12, 7, 4, 15));
+  });
+
+  test('prepaid lines carry no discount', () {
+    final j = invoiceJson();
+    final first = (j['details'] as List).first as Map;
+    first['isPrepaid'] = true;
+    final v = invoiceViewFromJson(j);
+    final line = v.lines.first;
+    expect(line.prepaid, isTrue);
+    expect(line.discountAmount, 0);
+    expect(line.total, 1200);
   });
 
   test('a nullified invoice is read-only with its reason', () {
@@ -347,16 +384,22 @@ void main() {
       if (find.text('#INV-2026-000123456').evaluate().isNotEmpty) break;
     }
 
-    //    expect(tester.takeException(), isNull);
+    expect(tester.takeException(), isNull);
     expect(find.text('#INV-2026-000123456'), findsOneWidget);
-    expect(find.text('Paws Pharmacy'), findsOneWidget);
-    expect(find.text('General Consultation'), findsOneWidget);
+    expect(find.text('VISIT DATE'), findsOneWidget);
+    expect(find.text('Walk In'), findsOneWidget);
+    expect(find.text('COMMENT / NOTES'), findsOneWidget);
+    expect(find.text('Recheck in a week'), findsOneWidget);
     final list = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(
-      find.text('Payments'),
-      300,
-      scrollable: list,
-    );
+    Future<void> reach(String text) =>
+        tester.scrollUntilVisible(find.text(text), 300, scrollable: list);
+    await reach('General Consultation');
+    expect(find.text('998314'), findsOneWidget);
+    expect(find.text('GROSS ₹1,200.00'), findsOneWidget);
+    await reach('PAYMENT COMMAND CENTER');
+    await reach('OVERALL DISCOUNT');
+    expect(find.text('Apply to Paws Clinic'), findsOneWidget);
+    await reach('PAYMENTS');
     await tester.drag(list, const Offset(0, -200));
     await tester.pump();
     // UPI (separate) and the combined payment can be corrected; voided,

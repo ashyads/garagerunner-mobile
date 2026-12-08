@@ -14,7 +14,13 @@ import '../../core/widgets/page_header.dart';
 import '../calendar/calendar_store.dart';
 import '../checkout/checkout_store.dart' show DiscountType;
 import '../checkout/checkout_widgets.dart'
-    show CheckoutCard, GlossyHeader, formatAmount;
+    show
+        BoxButton,
+        CheckoutCard,
+        FieldLabel,
+        GlossyHeader,
+        NumberBox,
+        formatAmount;
 import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart'
     show ClientAvatar, PetChip, showFormSheet;
@@ -69,7 +75,7 @@ class InvoiceViewScreen extends ConsumerWidget {
         showBack: true,
       ),
       body: inv == null
-          ? _Placeholder(
+          ? ViewPlaceholder(
               loading: s.loading,
               error: s.error,
               onRetry: store.load,
@@ -102,11 +108,7 @@ class InvoiceViewScreen extends ConsumerWidget {
                     _LinesCard(lines: inv.lines),
                   ],
                   const SizedBox(height: 16),
-                  _PaymentsCard(invoiceId: invoiceId),
-                  const SizedBox(height: 16),
-                  _TotalsCard(invoiceId: invoiceId),
-                  const SizedBox(height: 16),
-                  _StatusCard(inv),
+                  _CommandCenter(invoiceId: invoiceId),
                 ],
               ),
             ),
@@ -126,9 +128,6 @@ class _VisitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = AppText.xs.copyWith(color: Tone.muted);
-    final date = inv.issueDate == null
-        ? ''
-        : DateFormat('d MMM yyyy, h:mm a').format(inv.issueDate!);
     final client = inv.clientName.isEmpty ? 'Anonymous' : inv.clientName;
 
     return Container(
@@ -158,28 +157,6 @@ class _VisitCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     InvoiceStatusBadge(inv.displayStatus),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(
-                      LucideIcons.calendar,
-                      size: 12,
-                      color: Tone.faint,
-                    ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        [
-                          date,
-                          inv.channel,
-                        ].where((x) => x.isNotEmpty).join('  ·  '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: meta.copyWith(fontFeatures: tabular),
-                      ),
-                    ),
                   ],
                 ),
               ],
@@ -228,34 +205,73 @@ class _VisitCard extends StatelessWidget {
             ),
           ),
 
-          if (inv.notes.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Tone.wash,
-                  borderRadius: BorderRadius.circular(12),
+          // ── When and how ──
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: _Detail(
+                    label: 'VISIT DATE',
+                    icon: LucideIcons.calendar,
+                    value: inv.visitDate == null
+                        ? '—'
+                        : DateFormat('d MMM yyyy').format(inv.visitDate!),
+                  ),
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      LucideIcons.stickyNote,
-                      size: 14,
-                      color: Tone.muted,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        inv.notes,
-                        style: AppText.xs.copyWith(color: Tone.body),
-                      ),
-                    ),
-                  ],
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 4,
+                  child: _Detail(
+                    label: 'TIME',
+                    icon: LucideIcons.clock3,
+                    value: inv.visitTime == null
+                        ? '—'
+                        : DateFormat('hh:mm a').format(inv.visitTime!),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 4,
+                  child: _Detail(
+                    label: 'CHANNEL',
+                    icon: LucideIcons.radio,
+                    value: inv.channel.isEmpty ? '—' : inv.channel,
+                  ),
+                ),
+              ],
             ),
+          ),
+
+          // ── Comment / notes, shown even when empty ──
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('COMMENT / NOTES', style: viewLabel),
+                const SizedBox(height: 6),
+                Container(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Tone.wash,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Tone.hairline),
+                  ),
+                  child: Text(
+                    inv.notes.isEmpty ? 'No notes for this visit.' : inv.notes,
+                    style: AppText.xs.copyWith(
+                      color: inv.notes.isEmpty ? Tone.faint : Tone.body,
+                      fontStyle: inv.notes.isEmpty ? FontStyle.italic : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
 
           // ── Grand total and due ──
           Container(
@@ -268,13 +284,13 @@ class _VisitCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: _Figure(
+                  child: ViewFigure(
                     label: 'GRAND TOTAL',
                     value: formatAmount(inv.grandTotal),
                   ),
                 ),
                 if (inv.due > 0.004)
-                  _Figure(
+                  ViewFigure(
                     label: 'DUE',
                     value: formatAmount(inv.due),
                     color: _red,
@@ -289,8 +305,57 @@ class _VisitCard extends StatelessWidget {
   }
 }
 
-class _Figure extends StatelessWidget {
-  const _Figure({
+/// A labelled read-only value in a grey box, like the web's disabled
+/// visit date, time and channel fields.
+class _Detail extends StatelessWidget {
+  const _Detail({required this.label, required this.value, this.icon});
+
+  final String label;
+  final String value;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(label, style: viewLabel, maxLines: 1),
+      const SizedBox(height: 6),
+      Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Tone.wash,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Tone.hairline),
+        ),
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 13, color: Tone.muted),
+              const SizedBox(width: 6),
+            ],
+            Expanded(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.xs.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Tone.body,
+                  fontFeatures: tabular,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class ViewFigure extends StatelessWidget {
+  const ViewFigure({
+    super.key,
     required this.label,
     required this.value,
     this.color = Tone.ink,
@@ -306,7 +371,7 @@ class _Figure extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
     children: [
-      Text(label, style: _label),
+      Text(label, style: viewLabel),
       const SizedBox(height: 2),
       Text(
         value,
@@ -320,7 +385,7 @@ class _Figure extends StatelessWidget {
   );
 }
 
-final _label = AppText.xs.copyWith(
+final viewLabel = AppText.xs.copyWith(
   fontSize: 10.5,
   fontWeight: FontWeight.w700,
   letterSpacing: 0.8,
@@ -465,7 +530,7 @@ class _EntityCard extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              formatAmount(invoice.totalOf(e)),
+                              formatAmount(invoice.subtotalOf(e)),
                               style: AppText.xxl.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: white,
@@ -545,8 +610,9 @@ class _Lines extends StatelessWidget {
   );
 }
 
-/// One billed service or product: name and type, then quantity × rate,
-/// discount, GST and HSN/SAC, staff, and the line total.
+/// One billed service or product, every field the web's line row shows,
+/// read-only: name, staff and prepaid mark; then Qty, Unit, MRP, Rate,
+/// Discount, GST % and SAC/HSN; then Gross, Net, GST and the line total.
 class _LineRow extends ConsumerWidget {
   const _LineRow({required this.line, required this.isGst});
 
@@ -559,91 +625,158 @@ class _LineRow extends ConsumerWidget {
     final staff = l.staffId == null
         ? null
         : ref.watch(calendarStore.select((s) => s.staffById(l.staffId!)));
-    final meta = AppText.xs.copyWith(color: Tone.muted);
     final qty = l.qty == l.qty.roundToDouble()
         ? l.qty.toInt().toString()
-        : l.qty.toStringAsFixed(2);
-    final discount = l.discountAmount > 0.004
-        ? (l.discountType == DiscountType.fixed
-              ? '−${formatAmount(l.discountAmount)}'
-              : '−${_pct(l.discount)} (${formatAmount(l.discountAmount)})')
-        : null;
+        : l.qty.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+    final fixed = l.discountType == DiscountType.fixed;
+    final code = l.isProduct ? 'HSN' : 'SAC';
+    final cells = <(String, String)>[
+      ('QTY', qty),
+      if (l.isProduct) ('UNIT', l.unit.isEmpty ? '—' : l.unit),
+      ('MRP', l.mrp == null ? '—' : formatAmount(l.mrp!)),
+      ('RATE', formatAmount(l.rate)),
+      (
+        fixed ? 'DISCOUNT (₹)' : 'DISCOUNT (%)',
+        l.prepaid
+            ? '—'
+            : fixed
+            ? formatAmount(l.discount)
+            : _pct(l.discount),
+      ),
+      ('GST %', _pct(l.gst)),
+      (code, l.hsn.isEmpty ? '—' : l.hsn),
+    ];
+    final meta = AppText.xs.copyWith(color: Tone.muted);
 
     return Container(
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.slate200),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                l.isProduct ? LucideIcons.package : LucideIcons.stethoscope,
-                size: 15,
-                color: Tone.muted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l.name,
-                  style: AppText.sm.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: Tone.ink,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                formatAmount(l.total),
-                style: AppText.sm.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: Tone.ink,
-                  fontFeatures: tabular,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
           Padding(
-            padding: const EdgeInsets.only(left: 23),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 4,
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '$qty × ${formatAmount(l.rate)}',
-                  style: meta.copyWith(fontFeatures: tabular),
-                ),
-                if (discount != null)
-                  Text(
-                    discount,
-                    style: meta.copyWith(
-                      color: Tone.positive,
-                      fontFeatures: tabular,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      l.isProduct
+                          ? LucideIcons.package
+                          : LucideIcons.stethoscope,
+                      size: 15,
+                      color: Tone.muted,
                     ),
-                  ),
-                if (isGst && l.gst > 0) Text('GST ${_pct(l.gst)}', style: meta),
-                if (l.hsn.isNotEmpty)
-                  Text('${l.isProduct ? 'HSN' : 'SAC'} ${l.hsn}', style: meta),
-                if (l.prepaid) Text('Prepaid', style: meta),
-                if (staff != null)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        LucideIcons.userRound,
-                        size: 11,
-                        color: Tone.muted,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        [l.name, if (l.batch.isNotEmpty) l.batch].join(' - '),
+                        style: AppText.sm.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: Tone.ink,
+                        ),
                       ),
-                      const SizedBox(width: 3),
-                      Text(staff.name, style: meta),
+                    ),
+                  ],
+                ),
+                if (staff != null || l.prepaid) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (staff != null)
+                        _Tag(
+                          icon: LucideIcons.userRound,
+                          text: staff.name,
+                          fg: const Color(0xFFB45309),
+                          bg: const Color(0xFFFFFBEB),
+                        ),
+                      if (l.prepaid)
+                        const _Tag(
+                          icon: LucideIcons.zap,
+                          text: 'Pre-paid in FurrCrew App',
+                          fg: Color(0xFF4338CA),
+                          bg: Color(0xFFE0E7FF),
+                        ),
                     ],
                   ),
+                ],
+                const SizedBox(height: 10),
+                LayoutBuilder(
+                  builder: (context, c) {
+                    // Three cells a row on a phone, like the web's inputs.
+                    final w = (c.maxWidth - 16) / 3;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (label, value) in cells)
+                          SizedBox(
+                            width: w,
+                            child: _Cell(label: label, value: value),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: const BoxDecoration(
+              color: _strip,
+              border: Border(top: BorderSide(color: Tone.hairline)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 2,
+                    children: [
+                      Text(
+                        'GROSS ${formatAmount(l.gross)}',
+                        style: meta.copyWith(fontFeatures: tabular),
+                      ),
+                      Text(
+                        'NET ${formatAmount(l.net(isGst))}',
+                        style: meta.copyWith(fontFeatures: tabular),
+                      ),
+                      if (isGst)
+                        Text(
+                          'GST ${formatAmount(l.gstAmount(isGst))} (${_pct(l.gst)})',
+                          style: meta.copyWith(fontFeatures: tabular),
+                        ),
+                      if (l.discountAmount > 0.004)
+                        Text(
+                          'DISC −${formatAmount(l.discountAmount)}',
+                          style: meta.copyWith(
+                            color: Tone.positive,
+                            fontFeatures: tabular,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Total ${formatAmount(l.total)}',
+                  style: AppText.sm.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: Tone.ink,
+                    fontFeatures: tabular,
+                  ),
+                ),
               ],
             ),
           ),
@@ -653,13 +786,339 @@ class _LineRow extends ConsumerWidget {
   }
 }
 
+/// A greyed, read-only field: label over its value.
+class _Cell extends StatelessWidget {
+  const _Cell({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: viewLabel.copyWith(fontSize: 10, color: Tone.muted),
+      ),
+      const SizedBox(height: 4),
+      Container(
+        height: 34,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(
+          color: Tone.wash,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Tone.hairline),
+        ),
+        child: Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.xs.copyWith(
+            fontWeight: FontWeight.w600,
+            color: Tone.body,
+            fontFeatures: tabular,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag({
+    required this.icon,
+    required this.text,
+    required this.fg,
+    required this.bg,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color fg;
+  final Color bg;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 11, color: fg),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.xs.copyWith(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 String _pct(double v) =>
     '${v == v.roundToDouble() ? v.toInt() : v.toStringAsFixed(2)}%';
 
+// ── Payment command center ────────────────────────────────
+
+/// The web's Payment Command Center in view mode: the grand total, the
+/// overall discount and due as saved (greyed, not editable), then the
+/// recorded payments, the summary and breakdown, and the invoice status.
+class _CommandCenter extends ConsumerWidget {
+  const _CommandCenter({required this.invoiceId});
+
+  final int invoiceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inv = ref.watch(invoiceViewStore(invoiceId)).invoice!;
+    return CheckoutCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GlossyHeader(
+            colors: const [AppColors.blue700, AppColors.indigo900],
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.receiptText,
+                      size: 16,
+                      color: AppColors.blue200,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'PAYMENT COMMAND CENTER',
+                      style: AppText.xs.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                        color: AppColors.blue200,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'GRAND TOTAL',
+                  style: AppText.xs.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.blue200.withValues(alpha: 0.8),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    formatAmount(inv.grandTotal),
+                    style: AppText.xxl.copyWith(
+                      fontSize: 38,
+                      height: 1.15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.white,
+                      fontFeatures: tabular,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Locked(
+                  label: 'Overall Discount',
+                  value: inv.overallDiscount,
+                  target: inv.discountTarget,
+                  splits: {
+                    for (final e in inv.entities)
+                      if (inv.discountOf(e) > 0) e: inv.discountOf(e),
+                  },
+                  tint: AppColors.green600,
+                  tintBg: AppColors.green50,
+                  multi: inv.entities.length > 1,
+                ),
+                const SizedBox(height: 22),
+                _Locked(
+                  label: 'Overall Due',
+                  value: inv.due,
+                  target: inv.dueTarget,
+                  splits: {
+                    for (final e in inv.entities)
+                      if (e.balanceDue > 0.004) e: e.balanceDue,
+                  },
+                  tint: AppColors.blue600,
+                  tintBg: AppColors.blue50,
+                  multi: inv.entities.length > 1,
+                ),
+                const SizedBox(height: 22),
+                _PaymentsCard(invoiceId: invoiceId),
+                const Divider(height: 36, color: Tone.hairline),
+                _TotalsCard(invoiceId: invoiceId),
+                const SizedBox(height: 16),
+                _StatusCard(inv),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A command-center field as saved: the amount in a greyed box, where it
+/// was applied, and each ledger's part when more than one ledger has one.
+class _Locked extends StatelessWidget {
+  const _Locked({
+    required this.label,
+    required this.value,
+    required this.target,
+    required this.splits,
+    required this.tint,
+    required this.tintBg,
+    required this.multi,
+  });
+
+  final String label;
+  final double value;
+  final String target;
+  final Map<InvoiceEntity, double> splits;
+  final Color tint;
+  final Color tintBg;
+  final bool multi;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FieldLabel(label),
+      NumberBox(
+        fieldId: 'view-$label',
+        value: value,
+        enabled: false,
+        toggleLabel: '₹',
+        onChanged: (_) {},
+      ),
+      if (multi) ...[
+        const SizedBox(height: 8),
+        BoxButton(
+          text: target.isEmpty ? 'Not applied' : target,
+          icon: LucideIcons.target,
+          white: true,
+          onTap: null,
+        ),
+      ],
+      if (multi && splits.length > 1)
+        Container(
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.slate50,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.slate100),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: FieldLabel('Entities', color: Tone.faint)),
+                  Text(
+                    'Total: ${formatAmount(value)}',
+                    style: AppText.xs.copyWith(fontSize: 10, color: Tone.faint),
+                  ),
+                ],
+              ),
+              for (final MapEntry(key: e, value: v) in splits.entries)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 28,
+                        height: 28,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: tintBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          e.name.isEmpty ? 'E' : e.name[0].toUpperCase(),
+                          style: AppText.xs.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: tint,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          e.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.xs.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: Tone.body,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        formatAmount(v),
+                        style: AppText.xs.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: Tone.muted,
+                          fontFeatures: tabular,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
+/// A part of the command center under its small uppercase label.
+class _Titled extends StatelessWidget {
+  const _Titled({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [FieldLabel(title), const SizedBox(height: 4), child],
+  );
+}
+
 // ── Payments ──────────────────────────────────────────────
 
-class _Section extends StatelessWidget {
-  const _Section({
+class ViewSection extends StatelessWidget {
+  const ViewSection({
+    super.key,
     required this.icon,
     required this.title,
     required this.child,
@@ -708,8 +1167,7 @@ class _PaymentsCard extends ConsumerWidget {
     final canCorrect = ref.watch(
       sessionStore.select((x) => x.can('invoices.manage.all')),
     );
-    return _Section(
-      icon: LucideIcons.wallet,
+    return _Titled(
       title: 'Payments',
       child: inv.payments.isEmpty
           ? Text(
@@ -955,21 +1413,20 @@ class _TotalsCard extends ConsumerWidget {
       draftStore('invoice-view-$invoiceId').select((d) => d['breakdown']),
     );
     final advance = inv.advanceApplied;
-    return _Section(
-      icon: LucideIcons.receipt,
-      title: 'Totals',
+    return _Titled(
+      title: 'Summary',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (advance > 0.004) ...[
-            _Row('Total before credit', formatAmount(inv.total)),
-            _Row(
+            ViewRow('Total before credit', formatAmount(inv.total)),
+            ViewRow(
               'Advance / Credit Applied',
               '−${formatAmount(advance)}',
               color: Tone.positive,
             ),
           ],
-          _Row('Grand total', formatAmount(inv.grandTotal), strong: true),
+          ViewRow('Grand total', formatAmount(inv.grandTotal), strong: true),
           if (inv.entities.isNotEmpty) ...[
             const Divider(height: 20, color: Tone.hairline),
             InkWell(
@@ -980,7 +1437,7 @@ class _TotalsCard extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Row(
                   children: [
-                    Expanded(child: Text('BREAKDOWN', style: _label)),
+                    Expanded(child: Text('BREAKDOWN', style: viewLabel)),
                     Icon(
                       open == true
                           ? LucideIcons.chevronUp
@@ -1008,19 +1465,19 @@ class _TotalsCard extends ConsumerWidget {
                       if (inv.entities.length > 1)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 2),
-                          child: Text(e.name.toUpperCase(), style: _label),
+                          child: Text(e.name.toUpperCase(), style: viewLabel),
                         ),
-                      _Row('Subtotal', formatAmount(inv.subtotalOf(e))),
-                      _Row('Discount', formatAmount(inv.discountOf(e))),
-                      _Row('Total', formatAmount(inv.totalOf(e))),
-                      _Row('Due', formatAmount(e.balanceDue)),
+                      ViewRow('Subtotal', formatAmount(inv.subtotalOf(e))),
+                      ViewRow('Discount', formatAmount(inv.discountOf(e))),
+                      ViewRow('Total', formatAmount(inv.totalOf(e))),
+                      ViewRow('Due', formatAmount(e.balanceDue)),
                       if (e.advanceApplied > 0.004)
-                        _Row(
+                        ViewRow(
                           'Advance / Credit Applied',
                           '−${formatAmount(e.advanceApplied)}',
                           color: Tone.positive,
                         ),
-                      _Row(
+                      ViewRow(
                         'Grand Total',
                         formatAmount(
                           (inv.totalOf(e) - e.advanceApplied).clamp(
@@ -1040,8 +1497,14 @@ class _TotalsCard extends ConsumerWidget {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row(this.label, this.value, {this.color, this.strong = false});
+class ViewRow extends StatelessWidget {
+  const ViewRow(
+    this.label,
+    this.value, {
+    super.key,
+    this.color,
+    this.strong = false,
+  });
 
   final String label;
   final String value;
@@ -1097,7 +1560,7 @@ class _StatusCard extends ConsumerWidget {
           ),
           child: Row(
             children: [
-              Expanded(child: Text('INVOICE STATUS', style: _label)),
+              Expanded(child: Text('INVOICE STATUS', style: viewLabel)),
               Text(
                 inv.displayStatus,
                 style: AppText.sm.copyWith(
@@ -1120,7 +1583,7 @@ class _StatusCard extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('REASON', style: _label.copyWith(color: _red)),
+                Text('REASON', style: viewLabel.copyWith(color: _red)),
                 const SizedBox(height: 4),
                 Text(
                   inv.nullifyReason,
@@ -1157,16 +1620,21 @@ class _StatusCard extends ConsumerWidget {
   }
 }
 
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({
+class ViewPlaceholder extends StatelessWidget {
+  const ViewPlaceholder({
+    super.key,
     required this.loading,
     required this.error,
     required this.onRetry,
+    this.icon = LucideIcons.fileX,
+    this.empty = 'Invoice not found.',
   });
 
   final bool loading;
   final String? error;
   final VoidCallback onRetry;
+  final IconData icon;
+  final String empty;
 
   @override
   Widget build(BuildContext context) {
@@ -1181,10 +1649,10 @@ class _Placeholder extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(LucideIcons.fileX, size: 44, color: AppColors.gray300),
+            Icon(icon, size: 44, color: AppColors.gray300),
             const SizedBox(height: 12),
             Text(
-              error ?? 'Invoice not found.',
+              error ?? empty,
               textAlign: TextAlign.center,
               style: AppText.emptyBody,
             ),

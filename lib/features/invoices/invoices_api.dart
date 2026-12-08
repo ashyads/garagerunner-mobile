@@ -95,11 +95,15 @@ class ReceiptRow {
     this.method = '',
     this.receivedIn = '',
     this.voided = false,
+    this.recordType = '',
   });
 
   final int id;
   final String number;
   final double amount;
+
+  /// The server's `receiptType` (PAYMENT, REFUND, ...); empty on old rows.
+  final String recordType;
 
   /// `getReceiptTypeInfo`: Refund, Credit note, Dues or Invoice.
   final String kind;
@@ -311,6 +315,55 @@ extension InvoiceActionsApi on InvoicesApi {
     );
   }
 
+  /// `fetchReceiptDocument` / `fetchReceiptDocumentByNumber`, raw. Loads
+  /// by id when the row has a record type, else by receipt number.
+  Future<Map<String, dynamic>> receiptDetail(
+    String ws, {
+    int? id,
+    String recordType = '',
+    String number = '',
+  }) async {
+    final byId = id != null && receiptRecordTypes.contains(recordType);
+    final m = _check(
+      byId
+          ? await _api.get(
+              Endpoints.receipt(ws, id),
+              query: {'receiptType': recordType},
+            )
+          : await _api.get(
+              Endpoints.receiptByNumber(ws, number.replaceFirst('#', '')),
+            ),
+      'The receipts request could not be completed.',
+    );
+    if (m['data'] is! Map) {
+      throw const ApiException('The receipts request could not be completed.');
+    }
+    return _map(m['data']);
+  }
+
+  /// `shareReceipt`: sends the receipt on one channel.
+  Future<void> shareReceipt(
+    String ws,
+    String number, {
+    bool sms = false,
+    bool email = false,
+    bool whatsApp = false,
+    bool push = false,
+  }) async {
+    _check(
+      await _api.post(
+        Endpoints.shareReceipt(ws, number.replaceFirst('#', '')),
+        data: {
+          'sendOnSMS': sms,
+          'sendOnEmail': email,
+          'sendOnWhatsApp': whatsApp,
+          'sendOnPush': push,
+        },
+      ),
+      'Share failed.',
+    );
+  }
+
   static Map<String, dynamic> _check(Object? res, String fallback) {
     final m = _map(res);
     if (m['success'] == false) {
@@ -392,8 +445,20 @@ ReceiptRow? receiptRowFromJson(Map<String, dynamic> r) {
     method: _str(r['method']),
     receivedIn: _str(r['receivedIn']),
     voided: _str(r['documentStatus']) == 'Voided',
+    recordType: type,
   );
 }
+
+/// `receiptRecordTypes`: types a receipt can be loaded by id with.
+const receiptRecordTypes = {
+  'PAYMENT',
+  'PAYMENT_GROUP',
+  'ADVANCE',
+  'RECEIVE_PAYMENT',
+  'REFUND',
+  'CLIENT_RETURN_REFUND',
+  'RECEIPT_REVISION',
+};
 
 final invoicesApiProvider = Provider<InvoicesApi?>((ref) {
   final api = ref.watch(apiClientProvider);
