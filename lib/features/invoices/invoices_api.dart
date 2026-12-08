@@ -364,6 +364,76 @@ extension InvoiceActionsApi on InvoicesApi {
     );
   }
 
+  /// `shareInvoice`: sends the invoice (and/or prescription) on one
+  /// channel.
+  Future<void> shareInvoice(
+    String ws,
+    int id, {
+    bool sms = false,
+    bool email = false,
+    bool whatsApp = false,
+    bool push = false,
+    bool invoice = true,
+    bool rx = false,
+  }) async {
+    _check(
+      await _api.put(
+        Endpoints.shareInvoice(ws, id),
+        data: {
+          'sendOnSMS': sms,
+          'sendOnEmail': email,
+          'sendOnWhatsApp': whatsApp,
+          'sendOnPush': push,
+          'shareInvoice': invoice,
+          'shareRx': rx,
+        },
+      ),
+      'Share failed.',
+    );
+  }
+
+  /// `previewInvoiceEdit`: what saving [request] would change.
+  Future<InvoiceEditPreview> editPreview(
+    String ws,
+    int id,
+    Map<String, dynamic> request,
+  ) async {
+    final m = _check(
+      await _api.post(Endpoints.invoiceEditPreview(ws, id), data: request),
+      'Could not review the invoice edit',
+    );
+    if (m['data'] is! Map) {
+      throw const ApiException('Could not review the invoice edit');
+    }
+    return invoiceEditPreviewFromJson(_map(m['data']));
+  }
+
+  /// `confirmInvoiceEdit`: saves a reviewed edit. Returns the invoice id.
+  Future<int?> editConfirm(
+    String ws,
+    int id,
+    Map<String, dynamic> request,
+  ) async {
+    final m = _check(
+      await _api.post(Endpoints.invoiceEditConfirm(ws, id), data: request),
+      'Could not confirm the invoice edit',
+    );
+    return _int(_map(m['data'])['id']);
+  }
+
+  /// `updateInvoice`: saves an invoice without the edit workflow (drafts
+  /// and older invoices).
+  Future<void> updateInvoice(
+    String ws,
+    int id,
+    Map<String, dynamic> body,
+  ) async {
+    _check(
+      await _api.put(Endpoints.invoice(ws, id), data: body),
+      'Failed to update invoice',
+    );
+  }
+
   static Map<String, dynamic> _check(Object? res, String fallback) {
     final m = _map(res);
     if (m['success'] == false) {
@@ -540,6 +610,109 @@ String paymentModesLabel(Map<String, dynamic> r) {
   return ['Advance Amount', ...recorded].join(', ');
 }
 
+// ── Invoice edit review (`InvoiceEditPreview`) ───────────
+
+/// One billing entity in an edit preview.
+class InvoiceEditEntity {
+  const InvoiceEditEntity({
+    required this.id,
+    required this.name,
+    this.previousTotal = 0,
+    this.total = 0,
+    this.advanceApplied = 0,
+    this.advanceRestored = 0,
+    this.paymentsKept = 0,
+    this.newPayment = 0,
+    this.due = 0,
+    this.excess = 0,
+    this.disposition,
+  });
+
+  final int id;
+  final String name;
+  final double previousTotal;
+  final double total;
+  final double advanceApplied;
+  final double advanceRestored;
+  final double paymentsKept;
+  final double newPayment;
+  final double due;
+
+  /// Paid earlier beyond the new total; needs a refund or client advance.
+  final double excess;
+
+  /// `CLIENT_ADVANCE` or `CASH_REFUND` once chosen.
+  final String? disposition;
+}
+
+/// One before/after line of an edit preview.
+typedef InvoiceEditChange = ({String label, String before, String after});
+
+class InvoiceEditPreview {
+  const InvoiceEditPreview({
+    required this.version,
+    required this.fingerprint,
+    this.changeCategory = 'REVIEW_REQUIRED',
+    this.readyToConfirm = false,
+    this.validationMessages = const [],
+    this.entities = const [],
+    this.changes = const [],
+  });
+
+  final String version;
+  final String fingerprint;
+
+  /// `NONE`, `NOTES_ONLY` or `REVIEW_REQUIRED`.
+  final String changeCategory;
+  final bool readyToConfirm;
+  final List<String> validationMessages;
+  final List<InvoiceEditEntity> entities;
+  final List<InvoiceEditChange> changes;
+
+  bool get unchanged => changeCategory == 'NONE';
+}
+
+InvoiceEditPreview invoiceEditPreviewFromJson(Map<String, dynamic> d) =>
+    InvoiceEditPreview(
+      version: _str(d['version']),
+      fingerprint: _str(d['fingerprint']),
+      changeCategory: _or(_str(d['changeCategory']), 'REVIEW_REQUIRED'),
+      readyToConfirm: d['readyToConfirm'] == true,
+      validationMessages: [
+        for (final m
+            in d['validationMessages'] is List
+                ? d['validationMessages'] as List
+                : const [])
+          if (_str(m).isNotEmpty) _str(m),
+      ],
+      entities: [
+        for (final e in _maps(d['entities']))
+          InvoiceEditEntity(
+            id: _int(e['billingEntityId']) ?? 0,
+            name: _or(_str(e['name']), 'Billing entity'),
+            previousTotal: _num(e['previousTotal']) ?? 0,
+            total: _num(e['total']) ?? 0,
+            advanceApplied: _num(e['advanceApplied']) ?? 0,
+            advanceRestored: _num(e['advanceRestored']) ?? 0,
+            paymentsKept: _num(e['paymentsKept']) ?? 0,
+            newPayment: _num(e['newPayment']) ?? 0,
+            due: _num(e['due']) ?? 0,
+            excess: _num(e['excess']) ?? 0,
+            disposition: _str(e['disposition']).isEmpty
+                ? null
+                : _str(e['disposition']),
+          ),
+      ],
+      changes: [
+        for (final c in _maps(d['changes']))
+          (
+            label: _str(c['label']),
+            before: _str(c['before']),
+            after: _str(c['after']),
+          ),
+      ],
+    );
+
 Map<String, dynamic> _map(Object? v) =>
     v is Map ? Map<String, dynamic>.from(v) : const {};
 
@@ -556,3 +729,5 @@ int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 
 double? _num(Object? v) =>
     v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
+
+String _or(String s, String fallback) => s.isEmpty ? fallback : s;

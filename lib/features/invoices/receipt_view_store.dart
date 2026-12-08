@@ -112,6 +112,7 @@ class ReceiptView {
     this.reissued = false,
     this.voidedAt,
     this.voidReason = '',
+    this.pdf = '',
     this.sharing = const {},
     this.invoiceId,
     this.generatedOn,
@@ -141,6 +142,9 @@ class ReceiptView {
   final bool reissued;
   final DateTime? voidedAt;
   final String voidReason;
+
+  /// Public link to the receipt PDF (`downloadUrl`).
+  final String pdf;
 
   /// Per channel; empty on older servers, where every channel is offered.
   final Map<ShareChannel, ShareOption> sharing;
@@ -229,6 +233,9 @@ ReceiptView? receiptViewFromJson(Map<String, dynamic> d) {
     reissued: receipt['reissuedAt'] != null,
     voidedAt: parseApiTime(receipt['voidedAt']),
     voidReason: _str(receipt['voidReason']),
+    pdf: _str(d['downloadUrl']).isNotEmpty
+        ? _str(d['downloadUrl'])
+        : _str(receipt['downloadUrl']),
     invoiceId:
         _int(receipt['invoiceId']) ??
         _int(_maps(d['allocations']).firstOrNull?['invoiceId']),

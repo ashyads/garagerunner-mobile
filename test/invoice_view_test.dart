@@ -421,7 +421,7 @@ void main() {
       300,
       scrollable: list,
     );
-    expect(find.text('View edit history'), findsOneWidget);
+    expect(find.text('View Edit History'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

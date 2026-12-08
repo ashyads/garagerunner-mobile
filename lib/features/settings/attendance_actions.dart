@@ -239,7 +239,7 @@ class _AttendanceSheet extends ConsumerWidget {
           const SizedBox(height: 22),
           if (state == TodayState.checkedOut && canResume) ...[
             AppButton.negative(
-              label: 'Check in again',
+              label: 'Check In Again',
               icon: LucideIcons.rotateCcw,
               expand: true,
               onPressed: () {

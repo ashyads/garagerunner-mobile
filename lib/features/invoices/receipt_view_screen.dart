@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/external_link.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
@@ -68,8 +69,7 @@ class ReceiptViewScreen extends ConsumerWidget {
             HeaderIconButton(
               icon: LucideIcons.printer,
               tooltip: 'Print Receipt',
-              onTap: () =>
-                  _toast(context, 'Printing is coming to the app next.'),
+              onTap: () => openPdf(context, r.pdf),
             ),
         ],
       ),
@@ -601,7 +601,7 @@ Future<void> _openShare(BuildContext context, ReceiptKey key) =>
               children: [
                 for (final (i, c) in ShareChannel.values.indexed) ...[
                   if (i > 0) const Divider(height: 1, color: Tone.hairline),
-                  _ShareRow(
+                  ShareRow(
                     channel: c,
                     option: r.shareOption(c),
                     busy: s.sharing == c,
@@ -622,8 +622,17 @@ Future<void> _openShare(BuildContext context, ReceiptKey key) =>
       ),
     );
 
-class _ShareRow extends StatelessWidget {
-  const _ShareRow({
+/// Opens [url] (an invoice or receipt PDF) where it can be printed.
+Future<void> openPdf(BuildContext context, String url) async {
+  final err = await openExternalUrl(url);
+  if (err != null && context.mounted) _toast(context, err);
+}
+
+/// One channel in a "Share to Client" sheet, with its recipient (or why
+/// it's off) and a send button that turns into a spinner, then a tick.
+class ShareRow extends StatelessWidget {
+  const ShareRow({
+    super.key,
     required this.channel,
     required this.option,
     required this.busy,

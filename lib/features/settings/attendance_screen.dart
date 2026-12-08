@@ -274,7 +274,7 @@ class _TodayCard extends ConsumerWidget {
                   color: Tone.accent,
                 ),
                 label: Text(
-                  'Checked out by mistake? Check in again',
+                  'Checked Out by Mistake? Check In Again',
                   style: AppText.xs.copyWith(
                     color: Tone.accent,
                     fontWeight: FontWeight.w600,
@@ -662,7 +662,7 @@ class _LeaveCard extends ConsumerWidget {
       children: [
         _Line('From', when(l.start)),
         _Line('To', when(l.end)),
-        _Line('Type', l.allDay ? 'Full day' : 'Partial day'),
+        _Line('Type', l.allDay ? 'Full Day' : 'Partial day'),
         if (l.reason.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(
@@ -781,12 +781,12 @@ void _openLeaveRequest(BuildContext context, WidgetRef ref) {
               icon: LucideIcons.calendarRange,
               children: [
                 CheckRow(
-                  label: 'Multiple days',
+                  label: 'Multiple Days',
                   value: multiple,
                   onChanged: (v) => draft.set('multiple', v),
                 ),
                 CheckRow(
-                  label: 'Full day',
+                  label: 'Full Day',
                   subtitle: allDay ? null : 'Pick the hours you will be away',
                   value: allDay,
                   onChanged: (v) => draft.set('allDay', v),

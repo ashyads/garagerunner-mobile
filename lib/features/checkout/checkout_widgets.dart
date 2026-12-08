@@ -354,7 +354,7 @@ class GlossyHeader extends StatelessWidget {
   }
 }
 
-/// Step heading between the checkout cards ("1 · Visit & client").
+/// Step heading between the checkout cards ("1 · Visit & Client").
 class StepHeader extends StatelessWidget {
   const StepHeader({
     super.key,

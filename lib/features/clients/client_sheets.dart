@@ -601,7 +601,7 @@ void openAddToGroupSheet(
                 openGroupForm(context, ref, initialMembers: clientIds);
               },
               icon: const Icon(LucideIcons.plus, size: 16),
-              label: const Text('Create new group'),
+              label: const Text('Create New Group'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.primary,
                 side: const BorderSide(color: AppColors.slate200),
@@ -1016,7 +1016,7 @@ void openAddressForm(
               ],
             ),
             CheckRow(
-              label: 'Set as primary address',
+              label: 'Set as Primary Address',
               value: d['primary'] as bool,
               onChanged: (v) => draft.set('primary', v),
             ),
@@ -1886,7 +1886,7 @@ void openImportSheet(BuildContext context, String title, String hint) {
         ),
         const SizedBox(height: 12),
         AppButton.negative(
-          label: 'Download sample template',
+          label: 'Download Sample Template',
           icon: LucideIcons.download,
           expand: true,
           onPressed: () => notConnected(sheet, 'Template download'),
@@ -1949,7 +1949,7 @@ void openDeceasedSheet(
             list('Draft invoices to discard', impact.draftInvoices),
             'Mark as Living later restores the status only.',
           ].join('\n\n'),
-          yes: 'Yes, mark as deceased',
+          yes: 'Yes, Mark as Deceased',
         );
         if (!ok) {
           draft.set('_busy', false);

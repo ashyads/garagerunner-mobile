@@ -102,6 +102,12 @@ abstract final class Endpoints {
       '${invoice(ws, id)}/nullify';
   static String invoiceNullifyPreview(String ws, Object id) =>
       '${invoiceNullify(ws, id)}/preview';
+  static String invoiceEditPreview(String ws, Object id) =>
+      '${invoice(ws, id)}/edit-preview';
+  static String invoiceEditConfirm(String ws, Object id) =>
+      '${invoice(ws, id)}/edit-confirm';
+  static String shareInvoice(String ws, Object id) =>
+      '${invoice(ws, id)}/share';
   static String voidAndReplacePayment(
     String ws,
     Object invoiceId,

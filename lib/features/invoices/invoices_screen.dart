@@ -21,6 +21,7 @@ import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart'
     show ClientAvatar, EmptyNote, PetChip, SectionCard, showFormSheet;
 import '../session/session_store.dart';
+import '../checkout/invoice_edit.dart' show openInvoiceEdit;
 import 'invoice_view_screen.dart' show openInvoiceView;
 import 'invoices_api.dart';
 import 'receipt_view_screen.dart' show openReceiptView;
@@ -830,15 +831,23 @@ void _invoiceActions(BuildContext context, WidgetRef ref, InvoiceRow r) {
         () => openInvoiceView(context, r.parentId ?? r.id, number: r.number),
       ),
       MenuAction(
-        r.readOnly ? 'Invoice print preview' : 'Send / Share',
+        r.readOnly ? 'Invoice Print Preview' : 'Send / Share',
         LucideIcons.send,
-        () => _notYet(context, 'Send / Share'),
+        () => r.readOnly
+            ? openInvoiceView(context, r.parentId ?? r.id, number: r.number)
+            : openInvoiceView(
+                context,
+                r.parentId ?? r.id,
+                number: r.number,
+                share: true,
+              ),
         enabled: preview,
       ),
       MenuAction(
         'Edit Invoice',
         LucideIcons.squarePen,
-        () => _notYet(context, 'Invoice editing'),
+        () =>
+            openInvoiceEdit(context, ref, r.parentId ?? r.id, number: r.number),
         enabled: edit,
       ),
       MenuAction(

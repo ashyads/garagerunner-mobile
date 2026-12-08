@@ -210,7 +210,7 @@ class _Hero extends ConsumerWidget {
       },
       extra: [
         if (p.hasPhoto)
-          MenuAction('Delete photo', LucideIcons.trash2, () async {
+          MenuAction('Delete Photo', LucideIcons.trash2, () async {
             final ok = await showConfirmSheet(
               context,
               title: 'Delete Profile Image',
@@ -844,12 +844,12 @@ class _Gallery extends ConsumerWidget {
                 context,
                 title: 'Add to gallery',
                 actions: [
-                  MenuAction('Take photo', LucideIcons.camera, () async {
+                  MenuAction('Take Photo', LucideIcons.camera, () async {
                     final p = await ImagePick.one(context, ImageSource.camera);
                     if (p != null) store.addGalleryImages([p]);
                   }),
                   MenuAction(
-                    'Choose from library',
+                    'Choose from Library',
                     LucideIcons.images,
                     () async {
                       final ps = await ImagePick.many(context);

@@ -7,6 +7,9 @@ import '../../core/api/api_client.dart';
 import '../appointments/appointments_api.dart'
     show AppointmentChannel, AppointmentDetail, appointmentsApiProvider;
 import '../auth/auth_store.dart';
+import '../invoices/invoice_view_store.dart' show invoiceViewFromJson;
+import '../invoices/invoices_api.dart'
+    show InvoiceActionsApi, InvoiceEditPreview, invoicesApiProvider;
 import 'checkout_api.dart';
 
 /// Port of the web Checkout V2 (`store/useCheckoutV2Store.ts` and the
@@ -360,6 +363,7 @@ class LedgerCalc {
     required this.prepaid,
     required this.advance,
     required this.furrcrewCover,
+    this.paid = 0,
   });
 
   final Ledger ledger;
@@ -384,6 +388,9 @@ class LedgerCalc {
   /// Paid through a FurrCrew payment request.
   final double furrcrewCover;
 
+  /// Collected earlier on the invoice being edited.
+  final double paid;
+
   double get gst => payable - net;
   double get total => math.max(0, money(payable - discountShare));
 
@@ -391,7 +398,12 @@ class LedgerCalc {
   double get toPay => math.max(0, money(total + pastDue - due - prepaid));
 
   /// Still to collect at the desk.
-  double get remainder => math.max(0, money(toPay - advance - furrcrewCover));
+  double get remainder =>
+      math.max(0, money(toPay - advance - furrcrewCover - paid));
+
+  /// Paid earlier beyond what the edited invoice now asks for.
+  double get excess =>
+      math.max(0, money(paid + advance + furrcrewCover - toPay));
 
   bool get billed => payable > 0 || pastDue > 0;
 }
@@ -425,6 +437,76 @@ class CheckoutAppointment {
     eventId: eventId,
     appointmentId: appointmentId ?? this.appointmentId,
     bookingCode: bookingCode ?? this.bookingCode,
+    loading: loading ?? this.loading,
+    error: error == null ? this.error : error(),
+  );
+}
+
+/// The invoice being edited (`/appointments/{id}/invoice/edit`).
+class InvoiceEditing {
+  const InvoiceEditing({
+    required this.invoiceId,
+    this.number = '',
+    this.appointmentId,
+    this.workflow = false,
+    this.draft = false,
+    this.paid = const {},
+    this.advance = const {},
+    this.priorDue = 0,
+    this.issueDay = '',
+    this.dueTouched = false,
+    this.loading = false,
+    this.error,
+  });
+
+  final int invoiceId;
+  final String number;
+  final int? appointmentId;
+
+  /// Saved through review (`edit-preview` → `edit-confirm`); otherwise a
+  /// plain `PUT /invoices/{id}`.
+  final bool workflow;
+
+  /// A draft is finished like a new invoice.
+  final bool draft;
+
+  /// Collected earlier, by ledger (after any FurrCrew prepayment).
+  final Map<int, double> paid;
+
+  /// Client advance already applied, by ledger; it stays applied.
+  final Map<int, double> advance;
+
+  /// What was left due before this edit.
+  final double priorDue;
+
+  /// The saved issue date (yyyy-mm-dd); unchanged, it isn't resent.
+  final String issueDay;
+
+  /// The due was changed here; until then the server keeps it.
+  final bool dueTouched;
+  final bool loading;
+  final String? error;
+
+  /// A generated invoice, edited after the fact.
+  bool get finalized => !draft;
+
+  double get paidTotal => paid.values.fold(0, (a, b) => a + b);
+
+  InvoiceEditing copyWith({
+    bool? dueTouched,
+    bool? loading,
+    String? Function()? error,
+  }) => InvoiceEditing(
+    invoiceId: invoiceId,
+    number: number,
+    appointmentId: appointmentId,
+    workflow: workflow,
+    draft: draft,
+    paid: paid,
+    advance: advance,
+    priorDue: priorDue,
+    issueDay: issueDay,
+    dueTouched: dueTouched ?? this.dueTouched,
     loading: loading ?? this.loading,
     error: error == null ? this.error : error(),
   );
@@ -469,6 +551,7 @@ class CheckoutState {
     this.customerQuery = '',
     this.catalogQuery = '',
     this.appointment,
+    this.editing,
     this.furrcrewModeId,
     Set<int>? blankHidden,
   }) : _blankHidden = blankHidden;
@@ -528,6 +611,15 @@ class CheckoutState {
   /// Set when checking out an appointment: its client, pet and items are
   /// filled in and the client can't be swapped.
   final CheckoutAppointment? appointment;
+
+  /// Set when editing a generated (or draft) invoice.
+  final InvoiceEditing? editing;
+
+  /// Editing a generated invoice: money paid earlier is kept.
+  bool get editingFinalized => editing?.finalized ?? false;
+
+  /// The client comes from an appointment and can't be swapped.
+  bool get fromAppointment => appointment != null || editing != null;
 
   /// The "FurrCrew" payment mode, used when nothing else is picked.
   final int? furrcrewModeId;
@@ -645,6 +737,8 @@ class CheckoutState {
     final t = totals;
     final out = {for (final l in ledgers) l.id: 0.0};
     if (!hasClient || overallDue <= 0) return out;
+    // An edited invoice keeps its saved due until the due is changed here.
+    if (editingFinalized && !editing!.dueTouched) return out;
     if (dueTarget == targetSplit) return splitEqual(overallDue, t);
     if (dueTarget == targetCustom) {
       for (final l in ledgers) {
@@ -723,6 +817,7 @@ class CheckoutState {
       _beforeAdvance.where((c) => c.billed).toList();
 
   bool get canApplyAdvance =>
+      !editingFinalized &&
       hasClient &&
       !isClinic &&
       advanceBalance > 0 &&
@@ -783,7 +878,13 @@ class CheckoutState {
 
   // ── Final ──
   List<LedgerCalc> get calcs {
-    final adv = advanceShares;
+    final edit = editingFinalized ? editing : null;
+    final adv = edit == null
+        ? advanceShares
+        : {
+            for (final c in _beforeAdvance)
+              c.ledger.id: math.min(edit.advance[c.ledger.id] ?? 0, c.toPay),
+          };
     final paid = furrcrewStatus == FurrCrewStatus.paid;
     return [
       for (final c in _beforeAdvance)
@@ -797,9 +898,19 @@ class CheckoutState {
           prepaid: c.prepaid,
           advance: adv[c.ledger.id]!,
           furrcrewCover: paid ? math.max(0, c.toPay - adv[c.ledger.id]!) : 0,
+          paid: edit?.paid[c.ledger.id] ?? 0,
         ),
     ];
   }
+
+  /// Paid earlier beyond the edited totals, by ledger.
+  Map<int, double> get editExcess => {
+    for (final c in calcs)
+      if (c.excess > 0.005) c.ledger.id: c.excess,
+  };
+
+  /// Retained advance on an edited invoice, else the advance applied now.
+  double get advanceTotal => calcs.fold(0, (s, c) => s + c.advance);
 
   /// Payment cards: only entities with something to bill.
   List<LedgerCalc> get payments => calcs.where((c) => c.billed).toList();
@@ -831,6 +942,8 @@ class CheckoutState {
       petId == null;
 
   bool get canGenerate =>
+      !(editing?.loading ?? false) &&
+      editing?.error == null &&
       (items.isNotEmpty || pastDueTotal > 0) &&
       !needsPet &&
       !generating &&
@@ -844,6 +957,7 @@ class CheckoutState {
     int? furrcrewModeId,
     Set<int>? blankHidden,
     CheckoutAppointment? Function()? appointment,
+    InvoiceEditing? Function()? editing,
     BillingMode? billingMode,
     DateTime? visitDate,
     String? channel,
@@ -882,6 +996,7 @@ class CheckoutState {
     catalog: catalog,
     staff: staff ?? this.staff,
     appointment: appointment == null ? this.appointment : appointment(),
+    editing: editing == null ? this.editing : editing(),
     furrcrewModeId: furrcrewModeId ?? this.furrcrewModeId,
     blankHidden: blankHidden ?? this.blankHidden,
     paymentModes: paymentModes ?? this.paymentModes,
@@ -1255,6 +1370,120 @@ class CheckoutStore extends Notifier<CheckoutState> {
   /// Leaves the appointment and starts an empty checkout.
   void exitAppointment() => clear();
 
+  // ── Edit invoice (`loadEditInvoiceCheckoutDetails`) ──
+
+  /// Opens invoice [invoiceId] for editing: the appointment's checkout data
+  /// with the invoice's saved prices, discounts and payments laid over it.
+  Future<void> loadInvoiceEdit(int invoiceId, {String number = ''}) async {
+    _furrcrewTimer?.cancel();
+    state = _fresh().copyWith(
+      items: const [],
+      editing: () =>
+          InvoiceEditing(invoiceId: invoiceId, number: number, loading: true),
+    );
+    final formId = state.formId;
+    bool current() => ref.mounted && state.formId == formId;
+    void fail(String m) {
+      final e = state.editing;
+      if (current() && e != null) {
+        state = state.copyWith(
+          editing: () => e.copyWith(loading: false, error: () => m),
+        );
+      }
+    }
+
+    final ws = ref.read(authStore).user?.workspaceId;
+    final api = ref.read(checkoutApiProvider);
+    final invoices = ref.read(invoicesApiProvider);
+    if (ws == null || api == null || invoices == null) {
+      return fail('Connect to the internet to edit this invoice.');
+    }
+    try {
+      final raw = await invoices.invoice(ws, invoiceId);
+      if (!current()) return;
+      final view = invoiceViewFromJson(raw);
+      if (view.readOnly) {
+        return fail('This invoice is nullified and can no longer be edited.');
+      }
+      final appointmentId =
+          _int(_map(raw['appointment'])['id']) ?? _int(raw['appointmentId']);
+      if (appointmentId == null) {
+        return fail(
+          'This invoice has no appointment behind it; edit it on the web.',
+        );
+      }
+      final (ledgers, checkoutRaw, modes) = await (
+        api.ledgers(ws),
+        api.appointment(ws, appointmentId),
+        api.paymentModes(),
+      ).wait;
+      if (!current()) return;
+      final draft = _str(raw['status']).toLowerCase() == 'draft';
+      final edit = invoiceEditFromJson(
+        raw,
+        appointmentId: appointmentId,
+        draft: draft,
+      );
+      final bill = appointmentBillFromJson(checkoutRaw);
+      final overlaid = AppointmentBill(
+        customer: bill.customer,
+        petId: bill.petId,
+        channel: bill.channel,
+        visitDate: bill.visitDate,
+        notes: bill.notes,
+        staff: bill.staff,
+        lines: [
+          for (final l in bill.lines) overlayInvoiceLine(l, raw['details']),
+        ],
+      );
+      var next = _withBill(
+        state.copyWith(
+          ledgers: ledgers.isEmpty ? null : ledgers,
+          paymentModes: modes.modes.isEmpty ? null : modes.modes,
+          furrcrewModeId: modes.furrcrew,
+          paymentModeByLedger: const {},
+        ),
+        overlaid,
+      );
+      // The overall discount as saved, ledger by ledger
+      // (`deriveInvoiceDiscountState`).
+      final shares = {
+        for (final e in view.entities)
+          if (view.discountOf(e) > 0) e.id: view.discountOf(e),
+      };
+      final total = shares.values.fold(0.0, (a, b) => a + b);
+      next = next.copyWith(
+        prepaidApplied: edit.prepaidApplied,
+        overallDiscount: money(total),
+        overallDiscountType: DiscountType.fixed,
+        discountTarget: shares.length == 1 && next.ledgers.length > 1
+            ? '${shares.keys.single}'
+            : (next.ledgers.length > 1 ? targetCustom : targetSplit),
+        customDiscount: shares,
+        // A draft starts from its saved due; a generated invoice keeps
+        // its due on the server until it's changed here.
+        overallDue: draft ? money(view.due) : 0,
+        dueTarget: targetCustom,
+        dueSplits: draft
+            ? {for (final e in view.entities) e.id: e.balanceDue}
+            : const {},
+        editing: () => edit.editing.copyWith(loading: false),
+      );
+      state = next;
+    } on ParallelWaitError<dynamic, dynamic> catch (e) {
+      final err = [
+        for (final x in [e.errors.$1, e.errors.$2, e.errors.$3])
+          if (x is AsyncError && x.error is ApiException)
+            (x.error as ApiException).message,
+      ].firstOrNull;
+      fail(err ?? 'Could not load invoice details.');
+    } on ApiException catch (e) {
+      fail(e.message);
+    } catch (_) {
+      fail('Could not load invoice details.');
+    }
+  }
+
   void _setAppointment(
     CheckoutAppointment Function(CheckoutAppointment) change,
   ) {
@@ -1386,6 +1615,7 @@ class CheckoutStore extends Notifier<CheckoutState> {
             unitMrp: l.mrp ?? l.rate,
             rate: l.rate,
             discount: l.discount,
+            discountType: l.discountType ?? DiscountType.fixed,
             gst: l.gst,
             hsn: l.hsn,
             staffId: l.staffId,
@@ -1552,7 +1782,16 @@ class CheckoutStore extends Notifier<CheckoutState> {
 
   // ── Overall due (`handleOverallDueChange`) ──
 
+  /// The due was changed: from now on an edited invoice uses it.
+  void _touchDue() {
+    final e = state.editing;
+    if (e != null && !e.dueTouched) {
+      state = state.copyWith(editing: () => e.copyWith(dueTouched: true));
+    }
+  }
+
   String? setOverallDue(double v) {
+    _touchDue();
     final s = state;
     var num = math.max(0.0, v);
     final id = int.tryParse(s.dueTarget);
@@ -1573,6 +1812,7 @@ class CheckoutStore extends Notifier<CheckoutState> {
   }
 
   String? setDueTarget(String target) {
+    _touchDue();
     if (target == targetCustom) {
       state = state.copyWith(dueSplits: state.dueShares, dueTarget: target);
       return null;
@@ -1582,6 +1822,7 @@ class CheckoutStore extends Notifier<CheckoutState> {
   }
 
   String? setDueSplit(int ledgerId, double v) {
+    _touchDue();
     final max = state.totals[ledgerId] ?? 0;
     var value = math.max(0.0, v);
     String? warning;
@@ -1777,6 +2018,107 @@ class CheckoutStore extends Notifier<CheckoutState> {
     }
   }
 
+  /// Saves the invoice being edited. A generated invoice goes through the
+  /// server's review (`useInvoiceEditReviewStore.save`): preview, then
+  /// confirm when it's ready. When the review needs a decision (money
+  /// paid beyond the new total) the preview comes back to show.
+  /// [excess] are the chosen resolutions for that money.
+  Future<({bool saved, InvoiceEditPreview? review, String? error})> saveEdit({
+    bool draft = false,
+    List<Map<String, dynamic>> excess = const [],
+  }) async {
+    ({bool saved, InvoiceEditPreview? review, String? error}) fail(String m) =>
+        (saved: false, review: null, error: m);
+    final s = state;
+    final e = s.editing;
+    if (e == null || e.appointmentId == null) {
+      return fail('Nothing to save.');
+    }
+    if (s.generating) return fail('Already saving.');
+    final ws = ref.read(authStore).user?.workspaceId;
+    final invoices = ref.read(invoicesApiProvider);
+    if (ws == null || invoices == null) {
+      return fail('Connect to the internet to save the invoice.');
+    }
+    final problem = invoiceProblem(s, draft: draft);
+    if (problem != null) return fail(problem);
+
+    final body = invoiceBody(
+      s,
+      appointmentId: e.appointmentId!,
+      draft: draft,
+      requestId: _requestId(),
+    );
+    if (e.finalized) {
+      final v = s.visitDate;
+      final day =
+          '${v.year}-${'${v.month}'.padLeft(2, '0')}-'
+          '${'${v.day}'.padLeft(2, '0')}';
+      if (e.workflow && day == e.issueDay) body.remove('invoiceDate');
+      if (e.workflow && s.petId != null) body['petId'] = s.petId;
+      final advance = money(s.advanceTotal);
+      body.remove('advancePayment');
+      if (advance > 0) body['advancePayment'] = advance;
+      if (excess.isNotEmpty) body['excessResolutions'] = excess;
+    }
+
+    state = s.copyWith(generating: true);
+    try {
+      if (!e.workflow || e.draft) {
+        await invoices.updateInvoice(ws, e.invoiceId, body);
+        _finishEdit();
+        return (saved: true, review: null, error: null);
+      }
+      final billed = {
+        for (final c in body['childInvoices'] as List)
+          (c as Map)['billingEntityId'] as int,
+      };
+      final request = <String, dynamic>{
+        'invoice': body,
+        'method': 'EDIT_IN_PLACE',
+        'reason': 'Invoice updated through checkout',
+        'requestId': _requestId(),
+        'checkoutEditor': true,
+        'legacyCheckout': false,
+        'paymentChanges': const <Object>[],
+        'reducePaymentIdsFirst': const <Object>[],
+        'explicitDueEntityIds': e.dueTouched
+            ? [
+                for (final l in s.ledgers)
+                  if (billed.contains(l.id) && (s.dueShares[l.id] ?? 0) > 0.004)
+                    l.id,
+              ]
+            : const <int>[],
+      };
+      final preview = await invoices.editPreview(ws, e.invoiceId, request);
+      if (!ref.mounted) return fail('Closed before saving.');
+      if (preview.unchanged) {
+        state = state.copyWith(generating: false);
+        return fail('Nothing has changed on this invoice.');
+      }
+      if (!preview.readyToConfirm) {
+        state = state.copyWith(generating: false);
+        return (saved: false, review: preview, error: null);
+      }
+      await invoices.editConfirm(ws, e.invoiceId, {
+        ...request,
+        'expectedVersion': preview.version,
+        'previewFingerprint': preview.fingerprint,
+      });
+      _finishEdit();
+      return (saved: true, review: null, error: null);
+    } on ApiException catch (err) {
+      if (ref.mounted) state = state.copyWith(generating: false);
+      return fail(err.message);
+    }
+  }
+
+  void _finishEdit() {
+    if (!ref.mounted) return;
+    _furrcrewTimer?.cancel();
+    state = _fresh();
+  }
+
   /// A UUID v4 for the payment plan (`crypto.randomUUID()`).
   static String _requestId() {
     final r = math.Random.secure();
@@ -1826,7 +2168,8 @@ String? invoiceProblem(CheckoutState s, {required bool draft}) {
     return 'Assign every selected past-due invoice to a billed entity '
         'before checkout.';
   }
-  if (draft || s.fullyCoveredByCredit) return null;
+  // On an edited invoice what isn't collected now stays due.
+  if (draft || s.fullyCoveredByCredit || s.editingFinalized) return null;
   final unpaid = [
     for (final c in s.payments)
       if (c.remainder > 0.005 &&
@@ -1886,7 +2229,7 @@ Map<String, dynamic> invoiceBody(
     'notes': s.notes,
     'paymentModeId': draft || covered || usesSources
         ? null
-        : (chosen ?? s.furrcrewModeId),
+        : (chosen ?? (s.editingFinalized ? null : s.furrcrewModeId)),
     if (!draft && usesSources)
       'paymentPlan': {
         'strategy': 'SEPARATE',
@@ -1965,7 +2308,9 @@ Map<String, dynamic> invoiceBody(
               'notes': s.notes,
               'paymentModeId': draft || covered
                   ? null
-                  : (modeOf(c.ledger) ?? chosen ?? s.furrcrewModeId),
+                  : (modeOf(c.ledger) ??
+                        chosen ??
+                        (s.editingFinalized ? null : s.furrcrewModeId)),
               'subtotal': money(items.fold<double>(0, (a, i) => a + i.gross)),
               'discountTotal': money(
                 items.fold<double>(
@@ -1988,3 +2333,152 @@ Map<String, dynamic> invoiceBody(
     ],
   };
 }
+
+// ── Invoice edit seed ─────────────────────────────────────
+
+/// [line] with the price, discount and batch the invoice saved for it
+/// (matched like the web: by appointment row, else product and batch).
+BillLine overlayInvoiceLine(BillLine line, Object? details) {
+  final rows = _maps(details);
+  final src = line.source;
+  Map<String, dynamic>? row;
+  if (src != null) {
+    row = rows
+        .where(
+          (d) => d['modelType'] == src.kind && _int(d['modelId']) == src.id,
+        )
+        .firstOrNull;
+  }
+  if (row == null && line.type == ItemType.product && line.itemId != null) {
+    row = rows
+        .where(
+          (d) =>
+              d['modelType'] == 'Product' &&
+              _int(d['modelId']) == line.itemId &&
+              (_int(_map(d['meta'])['productBatch']) ?? 0) ==
+                  (line.batchId ?? 0),
+        )
+        .firstOrNull;
+  }
+  if (row == null) return line;
+  final meta = _map(row['meta']);
+  final type = _str(row['discountType']).toLowerCase();
+  return line.copyWith(
+    rate: _num(row['unitPrice']),
+    discount: line.appointmentDetailId != null
+        ? 0
+        : _num(row['appliedDiscountScale']),
+    discountType: type == 'fixed'
+        ? DiscountType.fixed
+        : type == 'percentage'
+        ? DiscountType.percentage
+        : null,
+    hsn: line.type == ItemType.product && _str(meta['hsnCode']).isNotEmpty
+        ? _str(meta['hsnCode'])
+        : null,
+    batchId: _int(meta['productBatch']),
+    meta: line.type == ItemType.product ? {...line.meta, ...meta} : null,
+  );
+}
+
+/// What an invoice already holds, for editing it: money collected by
+/// ledger, advance applied, and whether the FurrCrew prepayment still
+/// applies (it doesn't once anything else was paid).
+({InvoiceEditing editing, bool prepaidApplied}) invoiceEditFromJson(
+  Map<String, dynamic> raw, {
+  required int appointmentId,
+  required bool draft,
+}) {
+  final payments = _maps(raw['payments']);
+  bool furrcrew(Map<String, dynamic> p) {
+    final mode = _str(p['paymentMode'] ?? p['paymentMethod']).toLowerCase();
+    return mode.contains('furrcrew') || mode.contains('app');
+  }
+
+  final prepaidApplied = !payments.any(
+    (p) =>
+        _str(p['paymentMode'] ?? p['paymentMethod']).isNotEmpty && !furrcrew(p),
+  );
+  final children = _maps(raw['childInvoices']);
+  final single = children.length == 1
+      ? _int(_map(children.single['billingEntity'])['id'])
+      : _int(_map(raw['billingEntity'])['id']);
+
+  final paid = <int, double>{};
+  void add(int? id, double v) {
+    final key = id ?? single;
+    if (key != null) paid[key] = money((paid[key] ?? 0) + v);
+  }
+
+  if (!draft) {
+    for (final p in payments) {
+      final status = _str(p['status']).toLowerCase();
+      if (status.isNotEmpty && status != 'completed' && status != 'refunded') {
+        continue;
+      }
+      // The prepayment is counted as prepaid, not as a payment.
+      if (prepaidApplied && furrcrew(p)) continue;
+      final sign = status == 'refunded' ? -1 : 1;
+      final allocations = _maps(p['allocations']);
+      if (_str(p['collectionStrategy']).toUpperCase() == 'COMBINED' &&
+          allocations.isNotEmpty) {
+        for (final a in allocations) {
+          add(_int(a['billingEntityId']), sign * (_num(a['amount']) ?? 0));
+        }
+      } else {
+        add(
+          _int(p['billingEntityId']) ?? _int(_map(p['receivingEntity'])['id']),
+          sign * (_num(p['amountPaid']) ?? 0),
+        );
+      }
+    }
+  }
+
+  final advance = <int, double>{};
+  if (!draft) {
+    for (final a in _maps(raw['advanceApplications'])) {
+      final id = _int(a['billingEntityId']) ?? single;
+      if (id != null) {
+        advance[id] = money((advance[id] ?? 0) + (_num(a['amount']) ?? 0));
+      }
+    }
+  }
+
+  final dues = children.isEmpty
+      ? (_num(raw['balanceDue']) ?? 0)
+      : children.fold<double>(0, (s, c) => s + (_num(c['balanceDue']) ?? 0));
+  final issue = _str(raw['issueDate']);
+  return (
+    editing: InvoiceEditing(
+      invoiceId: _int(raw['id']) ?? 0,
+      number: _str(raw['invoiceNumber']),
+      appointmentId: appointmentId,
+      workflow: raw['editWorkflowAvailable'] == true,
+      draft: draft,
+      paid: {
+        for (final e in paid.entries)
+          if (e.value > 0.004) e.key: e.value,
+      },
+      advance: advance,
+      priorDue: money(dues),
+      issueDay: issue.length >= 10 ? issue.substring(0, 10) : '',
+    ),
+    prepaidApplied: prepaidApplied,
+  );
+}
+
+Map<String, dynamic> _map(Object? v) =>
+    v is Map ? Map<String, dynamic>.from(v) : const {};
+
+List<Map<String, dynamic>> _maps(Object? v) => [
+  if (v is List)
+    for (final x in v)
+      if (x is Map) Map<String, dynamic>.from(x),
+];
+
+String _str(Object? v) => v == null ? '' : '$v'.trim();
+
+int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+
+double? _num(Object? v) =>
+    v is num ? v.toDouble() : double.tryParse('${v ?? ''}');

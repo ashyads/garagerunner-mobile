@@ -76,7 +76,7 @@ void main() {
     await run(tester, DeviceAccess.camera);
     expect(find.text('Camera access is off'), findsOneWidget);
     expect(find.text('Open Settings'), findsOneWidget);
-    await tester.tap(find.text('Not now'));
+    await tester.tap(find.text('Not Now'));
     await tester.pumpAndSettle();
     expect(requests, 0);
   });

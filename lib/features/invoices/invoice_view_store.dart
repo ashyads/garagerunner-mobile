@@ -11,6 +11,7 @@ import '../checkout/checkout_api.dart';
 import '../checkout/checkout_store.dart' show DiscountType, PaymentSource;
 import 'invoices_api.dart';
 import 'invoices_store.dart';
+import 'receipt_view_store.dart' show ShareChannel;
 
 /// One line of a saved invoice (`details[]`), with checkout's math:
 /// totals are tax inclusive, discounts fixed or a percentage of the gross.
@@ -79,9 +80,13 @@ class InvoiceEntity {
     this.nullified = false,
     this.advanceApplied = 0,
     this.discountTotal = 0,
+    this.invoiceId,
   });
 
   final int id;
+
+  /// This entity's own (child) invoice.
+  final int? invoiceId;
   final String name;
   final bool isGst;
   final String number;
@@ -152,7 +157,29 @@ class InvoiceView {
     this.nullifyReason = '',
     this.flowCanEdit = false,
     this.hasEditHistory = false,
+    this.clientEmail = '',
+    this.pdf = '',
+    this.entityPdfs = const {},
+    this.hasRx = false,
+    this.shareable = false,
   });
+
+  final String clientEmail;
+
+  /// Public link to the invoice PDF (`downloadUrl`).
+  final String pdf;
+
+  /// Each child invoice's PDF, by its invoice id (`CHILD_INVOICE`).
+  final Map<int, String> entityPdfs;
+
+  /// A prescription can be sent along with it.
+  final bool hasRx;
+
+  /// `canShareInvoice`: not nullified, with an active ledger invoice.
+  final bool shareable;
+
+  /// The PDF for [e]: its own invoice, else the whole invoice.
+  String pdfOf(InvoiceEntity e) => entityPdfs[e.invoiceId] ?? pdf;
 
   final int id;
   final String number;
@@ -282,6 +309,7 @@ InvoiceView invoiceViewFromJson(Map<String, dynamic> d) {
         ].map(_str).firstWhere((s) => s.isNotEmpty, orElse: () => 'Ledger $id'),
         isGst: be['isGst'] == true,
         number: _str(c['invoiceNumber']),
+        invoiceId: _int(c['id']),
         balanceDue: _num(c['balanceDue']) ?? 0,
         nullified: c['deletedAt'] != null || _nullified(c['status']),
         discountTotal: _num(c['discountTotal']) ?? 0,
@@ -342,6 +370,11 @@ InvoiceView invoiceViewFromJson(Map<String, dynamic> d) {
       children.every((c) => c['deletedAt'] != null || _nullified(c['status']));
 
   final channel = _str(d['channel']);
+  final documents = _maps(d['documents']);
+  String link(Map<String, dynamic> doc) => _str(doc['downloadUrl']);
+  final mainDoc = documents
+      .where((x) => x['documentType'] == 'INVOICE')
+      .firstOrNull;
   return InvoiceView(
     id: _int(d['id']) ?? 0,
     number: _str(d['invoiceNumber']),
@@ -364,6 +397,27 @@ InvoiceView invoiceViewFromJson(Map<String, dynamic> d) {
     readOnly: nullified || allChildrenGone,
     nullifyReason: _str(meta['nullifyRemarks']),
     flowCanEdit: _map(d['flowStatus'])['canEdit'] == true,
+    clientEmail: _str(customer['email']),
+    pdf: [
+      if (mainDoc != null) link(mainDoc),
+      _str(d['downloadUrl']),
+    ].firstWhere((s) => s.isNotEmpty, orElse: () => ''),
+    entityPdfs: {
+      for (final x in documents)
+        if (x['documentType'] == 'CHILD_INVOICE' &&
+            _int(x['invoiceId']) != null &&
+            link(x).isNotEmpty)
+          _int(x['invoiceId'])!: link(x),
+    },
+    hasRx:
+        documents.any((x) => x['documentType'] == 'PRESCRIPTION') ||
+        _str(d['rxDownloadUrl']).isNotEmpty,
+    shareable:
+        !nullified &&
+        (children.isEmpty ||
+            children.any(
+              (c) => c['deletedAt'] == null && !_nullified(c['status']),
+            )),
     hasEditHistory:
         d['editWorkflowAvailable'] == true ||
         meta['lastInvoiceEditId'] != null ||
@@ -521,6 +575,33 @@ class InvoiceViewStore extends Notifier<InvoiceViewState> {
         ],
       );
     } catch (_) {}
+  }
+
+  /// `shareInvoice` on one channel. Returns an error or null.
+  Future<String?> share(
+    ShareChannel channel, {
+    bool invoice = true,
+    bool rx = false,
+  }) async {
+    final r = _remote;
+    if (r == null) return 'Connect to the internet to share this invoice.';
+    try {
+      await r.api.shareInvoice(
+        r.ws,
+        invoiceId,
+        sms: channel == ShareChannel.sms,
+        email: channel == ShareChannel.email,
+        whatsApp: channel == ShareChannel.whatsApp,
+        push: channel == ShareChannel.push,
+        invoice: invoice,
+        rx: rx,
+      );
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Failed to share. Please try again.';
+    }
   }
 
   /// Void and replace receipt: moves [payment] to another payment source.

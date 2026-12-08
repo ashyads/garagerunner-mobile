@@ -12,6 +12,7 @@ import '../../core/widgets/pinned_bar.dart';
 import 'checkout_sheets.dart';
 import 'checkout_store.dart';
 import 'checkout_widgets.dart';
+import 'invoice_edit.dart';
 import 'ledger_card.dart';
 import 'payment_panel.dart';
 import '../clients/client_sheets.dart' show openClientForm, openPetForm;
@@ -38,7 +39,11 @@ class CheckoutScreen extends ConsumerWidget {
       child: Column(
         children: [
           PageHeader(
-            title: 'Checkout',
+            title: switch (s.editing) {
+              null => 'Checkout',
+              final e when e.draft => 'Edit Draft',
+              _ => 'Edit Invoice',
+            },
             showBack: pushed,
             actions: [
               if (itemCount > 0)
@@ -83,7 +88,7 @@ class CheckoutScreen extends ConsumerWidget {
                         step: 1,
                         title: s.isClinic
                             ? 'Dispense details'
-                            : 'Visit & client',
+                            : 'Visit & Client',
                         subtitle: s.isClinic
                             ? 'Internal use, recorded against the practice'
                             : 'Who is this bill for?',
@@ -158,71 +163,84 @@ class _PayBar extends ConsumerWidget {
                   ),
                 ],
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          clinic ? 'DISPENSE VALUE' : 'TO COLLECT',
-                          style: AppText.xs.copyWith(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.6,
-                            color: AppColors.slate500,
-                          ),
-                        ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            formatAmount(clinic ? s.itemsTotal : s.grandTotal),
-                            style: AppText.xl.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.slate900,
-                            ),
-                          ),
-                        ),
-                        if (!clinic && s.totalDue > 0)
+              // The white bar runs behind the phone's navigation buttons;
+              // its contents stay above them.
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            '${formatAmount(s.totalDue)} left as due',
+                            clinic
+                                ? 'DISPENSE VALUE'
+                                : s.editingFinalized
+                                ? 'TO COLLECT NOW'
+                                : 'TO COLLECT',
                             style: AppText.xs.copyWith(
-                              color: AppColors.amber600,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                              color: AppColors.slate500,
                             ),
                           ),
-                      ],
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              formatAmount(
+                                clinic ? s.itemsTotal : s.grandTotal,
+                              ),
+                              style: AppText.xl.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.slate900,
+                              ),
+                            ),
+                          ),
+                          if (!clinic && s.totalDue > 0)
+                            Text(
+                              '${formatAmount(s.totalDue)} left as due',
+                              style: AppText.xs.copyWith(
+                                color: AppColors.amber600,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 190,
-                    child: AppButton.positive(
-                      label: clinic
-                          ? 'Record Dispense'
-                          : (s.generating
-                                ? 'Generating...'
-                                : 'Generate Invoice'),
-                      icon: clinic
-                          ? LucideIcons.fileInput
-                          : LucideIcons.fileText,
-                      size: AppButtonSize.cta,
-                      expand: true,
-                      onPressed: clinic
-                          ? (s.generating || s.items.isEmpty
-                                ? null
-                                : () => recordDispense(context, ref))
-                          : (s.canGenerate
-                                ? () => generateInvoice(
-                                    context,
-                                    ref,
-                                    draft: false,
-                                  )
-                                : null),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 190,
+                      child: AppButton.positive(
+                        label: clinic
+                            ? 'Record Dispense'
+                            : (s.generating
+                                  ? 'Saving...'
+                                  : s.editingFinalized
+                                  ? 'Update Invoice'
+                                  : 'Generate Invoice'),
+                        icon: clinic
+                            ? LucideIcons.fileInput
+                            : LucideIcons.fileText,
+                        size: AppButtonSize.cta,
+                        expand: true,
+                        onPressed: clinic
+                            ? (s.generating || s.items.isEmpty
+                                  ? null
+                                  : () => recordDispense(context, ref))
+                            : (s.canGenerate
+                                  ? () => generateInvoice(
+                                      context,
+                                      ref,
+                                      draft: false,
+                                    )
+                                  : null),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
     );
@@ -245,6 +263,10 @@ class _BillingContextCard extends ConsumerWidget {
         children: [
           if (s.appointment case final a?) ...[
             _AppointmentBanner(appointment: a),
+            const SizedBox(height: 16),
+          ],
+          if (s.editing case final e?) ...[
+            EditInvoiceBanner(editing: e),
             const SizedBox(height: 16),
           ],
           Row(
@@ -323,7 +345,7 @@ class _BillingContextCard extends ConsumerWidget {
             ),
           ],
           // An appointment is billed to its client: no clinic mode.
-          if (s.appointment == null) ...[
+          if (!s.fromAppointment) ...[
             const SizedBox(height: 16),
             _ModeToggle(
               mode: s.billingMode,
@@ -604,7 +626,7 @@ class _ClientSection extends ConsumerWidget {
     final store = ref.read(checkoutStore.notifier);
     final c = s.customer;
     // An appointment's client is fixed.
-    final locked = s.appointment != null;
+    final locked = s.fromAppointment;
     final label = AppText.xs.copyWith(
       fontSize: 11,
       fontWeight: FontWeight.w700,
@@ -912,7 +934,7 @@ Future<void> _addPet(BuildContext context, WidgetRef ref, Customer c) async {
   // Sample checkout clients aren't on the server: a pet added "for" one
   // would land on whoever has that id.
   final real =
-      ref.read(checkoutStore).appointment != null ||
+      ref.read(checkoutStore).fromAppointment ||
       ref.read(clientsStore).byId(clientId) != null;
   if (!real) {
     checkoutNotReady(context, 'New pet for this sample client');

@@ -14,6 +14,7 @@ import '../invoices/invoices_store.dart' show invoicesStore;
 import 'checkout_sheets.dart';
 import 'checkout_store.dart';
 import 'checkout_widgets.dart';
+import 'invoice_edit.dart';
 
 IconData _modeIcon(String label) {
   final l = label.toLowerCase();
@@ -98,7 +99,7 @@ class CombinedEstimateBanner extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Print combined',
+                      'Print Combined',
                       style: AppText.buttonPositive.copyWith(
                         color: disabled ? AppColors.slate400 : AppColors.white,
                       ),
@@ -135,7 +136,9 @@ class PaymentCommandCenter extends ConsumerWidget {
             child: _TotalHeader(
               icon: LucideIcons.receiptText,
               title: 'Payment Command Center',
-              caption: 'GRAND TOTAL (TO PAY)',
+              caption: s.editingFinalized
+                  ? 'TO COLLECT NOW'
+                  : 'GRAND TOTAL (TO PAY)',
               amount: s.grandTotal,
               chips: [
                 if (s.itemsTotal > 0) 'Items ${formatAmount(s.itemsTotal)}',
@@ -144,8 +147,10 @@ class PaymentCommandCenter extends ConsumerWidget {
                 if (s.pastDueTotal > 0)
                   'Past dues +${formatAmount(s.pastDueTotal)}',
                 if (s.totalDue > 0) 'Due ${formatAmount(s.totalDue)}',
-                if (s.appliedAdvance > 0)
-                  'Advance −${formatAmount(s.appliedAdvance)}',
+                if (s.advanceTotal > 0)
+                  'Advance −${formatAmount(s.advanceTotal)}',
+                if (s.editingFinalized && s.editing!.paidTotal > 0)
+                  'Paid earlier −${formatAmount(s.editing!.paidTotal)}',
               ],
             ),
           ),
@@ -163,7 +168,7 @@ class PaymentCommandCenter extends ConsumerWidget {
                     const SizedBox(height: 22),
                     const _AppliedPastDues(),
                   ],
-                  if (s.showFurrCrew) ...[
+                  if (s.showFurrCrew && !s.editingFinalized) ...[
                     const SizedBox(height: 22),
                     const _FurrCrewCard(),
                   ],
@@ -250,7 +255,9 @@ class PaymentCommandCenter extends ConsumerWidget {
                   const SizedBox(height: 12),
                   AppButton.positive(
                     label: s.generating
-                        ? 'Generating Invoice...'
+                        ? 'Saving...'
+                        : s.editingFinalized
+                        ? 'Update Invoice'
                         : 'Generate Invoice',
                     icon: LucideIcons.fileText,
                     size: AppButtonSize.cta,
@@ -268,33 +275,48 @@ class PaymentCommandCenter extends ConsumerWidget {
                         style: AppText.xs.copyWith(color: AppColors.amber600),
                       ),
                     ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppButton.negative(
-                          label: 'Save draft',
-                          icon: LucideIcons.save,
-                          size: AppButtonSize.small,
-                          expand: true,
-                          onPressed: s.generating || s.items.isEmpty
-                              ? null
-                              : () =>
-                                    generateInvoice(context, ref, draft: true),
-                        ),
+                  if (s.editingFinalized && s.editExcess.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'More was paid than the new total. You will choose '
+                        'a refund or client advance on update.',
+                        textAlign: TextAlign.center,
+                        style: AppText.xs.copyWith(color: AppColors.amber600),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: AppButton.negative(
-                          label: 'Clear',
-                          icon: LucideIcons.rotateCcw,
-                          size: AppButtonSize.small,
-                          expand: true,
-                          onPressed: s.generating ? null : store.clear,
+                    ),
+                  if (!s.editingFinalized) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppButton.negative(
+                            label: 'Save Draft',
+                            icon: LucideIcons.save,
+                            size: AppButtonSize.small,
+                            expand: true,
+                            onPressed: s.generating || s.items.isEmpty
+                                ? null
+                                : () => generateInvoice(
+                                    context,
+                                    ref,
+                                    draft: true,
+                                  ),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: AppButton.negative(
+                            label: 'Clear',
+                            icon: LucideIcons.rotateCcw,
+                            size: AppButtonSize.small,
+                            expand: true,
+                            onPressed: s.generating ? null : store.clear,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -352,6 +374,10 @@ Future<void> generateInvoice(
   }
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
+  if (ref.read(checkoutStore).editing != null) {
+    await saveInvoiceEdit(context, ref, draft: draft);
+    return;
+  }
   final res = await ref.read(checkoutStore.notifier).generate(draft: draft);
   if (res.error case final err?) {
     messenger
@@ -869,7 +895,7 @@ class _FurrCrewCard extends ConsumerWidget {
               child: TextButton.icon(
                 onPressed: () => store.setPrepaidApplied(true),
                 icon: const Icon(LucideIcons.refreshCcw, size: 14),
-                label: const Text('Re-apply prepaid amount'),
+                label: const Text('Re-Apply Prepaid Amount'),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.blue600,
                   textStyle: AppText.xs.copyWith(fontWeight: FontWeight.w600),
@@ -946,7 +972,7 @@ class _FurrCrewCard extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () => Navigator.of(d).pop(true),
-            child: const Text('Send request'),
+            child: const Text('Send Request'),
           ),
         ],
       ),
@@ -1037,7 +1063,7 @@ class _AdvanceCard extends ConsumerWidget {
               const SizedBox(height: 8),
               BoxButton(
                 text: switch (target) {
-                  targetCustom => 'Custom split',
+                  targetCustom => 'Custom Split',
                   targetBoth =>
                     'Apply - ${ents.length == 2 ? 'Both Entities' : 'All Entities'}',
                   _ => 'Apply - ${s.ledgerById(int.parse(target)).name}',
@@ -1054,7 +1080,7 @@ class _AdvanceCard extends ConsumerWidget {
                           options: [
                             (
                               targetCustom,
-                              'Custom split',
+                              'Custom Split',
                               'Enter an amount for each entity',
                               true,
                             ),
@@ -1469,7 +1495,18 @@ class _LedgerPaymentCard extends ConsumerWidget {
               const SizedBox(height: 8),
               _CoverRow('FurrCrew prepaid', c.prepaid),
             ],
-            if (c.furrcrewCover > 0) ...[
+            if (c.paid > 0) ...[
+              const SizedBox(height: 8),
+              _CoverRow('Paid earlier', c.paid),
+            ],
+            if (c.excess > 0.005) ...[
+              const SizedBox(height: 8),
+              _CoverRow('Paid beyond the new total', c.excess),
+            ],
+            if (s.editingFinalized && remainder <= 0.005) ...[
+              const SizedBox(height: 8),
+              const _Settled('Nothing more to collect'),
+            ] else if (c.furrcrewCover > 0) ...[
               const SizedBox(height: 8),
               const _Settled('Fully settled via FurrCrew'),
             ] else if (enabled && !settledByAdvance) ...[
@@ -1504,6 +1541,12 @@ class _LedgerPaymentCard extends ConsumerWidget {
               if (selected != null) ...[
                 const SizedBox(height: 10),
                 const _Settled('Remainder marked paid'),
+              ] else if (s.editingFinalized) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Not collected now stays due on the invoice.',
+                  style: AppText.xs.copyWith(color: AppColors.slate500),
+                ),
               ],
             ],
           ],

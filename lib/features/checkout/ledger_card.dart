@@ -460,13 +460,13 @@ class LedgerItemCard extends ConsumerWidget {
           if (service && !s.isClinic) ...[
             const SizedBox(height: 10),
             BoxButton(
-              text: staff?.name ?? 'Assign to staff...',
+              text: staff?.name ?? 'Assign to Staff...',
               icon: LucideIcons.user,
               white: true,
               onTap: () async {
                 final v = await showAppPicker<int>(
                   context,
-                  title: 'Assign to staff',
+                  title: 'Assign to Staff',
                   selected: staff?.id,
                   options: [
                     for (final m in s.staff)

@@ -574,7 +574,7 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
                         if (form.consentForms.isNotEmpty) ...[
                           const SizedBox(height: 14),
                           _CheckRow(
-                            label: 'Send consent form to Client',
+                            label: 'Send Consent Form to Client',
                             value: d.sendConsent,
                             onChanged: draft.setSendConsent,
                           ),

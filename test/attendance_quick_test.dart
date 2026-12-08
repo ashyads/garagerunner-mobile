@@ -79,7 +79,7 @@ void main() {
     final firstIn = container.read(settingsStore).today()!.checkIn;
 
     // Checked out by mistake: undo it, keeping the original check-in.
-    await tester.tap(find.text('Check in again'));
+    await tester.tap(find.text('Check In Again'));
     await settle(tester);
     final day = container.read(settingsStore).today()!;
     expect(todayState(day), TodayState.checkedIn);

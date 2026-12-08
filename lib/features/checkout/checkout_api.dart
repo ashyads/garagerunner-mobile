@@ -191,6 +191,8 @@ class BillLine {
     this.appointmentDetailId,
     this.batchId,
     this.meta = const {},
+    this.discountType,
+    this.source,
   });
 
   final ItemType type;
@@ -213,6 +215,41 @@ class BillLine {
   final int? appointmentDetailId;
   final int? batchId;
   final Map<String, dynamic> meta;
+
+  /// How [discount] applies; null keeps checkout's default (fixed).
+  final DiscountType? discountType;
+
+  /// The appointment row this line came from, as invoice details name it
+  /// (`modelType`, `modelId`), so an edit can find its saved price.
+  final ({String kind, int id})? source;
+
+  BillLine copyWith({
+    double? rate,
+    double? discount,
+    DiscountType? discountType,
+    String? hsn,
+    int? ledgerId,
+    int? staffId,
+    int? batchId,
+    Map<String, dynamic>? meta,
+  }) => BillLine(
+    type: type,
+    name: name,
+    qty: qty,
+    rate: rate ?? this.rate,
+    mrp: mrp,
+    discount: discount ?? this.discount,
+    gst: gst,
+    hsn: hsn ?? this.hsn,
+    ledgerId: ledgerId ?? this.ledgerId,
+    staffId: staffId ?? this.staffId,
+    itemId: itemId,
+    appointmentDetailId: appointmentDetailId,
+    batchId: batchId ?? this.batchId,
+    meta: meta ?? this.meta,
+    discountType: discountType ?? this.discountType,
+    source: source,
+  );
 }
 
 /// `GET /appointments/{id}/checkout` → [AppointmentBill], mapped the way
@@ -246,7 +283,7 @@ AppointmentBill appointmentBillFromJson(Map<String, dynamic> d) {
 
   addStaff(team);
 
-  BillLine? product(Map<String, dynamic> x) {
+  BillLine? product(Map<String, dynamic> x, String kind) {
     final p = _map(x['product']);
     if (p.isEmpty) return null;
     final rate = _num(p['price']) ?? _num(x['price']) ?? 0;
@@ -264,6 +301,7 @@ AppointmentBill appointmentBillFromJson(Map<String, dynamic> d) {
       ledgerId:
           _int(_map(x['billingEntity'])['id']) ??
           _int(_map(p['taxAccount'])['id']),
+      source: _int(x['id']) == null ? null : (kind: kind, id: _int(x['id'])!),
     );
   }
 
@@ -290,11 +328,19 @@ AppointmentBill appointmentBillFromJson(Map<String, dynamic> d) {
             staffId: _int(member['id']) ?? _int(team['id']),
             itemId: _int(s['id']),
             appointmentDetailId: x['isPrepaid'] == true ? _int(x['id']) : null,
+            discountType: switch (_str(x['discountType']).toLowerCase()) {
+              'fixed' => DiscountType.fixed,
+              'percentage' => DiscountType.percentage,
+              _ => null,
+            },
+            source: _int(x['id']) == null
+                ? null
+                : (kind: 'AppointmentDetail', id: _int(x['id'])!),
           );
         }()
       else
-        ?product(x),
-    for (final x in _maps(d['products'])) ?product(x),
+        ?product(x, 'AppointmentDetail'),
+    for (final x in _maps(d['products'])) ?product(x, 'AppointmentProduct'),
   ];
 
   final customerId = _int(c['id']);

@@ -150,7 +150,7 @@ class DevicePermission {
               children: [
                 Expanded(
                   child: AppButton.negative(
-                    label: 'Not now',
+                    label: 'Not Now',
                     expand: true,
                     onPressed: () => Navigator.of(sheet).pop(false),
                   ),

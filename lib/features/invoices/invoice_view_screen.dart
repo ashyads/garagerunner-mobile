@@ -28,14 +28,24 @@ import '../clients/clients_widgets.dart'
 import '../session/session_store.dart';
 import 'invoice_view_store.dart';
 import 'invoices_screen.dart' show InvoiceStatusBadge;
+import 'receipt_view_screen.dart' show ShareRow, openPdf;
+import 'receipt_view_store.dart' show ShareChannel, ShareOption;
+import '../checkout/invoice_edit.dart' show openInvoiceEdit;
+import '../../core/widgets/common.dart' show HeaderIconButton;
 
-/// Opens invoice [id] read-only.
-void openInvoiceView(BuildContext context, int id, {String number = ''}) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => InvoiceViewScreen(invoiceId: id, number: number),
-      ),
-    );
+/// Opens invoice [id] read-only; with [share], its Share sheet opens as
+/// soon as it loads (the list's Send / Share).
+void openInvoiceView(
+  BuildContext context,
+  int id, {
+  String number = '',
+  bool share = false,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) =>
+        InvoiceViewScreen(invoiceId: id, number: number, share: share),
+  ),
+);
 
 const _red = Color(0xFFB42318);
 const _strip = Color(0xFFF8F9FB);
@@ -54,9 +64,13 @@ class InvoiceViewScreen extends ConsumerWidget {
     super.key,
     required this.invoiceId,
     this.number = '',
+    this.share = false,
   });
 
   final int invoiceId;
+
+  /// Open the Share sheet once the invoice has loaded.
+  final bool share;
 
   /// Shown in the header until the invoice loads.
   final String number;
@@ -68,12 +82,43 @@ class InvoiceViewScreen extends ConsumerWidget {
     final store = ref.read(provider.notifier);
     final inv = s.invoice;
     final no = inv?.number.isNotEmpty == true ? inv!.number : number;
+    if (share) {
+      ref.listen(provider, (prev, next) {
+        final loaded = next.invoice;
+        if (prev?.invoice == null && loaded != null && loaded.shareable) {
+          _openShare(context, loaded);
+        }
+      });
+    }
 
     return Scaffold(
       backgroundColor: AppColors.slate50,
       appBar: PageHeader(
         title: no.isEmpty ? 'Invoice' : 'Invoice #$no',
         showBack: true,
+        actions: [
+          if (inv != null &&
+              inv.shareable &&
+              ref.watch(
+                sessionStore.select(
+                  (x) =>
+                      x.can('invoices.share') ||
+                      x.can('invoices.receipt.share'),
+                ),
+              ))
+            AppButton.negative(
+              label: 'Share',
+              icon: LucideIcons.send,
+              size: AppButtonSize.small,
+              onPressed: () => _openShare(context, inv),
+            ),
+          if (inv != null)
+            HeaderIconButton(
+              icon: LucideIcons.printer,
+              tooltip: 'Print Invoice',
+              onTap: () => openPdf(context, inv.pdf),
+            ),
+        ],
       ),
       body: inv == null
           ? ViewPlaceholder(
@@ -104,7 +149,7 @@ class InvoiceViewScreen extends ConsumerWidget {
                   _VisitCard(inv),
                   if (inv.entities.length > 1) ...[
                     const SizedBox(height: 16),
-                    const _CombinedEstimate(),
+                    _CombinedEstimate(pdf: inv.pdf),
                   ],
                   for (final e in s.allEntities) ...[
                     const SizedBox(height: 16),
@@ -401,7 +446,9 @@ final viewLabel = AppText.xs.copyWith(
 
 /// Two or more ledgers: the web offers one combined estimate to print.
 class _CombinedEstimate extends StatelessWidget {
-  const _CombinedEstimate();
+  const _CombinedEstimate({required this.pdf});
+
+  final String pdf;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -426,7 +473,7 @@ class _CombinedEstimate extends StatelessWidget {
         ),
         IconButton(
           tooltip: 'Print combined estimate',
-          onPressed: () => _notYet(context, 'Printing'),
+          onPressed: () => openPdf(context, pdf),
           icon: const Icon(LucideIcons.printer, size: 18, color: Tone.accent),
         ),
       ],
@@ -507,7 +554,7 @@ class _EntityCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(8),
-                        onTap: () => _notYet(context, 'Printing'),
+                        onTap: () => openPdf(context, invoice.pdfOf(e)),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
                           child: Icon(
@@ -1029,7 +1076,7 @@ class _Locked extends StatelessWidget {
       if (multi) ...[
         const SizedBox(height: 8),
         BoxButton(
-          text: target.isEmpty ? 'Not applied' : target,
+          text: target.isEmpty ? 'Not Applied' : target,
           icon: LucideIcons.target,
           white: true,
           onTap: null,
@@ -1312,7 +1359,7 @@ Future<void> _openCorrectSource(
     title: 'Void and replace receipt',
     subtitle: '${p.label} · ${formatAmount(p.amount)}',
     icon: LucideIcons.repeat,
-    primary: 'Void and replace',
+    primary: 'Void and Replace',
     canSubmit: () {
       final d = ref.read(draftStore(id));
       return d['saving'] != true &&
@@ -1609,7 +1656,8 @@ class _StatusCard extends ConsumerWidget {
             label: 'Edit Invoice',
             icon: LucideIcons.pencil,
             expand: true,
-            onPressed: () => _notYet(context, 'Editing invoices'),
+            onPressed: () =>
+                openInvoiceEdit(context, ref, inv.id, number: inv.number),
           ),
         ],
         if (inv.hasEditHistory) ...[
@@ -1618,7 +1666,7 @@ class _StatusCard extends ConsumerWidget {
             child: TextButton.icon(
               onPressed: () => _notYet(context, 'Edit history'),
               icon: const Icon(LucideIcons.history, size: 15),
-              label: const Text('View edit history'),
+              label: const Text('View Edit History'),
             ),
           ),
         ],
@@ -1674,4 +1722,102 @@ class ViewPlaceholder extends StatelessWidget {
       ),
     );
   }
+}
+
+// ── Share ─────────────────────────────────────────────────
+
+/// "Share to Client" (the web's share drawer): what to send when there's
+/// a prescription, then one row per channel, each sent on its own.
+Future<void> _openShare(BuildContext context, InvoiceView inv) {
+  final id = 'invoice-share-${inv.id}';
+  final container = ProviderScope.containerOf(context);
+  container.read(draftStore(id).notifier).reset({
+    'type': inv.hasRx ? 'Both' : 'Invoice',
+    'shared': <ShareChannel>{},
+  });
+  ShareOption option(ShareChannel c) => switch (c) {
+    ShareChannel.sms || ShareChannel.whatsApp =>
+      inv.clientPhone.isEmpty
+          ? const ShareOption(available: false, reason: 'No phone number')
+          : ShareOption(available: true, recipient: inv.clientPhone),
+    ShareChannel.email =>
+      inv.clientEmail.isEmpty
+          ? const ShareOption(available: false, reason: 'No email address')
+          : ShareOption(available: true, recipient: inv.clientEmail),
+    ShareChannel.push => const ShareOption(
+      available: true,
+      recipient: "On the client's FurrCrew app",
+    ),
+  };
+  return showFormSheet<void>(
+    context,
+    title: 'Share to Client',
+    icon: LucideIcons.send,
+    tall: false,
+    body: (_) => Consumer(
+      builder: (context, ref, _) {
+        final d = ref.watch(draftStore(id));
+        final draft = ref.read(draftStore(id).notifier);
+        final type = d['type'] as String? ?? 'Invoice';
+        final sharing = d['sharing'] as ShareChannel?;
+        final shared = d['shared'] as Set<ShareChannel>? ?? const {};
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (inv.hasRx) ...[
+              AppDropdown<String>(
+                label: 'Share',
+                value: type,
+                enabled: sharing == null,
+                options: const [
+                  DropOption('Both', 'Invoice & Prescription'),
+                  DropOption('Invoice', 'Invoice'),
+                  DropOption('Rx', 'Prescription'),
+                ],
+                onChanged: (v) =>
+                    draft.setAll({'type': v, 'shared': <ShareChannel>{}}),
+              ),
+              const SizedBox(height: 14),
+            ],
+            Container(
+              decoration: raisedSurface(radius: 16),
+              child: Column(
+                children: [
+                  for (final (i, c) in ShareChannel.values.indexed) ...[
+                    if (i > 0) const Divider(height: 1, color: Tone.hairline),
+                    ShareRow(
+                      channel: c,
+                      option: option(c),
+                      busy: sharing == c,
+                      done: shared.contains(c),
+                      locked: sharing != null,
+                      onSend: () async {
+                        draft.set('sharing', c);
+                        final err = await ref
+                            .read(invoiceViewStore(inv.id).notifier)
+                            .share(
+                              c,
+                              invoice: type != 'Rx',
+                              rx: type != 'Invoice',
+                            );
+                        draft.setAll({
+                          'sharing': null,
+                          if (err == null) 'shared': {...shared, c},
+                        });
+                        if (err != null && context.mounted) {
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(SnackBar(content: Text(err)));
+                        }
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }

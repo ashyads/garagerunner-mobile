@@ -67,11 +67,11 @@ class ImagePick {
     context,
     title: title,
     actions: [
-      MenuAction('Take photo', LucideIcons.camera, () async {
+      MenuAction('Take Photo', LucideIcons.camera, () async {
         final p = await one(context, ImageSource.camera);
         if (p != null) onPicked(p);
       }),
-      MenuAction('Choose from library', LucideIcons.image, () async {
+      MenuAction('Choose from Library', LucideIcons.image, () async {
         final p = await one(context, ImageSource.gallery);
         if (p != null) onPicked(p);
       }),

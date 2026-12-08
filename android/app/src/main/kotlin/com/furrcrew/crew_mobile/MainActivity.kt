@@ -2,6 +2,9 @@ package com.furrcrew.crew_mobile
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.telephony.SubscriptionManager
@@ -16,6 +19,10 @@ import io.flutter.plugin.common.MethodChannel
  * permission the first time. Returns a list of {number, carrier, slot};
  * an empty list when permission is denied or the SIM does not store its
  * number (common on Indian SIMs).
+ *
+ * Channel `crew/links`, method `open(url)`: hands a web link (an invoice or
+ * receipt PDF) to the phone's browser or PDF viewer, where it can be
+ * printed or shared. Returns false when nothing can open it.
  */
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
@@ -29,6 +36,29 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "crew/links")
+            .setMethodCallHandler { call, result ->
+                val url = call.argument<String>("url")
+                if (call.method != "open" || url.isNullOrBlank()) {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val uri = Uri.parse(url)
+                if (uri.scheme != "https" && uri.scheme != "http") {
+                    result.success(false)
+                    return@setMethodCallHandler
+                }
+                try {
+                    startActivity(
+                        Intent(Intent.ACTION_VIEW, uri)
+                            .addCategory(Intent.CATEGORY_BROWSABLE)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                    result.success(true)
+                } catch (_: ActivityNotFoundException) {
+                    result.success(false)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "crew/sim")
             .setMethodCallHandler { call, result ->
                 if (call.method == "hasPermission") {
