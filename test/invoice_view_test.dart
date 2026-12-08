@@ -174,7 +174,7 @@ void main() {
   test('an invoice reads entities, lines, payments and totals', () {
     final v = invoiceViewFromJson(invoiceJson());
 
-    expect(v.number, 'INV-2026-000123456');
+    expect(v.number, 'INV-56, #INV-57');
     expect(v.clientName, 'Meenakshi Sundaram');
     expect(v.petName, 'Bruno');
     expect(v.petBreed, 'Bernese Mountain Dog');
@@ -389,11 +389,11 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump(const Duration(milliseconds: 1));
-      if (find.text('#INV-2026-000123456').evaluate().isNotEmpty) break;
+      if (find.text('#INV-56, #INV-57').evaluate().isNotEmpty) break;
     }
 
     expect(tester.takeException(), isNull);
-    expect(find.text('#INV-2026-000123456'), findsOneWidget);
+    expect(find.text('#INV-56, #INV-57'), findsOneWidget);
     expect(find.text('VISIT DATE'), findsOneWidget);
     expect(find.text('Walk In'), findsOneWidget);
     expect(find.text('COMMENT / NOTES'), findsOneWidget);

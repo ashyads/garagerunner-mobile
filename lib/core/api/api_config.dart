@@ -106,6 +106,8 @@ abstract final class Endpoints {
       '${invoice(ws, id)}/edit-preview';
   static String invoiceEditConfirm(String ws, Object id) =>
       '${invoice(ws, id)}/edit-confirm';
+  static String invoiceEditHistory(String ws, Object id) =>
+      '${invoice(ws, id)}/edit-history';
   static String shareInvoice(String ws, Object id) =>
       '${invoice(ws, id)}/share';
   static String voidAndReplacePayment(

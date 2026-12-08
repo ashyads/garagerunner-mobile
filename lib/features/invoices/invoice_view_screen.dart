@@ -33,6 +33,7 @@ import 'receipt_view_screen.dart' show ShareRow;
 import 'receipt_view_store.dart' show ShareChannel, ShareOption;
 import '../checkout/invoice_edit.dart' show openInvoiceEdit;
 import '../../core/widgets/common.dart' show HeaderIconButton;
+import 'invoice_edit_history_screen.dart' show openInvoiceEditHistory;
 
 /// Opens invoice [id] read-only; with [share], its Share sheet opens as
 /// soon as it loads (the list's Send / Share).
@@ -50,12 +51,6 @@ void openInvoiceView(
 
 const _red = Color(0xFFB42318);
 const _strip = Color(0xFFF8F9FB);
-
-void _notYet(BuildContext context, String what) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text('$what is coming to the app next.')));
-}
 
 /// The web's checkout in view mode (`/invoices/{id}/view`) as a phone page:
 /// the visit, one card per billing entity with its lines, the recorded
@@ -1697,7 +1692,8 @@ class _EditBar extends ConsumerWidget {
               label: 'View Edit History',
               icon: LucideIcons.history,
               expand: true,
-              onPressed: () => _notYet(context, 'Edit history'),
+              onPressed: () =>
+                  openInvoiceEditHistory(context, inv.id, number: inv.number),
             ),
           ),
         if (inv.hasEditHistory && canEdit) const SizedBox(width: 12),

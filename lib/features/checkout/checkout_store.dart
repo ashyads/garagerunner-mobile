@@ -9,7 +9,11 @@ import '../appointments/appointments_api.dart'
 import '../auth/auth_store.dart';
 import '../invoices/invoice_view_store.dart' show invoiceViewFromJson;
 import '../invoices/invoices_api.dart'
-    show InvoiceActionsApi, InvoiceEditPreview, invoicesApiProvider;
+    show
+        InvoiceActionsApi,
+        InvoiceEditPreview,
+        invoiceDisplayNumber,
+        invoicesApiProvider;
 import 'checkout_api.dart';
 
 /// Port of the web Checkout V2 (`store/useCheckoutV2Store.ts` and the
@@ -2451,7 +2455,7 @@ BillLine overlayInvoiceLine(BillLine line, Object? details) {
   return (
     editing: InvoiceEditing(
       invoiceId: _int(raw['id']) ?? 0,
-      number: _str(raw['invoiceNumber']),
+      number: invoiceDisplayNumber(raw),
       appointmentId: appointmentId,
       workflow: raw['editWorkflowAvailable'] == true,
       draft: draft,

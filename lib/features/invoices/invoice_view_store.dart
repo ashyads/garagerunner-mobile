@@ -377,7 +377,7 @@ InvoiceView invoiceViewFromJson(Map<String, dynamic> d) {
       .firstOrNull;
   return InvoiceView(
     id: _int(d['id']) ?? 0,
-    number: _str(d['invoiceNumber']),
+    number: invoiceDisplayNumber(d),
     status: _str(d['status']),
     statusLabel: _str(d['statusLabel']),
     clientName: titleName(_str(customer['name'])),
@@ -664,3 +664,69 @@ double? _num(Object? v) =>
 extension on String {
   String ifEmpty(String other) => isEmpty ? other : this;
 }
+
+// ── Edit history ──────────────────────────────────────────
+
+class InvoiceEditHistoryState {
+  const InvoiceEditHistoryState({
+    this.loading = true,
+    this.error,
+    this.entries = const [],
+  });
+
+  final bool loading;
+  final String? error;
+
+  /// Newest first, as the server sends them.
+  final List<InvoiceEditRecord> entries;
+}
+
+/// The edits saved through invoice review (the web's edit history dialog).
+class InvoiceEditHistoryStore extends Notifier<InvoiceEditHistoryState> {
+  InvoiceEditHistoryStore(this.invoiceId);
+
+  final int invoiceId;
+  Future<void>? _loading;
+
+  @override
+  InvoiceEditHistoryState build() {
+    Future.microtask(load);
+    return const InvoiceEditHistoryState();
+  }
+
+  /// Loads the history; a call while one is running waits for that one.
+  Future<void> load() =>
+      _loading ??= _load().whenComplete(() => _loading = null);
+
+  Future<void> _load() async {
+    final api = ref.read(invoicesApiProvider);
+    final ws = ref.read(authStore).user?.workspaceId;
+    if (api == null || ws == null) {
+      state = const InvoiceEditHistoryState(
+        loading: false,
+        error: 'Connect to the internet to view the edit history.',
+      );
+      return;
+    }
+    state = InvoiceEditHistoryState(entries: state.entries);
+    try {
+      final entries = await api.editHistory(ws, invoiceId);
+      if (!ref.mounted) return;
+      state = InvoiceEditHistoryState(loading: false, entries: entries);
+    } on ApiException catch (e) {
+      if (!ref.mounted) return;
+      state = InvoiceEditHistoryState(loading: false, error: e.message);
+    } catch (_) {
+      if (!ref.mounted) return;
+      state = const InvoiceEditHistoryState(
+        loading: false,
+        error: 'Could not load invoice edit history',
+      );
+    }
+  }
+}
+
+final invoiceEditHistoryStore = NotifierProvider.autoDispose
+    .family<InvoiceEditHistoryStore, InvoiceEditHistoryState, int>(
+      InvoiceEditHistoryStore.new,
+    );

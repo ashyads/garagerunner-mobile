@@ -421,6 +421,18 @@ extension InvoiceActionsApi on InvoicesApi {
     return _int(_map(m['data'])['id']);
   }
 
+  /// `fetchInvoiceEditHistory`: every edit saved through review.
+  Future<List<InvoiceEditRecord>> editHistory(String ws, int id) async {
+    final m = _check(
+      await _api.get(Endpoints.invoiceEditHistory(ws, id)),
+      'Could not load invoice edit history',
+    );
+    if (m['data'] is! List) {
+      throw const ApiException('Could not load invoice edit history');
+    }
+    return [for (final e in _maps(m['data'])) invoiceEditRecordFromJson(e)];
+  }
+
   /// `updateInvoice`: saves an invoice without the edit workflow (drafts
   /// and older invoices).
   Future<void> updateInvoice(
@@ -712,6 +724,114 @@ InvoiceEditPreview invoiceEditPreviewFromJson(Map<String, dynamic> d) =>
           ),
       ],
     );
+
+/// The number people know an invoice by. A saved invoice is a parent
+/// grouping one child invoice per billing entity; the list shows the
+/// children's numbers, while the parent carries an internal number of its
+/// own (`formatDueInvoiceNumbers` on the web). Several children read
+/// "A, #B", so a leading `#` gives "#A, #B". Nullified children only count
+/// when nothing else is left.
+String invoiceDisplayNumber(Map<String, dynamic> d) {
+  final parent = _str(d['invoiceNumber']);
+  final children = [
+    for (final c in _maps(d['childInvoices']))
+      if (_str(c['id']) != _str(d['id']) && _str(c['invoiceNumber']).isNotEmpty)
+        c,
+  ];
+  bool live(Map<String, dynamic> c) =>
+      c['deletedAt'] == null && _str(c['status']).toLowerCase() != 'nullified';
+  final shown = children.any(live) ? children.where(live) : children;
+  final numbers = {for (final c in shown) _str(c['invoiceNumber'])};
+  return numbers.isEmpty ? parent : numbers.join(', #');
+}
+
+// ── Invoice edit history (`InvoiceEditHistoryEntry`) ─────
+
+/// A receipt an edit touched: kept as it was, or voided and replaced.
+typedef EditReceipt = ({String number, bool replaced});
+
+/// One saved edit of an invoice.
+class InvoiceEditRecord {
+  const InvoiceEditRecord({
+    required this.id,
+    this.method = '',
+    this.reason = '',
+    this.actorId,
+    this.postedAt,
+    this.entities = const [],
+    this.receipts = const [],
+    this.replacements = const [],
+    this.adjustments = const [],
+    this.resultingInvoices = const [],
+  });
+
+  final int id;
+
+  /// `EDIT_IN_PLACE`, `CANCEL_AND_REISSUE` or `CREDIT_DEBIT_NOTE`.
+  final String method;
+  final String reason;
+  final int? actorId;
+  final DateTime? postedAt;
+  final List<InvoiceEditEntity> entities;
+  final List<EditReceipt> receipts;
+
+  /// Receipts issued in place of voided ones.
+  final List<String> replacements;
+
+  /// Credit / debit note numbers.
+  final List<String> adjustments;
+  final List<String> resultingInvoices;
+
+  /// "Edit in Place", "Cancel and Reissue", "Credit Debit Note".
+  String get methodLabel {
+    const small = {'and', 'in', 'of', 'on', 'or', 'to'};
+    final words = method.toLowerCase().split('_').where((w) => w.isNotEmpty);
+    return [
+      for (final (i, w) in words.indexed)
+        i > 0 && small.contains(w) ? w : w[0].toUpperCase() + w.substring(1),
+    ].join(' ');
+  }
+}
+
+InvoiceEditRecord invoiceEditRecordFromJson(Map<String, dynamic> d) {
+  final preview = _map(d['preview']);
+  final result = _map(d['result']);
+  List<String> strings(Object? v) => [
+    if (v is List)
+      for (final x in v)
+        if (_str(x).isNotEmpty) _str(x),
+  ];
+  final resulting = strings(d['resultingInvoiceNumbers']);
+  return InvoiceEditRecord(
+    id: _int(d['id']) ?? 0,
+    method: _str(d['method']),
+    reason: _str(d['reason']),
+    actorId: _int(d['actorId']),
+    postedAt: parseApiTime(d['postedAt']),
+    entities: invoiceEditPreviewFromJson(preview).entities,
+    receipts: [
+      for (final r in _maps(preview['receipts']))
+        if (_str(r['receiptNumber']).isNotEmpty)
+          (
+            number: _str(r['receiptNumber']),
+            replaced:
+                _or(_str(r['documentAction']), _str(r['action'])) == 'REPLACE',
+          ),
+    ],
+    replacements: [
+      ...strings(result['replacedReceiptNumbers']),
+      if (_str(result['receiptNumber']).isNotEmpty)
+        _str(result['receiptNumber']),
+    ],
+    adjustments: strings(result['adjustmentNumbers']),
+    resultingInvoices: resulting.isNotEmpty
+        ? resulting
+        : [
+            if (_str(result['invoiceNumber']).isNotEmpty)
+              _str(result['invoiceNumber']),
+          ],
+  );
+}
 
 Map<String, dynamic> _map(Object? v) =>
     v is Map ? Map<String, dynamic>.from(v) : const {};
