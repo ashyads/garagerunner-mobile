@@ -941,10 +941,12 @@ class _Overview extends ConsumerWidget {
                                       'Are you sure you want to delete this '
                                       'address?',
                                 );
-                                if (ok) {
-                                  ref
-                                      .read(clientsStore.notifier)
-                                      .deleteAddress(c.id, a.id);
+                                if (!ok) return;
+                                final err = await ref
+                                    .read(clientsStore.notifier)
+                                    .deleteAddress(c.id, a.id);
+                                if (context.mounted) {
+                                  showFailure(context, err);
                                 }
                               },
                             ),

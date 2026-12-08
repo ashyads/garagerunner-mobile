@@ -13,7 +13,9 @@ import '../../core/api/api_client.dart' show ApiException;
 import 'clients_api.dart' show DeceasedImpact, petSpeciesApi;
 import '../../core/widgets/common.dart' show AppSearchField;
 import '../settings/settings_widgets.dart' show Segmented;
+import 'client_money_sheets.dart';
 import 'pet_actions.dart';
+import 'pet_transfer_sheets.dart';
 import 'clients_widgets.dart';
 import '../../core/names.dart';
 
@@ -553,6 +555,9 @@ class _RevenueRange extends ConsumerWidget {
 // ── Add Advance (`AddAdvanceDrawer`) ─────────────────────────────────────
 
 void openAdvanceSheet(BuildContext context, WidgetRef ref, int clientId) {
+  if (ref.read(clientsStore).remote) {
+    return openAdvanceForm(context, ref, clientId);
+  }
   const id = 'advance';
   final draft = ref.read(draftStore(id).notifier)
     ..reset({'source': 'Cash', 'sms': true, 'whatsapp': true});
@@ -599,7 +604,7 @@ void openAdvanceSheet(BuildContext context, WidgetRef ref, int clientId) {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             FormError(d['_error'] as String?),
-            _ClientStrip(client: c),
+            ClientStrip(client: c),
             _gap,
             AppInput(
               label: 'Amount Value',
@@ -746,8 +751,8 @@ void openAdvanceSheet(BuildContext context, WidgetRef ref, int clientId) {
 }
 
 /// Name + phone strip at the top of client-specific sheets.
-class _ClientStrip extends StatelessWidget {
-  const _ClientStrip({required this.client});
+class ClientStrip extends StatelessWidget {
+  const ClientStrip({super.key, required this.client});
 
   final Client client;
 
@@ -1317,7 +1322,7 @@ void openAddressForm(
     context,
     title: address == null ? 'New Address' : 'Update Address',
     primary: 'Save',
-    onSubmit: () {
+    onSubmit: () async {
       final d = ref.read(draftStore(id));
       if ([
         'line1',
@@ -1328,20 +1333,28 @@ void openAddressForm(
         draft.set('_error', 'Fill in address line 1, city, state and pincode.');
         return;
       }
-      final store = ref.read(clientsStore.notifier);
-      store.saveAddress(
-        clientId,
-        Address(
-          id: address?.id ?? store.newId(),
-          line1: _s(d, 'line1').trim(),
-          line2: _s(d, 'line2').trim(),
-          city: _s(d, 'city').trim(),
-          state: _s(d, 'state').trim(),
-          pincode: _s(d, 'pincode').trim(),
-          country: _s(d, 'country').trim(),
-          primary: d['primary'] as bool,
-        ),
-      );
+      if (d['_busy'] == true) return;
+      draft.setAll({'_busy': true, '_error': null});
+      final err = await ref
+          .read(clientsStore.notifier)
+          .saveAddress(
+            clientId,
+            Address(
+              id: address?.id ?? 0,
+              line1: _s(d, 'line1').trim(),
+              line2: _s(d, 'line2').trim(),
+              city: _s(d, 'city').trim(),
+              state: _s(d, 'state').trim(),
+              pincode: _s(d, 'pincode').trim(),
+              country: _s(d, 'country').trim(),
+              primary: d['primary'] as bool,
+            ),
+          );
+      if (!context.mounted) return;
+      if (err != null) {
+        draft.setAll({'_busy': false, '_error': err});
+        return;
+      }
       Navigator.of(context).pop();
     },
     body: (_) => Consumer(
@@ -1889,6 +1902,9 @@ class _DateField extends StatelessWidget {
 // ── Advance Payment History (`AdvanceHistoryDrawer`) ─────────────────────
 
 void openAdvanceHistory(BuildContext context, WidgetRef ref, int clientId) {
+  if (ref.read(clientsStore).remote) {
+    return openAdvanceHistoryRemote(context, ref, clientId);
+  }
   showFormSheet<void>(
     context,
     title: 'Advance Payment History',
@@ -2079,6 +2095,9 @@ void openReminders(BuildContext context, Client c) {
 // ── Clear Past Dues ──────────────────────────────────────────────────────
 
 void openClearDuesSheet(BuildContext context, WidgetRef ref, int clientId) {
+  if (ref.read(clientsStore).remote) {
+    return openClearDuesRemote(context, ref, clientId);
+  }
   const id = 'clearDues';
   final c = ref.read(clientsStore).byId(clientId);
   if (c == null) return;
@@ -2394,6 +2413,10 @@ void openTransferSheet(
   int clientId,
   Pet pet,
 ) {
+  if (ref.read(clientsStore).remote) {
+    openTransferRemote(context, ref, clientId, pet);
+    return;
+  }
   final id = 'transfer-${pet.id}';
   final draft = ref.read(draftStore(id).notifier)..reset({'q': '', 'to': null});
   showFormSheet<void>(
@@ -2474,6 +2497,10 @@ void openMergeSheet(
   Client client,
   Pet pet,
 ) {
+  if (ref.read(clientsStore).remote) {
+    openMergeRemote(context, ref, client, pet);
+    return;
+  }
   final others = client.pets
       .where((p) => p.id != pet.id && !p.deceased && p.species == pet.species)
       .toList();

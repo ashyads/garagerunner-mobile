@@ -1253,7 +1253,44 @@ class ClientsStore extends Notifier<ClientsState> {
   );
 
   // Addresses
-  void saveAddress(int clientId, Address a) => _update(clientId, (c) {
+  /// Saves an address (id 0 = new) and reloads the client, as the web
+  /// does. Returns the error message, or null.
+  Future<String?> saveAddress(int clientId, Address a) async {
+    if (state.remote) {
+      final err = await _remote((api, ws) => api.saveAddress(ws, clientId, a));
+      return err ?? await loadDetail(clientId);
+    }
+    _saveAddressLocal(
+      clientId,
+      a.id == 0
+          ? Address(
+              id: _nextId++,
+              line1: a.line1,
+              line2: a.line2,
+              city: a.city,
+              state: a.state,
+              pincode: a.pincode,
+              country: a.country,
+              primary: a.primary,
+            )
+          : a,
+    );
+    return null;
+  }
+
+  /// Deletes an address and reloads the client. Returns the error, or null.
+  Future<String?> deleteAddress(int clientId, int addressId) async {
+    if (state.remote) {
+      final err = await _remote(
+        (api, ws) => api.deleteAddress(ws, clientId, addressId),
+      );
+      return err ?? await loadDetail(clientId);
+    }
+    _deleteAddressLocal(clientId, addressId);
+    return null;
+  }
+
+  void _saveAddressLocal(int clientId, Address a) => _update(clientId, (c) {
     final exists = c.addresses.any((x) => x.id == a.id);
     var list = exists
         ? [for (final x in c.addresses) x.id == a.id ? a : x]
@@ -1264,13 +1301,14 @@ class ClientsStore extends Notifier<ClientsState> {
     return c.copyWith(addresses: list);
   });
 
-  void deleteAddress(int clientId, int addressId) => _update(clientId, (c) {
-    var list = c.addresses.where((a) => a.id != addressId).toList();
-    if (list.isNotEmpty && !list.any((a) => a.primary)) {
-      list = [list.first.copyWith(primary: true), ...list.skip(1)];
-    }
-    return c.copyWith(addresses: list);
-  });
+  void _deleteAddressLocal(int clientId, int addressId) =>
+      _update(clientId, (c) {
+        var list = c.addresses.where((a) => a.id != addressId).toList();
+        if (list.isNotEmpty && !list.any((a) => a.primary)) {
+          list = [list.first.copyWith(primary: true), ...list.skip(1)];
+        }
+        return c.copyWith(addresses: list);
+      });
 
   int newId() => _nextId++;
 

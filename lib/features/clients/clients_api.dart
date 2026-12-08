@@ -328,6 +328,30 @@ class ClientsApi {
   Future<void> deleteGroup(String ws, int id) =>
       _api.delete('${Endpoints.categories(ws)}/$id');
 
+  /// Adds ([Address.id] 0) or updates an address
+  /// (`createCustomerAddress` / `updateCustomerAddress`).
+  Future<void> saveAddress(String ws, int clientId, Address a) {
+    final body = {
+      'line1': a.line1,
+      'line2': a.line2,
+      'city': a.city,
+      'state': a.state,
+      'pincode': a.pincode,
+      'country': a.country,
+      'isPrimary': a.primary,
+      'lat': null,
+      'lng': null,
+    };
+    final base = Endpoints.customer(ws, clientId);
+    return a.id == 0
+        ? _api.post('$base/address', data: body)
+        : _api.put('$base/address/${a.id}', data: body);
+  }
+
+  /// `deleteCustomerAddress` (note the plural path, as the web calls it).
+  Future<void> deleteAddress(String ws, int clientId, int addressId) =>
+      _api.delete('${Endpoints.customer(ws, clientId)}/addresses/$addressId');
+
   /// Client groups (`categories?type=Customer`), shown as extra tabs.
   Future<List<ClientGroup>> groups(String workspaceId) async {
     final res = await _api.get(

@@ -622,6 +622,10 @@ Future<T?> showFormSheet<T>(
   VoidCallback? onSubmit,
   Widget? headerAction,
   bool tall = true,
+
+  /// Replaces the Cancel / [primary] bar, for sheets whose buttons change
+  /// as they step along (Back / Continue / Confirm).
+  Widget Function(BuildContext sheet)? footer,
 }) => showModalBottomSheet<T>(
   context: context,
   isScrollControlled: true,
@@ -733,7 +737,9 @@ Future<T?> showFormSheet<T>(
             Expanded(
               child: PinnedBarLayout(
                 background: canvas ? Tone.canvas : Colors.white,
-                bar: primary == null
+                bar: footer != null
+                    ? PinnedActionBar(child: footer(sheet))
+                    : primary == null
                     ? null
                     : PinnedActionBar(
                         child: _FormSheetActions(
@@ -945,11 +951,15 @@ class ChoiceChipX extends StatelessWidget {
                   Icon(icon, size: 14, color: fg),
                   const SizedBox(width: 6),
                 ],
-                Text(
-                  label,
-                  style: AppText.sm.copyWith(
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? Colors.white : Tone.body,
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.sm.copyWith(
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? Colors.white : Tone.body,
+                    ),
                   ),
                 ),
               ],
