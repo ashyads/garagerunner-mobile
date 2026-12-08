@@ -11,10 +11,19 @@ import '../../core/widgets/common.dart' show AppSearchField;
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/app_button.dart';
 import '../checkout/checkout_widgets.dart' show formatAmount;
-import '../clients/clients_widgets.dart' show ClientAvatar, Pill, SectionCard;
+import '../clients/clients_widgets.dart' show ClientAvatar;
 import '../invoices/invoice_view_screen.dart'
-    show ViewPlaceholder, openInvoiceView;
-import '../invoices/invoices_screen.dart' show InvoicePill;
+    show
+        ViewCell,
+        ViewDetail,
+        ViewFigure,
+        ViewPlaceholder,
+        ViewRow,
+        ViewSection,
+        ViewTag,
+        openInvoiceView,
+        viewLabel,
+        viewStrip;
 import '../invoices/receipt_view_screen.dart' show ReceiptViewScreen;
 import '../clients/clients_screen.dart' show openClient;
 import 'return_sheets.dart';
@@ -48,18 +57,49 @@ String _day(DateTime? d) => d == null ? '—' : _date.format(d.toLocal());
 
 const _violet = (Color(0xFF6D28D9), Color(0xFFF5F3FF));
 
-Pill _pill(String text, (Color, Color) tone) =>
-    Pill(text, fg: tone.$1, bg: tone.$2);
-
-class ReturnsScreen extends ConsumerWidget {
+class ReturnsScreen extends ConsumerStatefulWidget {
   const ReturnsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ReturnsScreen> createState() => _ReturnsScreenState();
+}
+
+class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
+  // Swipe left / right between the two tabs, as on Invoices and Receipts.
+  // The store's tab is the source of truth; the pager follows it when a
+  // tab is tapped.
+  late final PageController _pages;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages = PageController(
+      initialPage: ref.read(returnsStore.notifier).supplierEnabled
+          ? ref.read(returnsStore).tab.index
+          : 0,
+    );
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(returnsStore.select((s) => s.tab), (_, t) {
+      if (_pages.hasClients && (_pages.page ?? 0).round() != t.index) {
+        _pages.animateToPage(
+          t.index,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
     final s = ref.watch(returnsStore);
     final store = ref.read(returnsStore.notifier);
     final supplier = store.supplierEnabled;
-    final onSupplier = supplier && s.onSupplier;
     return Scaffold(
       backgroundColor: Tone.canvas,
       body: Column(
@@ -68,13 +108,18 @@ class ReturnsScreen extends ConsumerWidget {
             title: 'Returns',
             showBack: true,
             subtitle: supplier
-                ? 'Process Inward Returns From Clients And Outward Returns '
-                      'To Suppliers'
-                : 'Process Inward Returns From Clients',
+                ? 'Client And Supplier Returns'
+                : 'Returns From Clients',
           ),
           _Tabs(s, supplier: supplier),
           Expanded(
-            child: onSupplier ? const _SupplierList() : const _ClientList(),
+            child: supplier
+                ? PageView(
+                    controller: _pages,
+                    onPageChanged: (i) => store.setTab(ReturnsTab.values[i]),
+                    children: const [_ClientList(), _SupplierList()],
+                  )
+                : const _ClientList(),
           ),
         ],
       ),
@@ -400,7 +445,7 @@ class _SupplierList extends ConsumerWidget {
             ),
             onPressed: () => openSupplierReturnSheet(context, ref),
             icon: const Icon(LucideIcons.plus, size: 16),
-            label: const Text('New Return to Supplier'),
+            label: const Text('New Return To Supplier'),
           ),
         ),
       ),
@@ -431,219 +476,27 @@ class _StatusBadge extends StatelessWidget {
   }
 }
 
-/// A return in the list, built like [InvoiceCard]: number, status and
-/// date on top; who it's with; the money band at the bottom.
-class _ReturnCard extends StatelessWidget {
-  const _ReturnCard({
-    required this.number,
-    required this.status,
-    required this.date,
-    required this.items,
-    required this.party,
-    required this.reference,
-    required this.referenceLabel,
-    required this.amountLabel,
-    required this.amount,
-    required this.kind,
-    required this.onTap,
-    this.onReference,
-  });
-
-  final String number;
-  final String status;
-  final DateTime? date;
-  final int items;
-  final String party;
-  final String reference;
-  final String referenceLabel;
-  final String amountLabel;
-  final double amount;
-  final Widget kind;
-  final VoidCallback onTap;
-  final VoidCallback? onReference;
-
-  @override
-  Widget build(BuildContext context) {
-    final meta = AppText.xs.copyWith(color: Tone.muted);
-    return Container(
-      decoration: raisedSurface(),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          splashColor: Tone.wash,
-          highlightColor: Tone.wash,
-          onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // ── The return ──
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            number,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.base.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: Tone.ink,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _StatusBadge(status),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          const WidgetSpan(
-                            alignment: PlaceholderAlignment.middle,
-                            child: Padding(
-                              padding: EdgeInsets.only(right: 5),
-                              child: Icon(
-                                LucideIcons.clock3,
-                                size: 12,
-                                color: Tone.faint,
-                              ),
-                            ),
-                          ),
-                          TextSpan(text: _day(date)),
-                          TextSpan(
-                            text:
-                                '  ·  $items ${items == 1 ? 'Item' : 'Items'}',
-                            style: const TextStyle(color: Tone.faint),
-                          ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: meta,
-                    ),
-                  ],
-                ),
-              ),
-
-              // ── Who it's with ──
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                child: Row(
-                  children: [
-                    ClientAvatar(name: party.ifEmptyDash, size: 40),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        party.ifEmptyDash,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.sm.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: Tone.ink,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(referenceLabel, style: meta),
-                        const SizedBox(height: 1),
-                        GestureDetector(
-                          onTap: onReference,
-                          child: Text(
-                            reference.ifEmptyDash,
-                            style: AppText.sm.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: onReference != null
-                                  ? Tone.accent
-                                  : Tone.body,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              // ── The money ──
-              Container(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFF8F9FB),
-                  border: Border(top: BorderSide(color: Tone.hairline)),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            amountLabel.toUpperCase(),
-                            style: AppText.xs.copyWith(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                              color: Tone.faint,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            formatAmount(amount),
-                            style: AppText.lg.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: Tone.ink,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    kind,
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
+/// A return in the list: the detail screen's first card without the
+/// reason and notes, tappable to open it.
 class _ClientReturnCard extends StatelessWidget {
   const _ClientReturnCard(this.r);
   final ClientReturn r;
 
   @override
-  Widget build(BuildContext context) {
-    final (fg, bg) = actionTone(r.action);
-    return _ReturnCard(
-      number: r.number,
-      status: r.status,
-      date: r.date,
-      items: r.itemCount,
-      party: r.clientName,
-      referenceLabel: 'Original Invoice',
-      reference: r.invoiceNumber,
-      onReference: r.invoiceNumber.isNotEmpty && r.invoiceId != null
-          ? () =>
-                openInvoiceView(context, r.invoiceId!, number: r.invoiceNumber)
-          : null,
-      amountLabel: 'Refund Amt',
-      amount: r.amount,
-      kind: InvoicePill(r.actionLabel, bg, fg),
-      onTap: () => openClientReturn(context, r.id, r.number),
-    );
-  }
+  Widget build(BuildContext context) => _HeroCard(
+    number: r.number,
+    status: _StatusBadge(r.status),
+    name: r.clientName.isEmpty ? 'Walk-in Client' : r.clientName,
+    who: _invoiceLine(context, r),
+    facts: [
+      ('RETURN DATE', LucideIcons.calendar, _day(r.date)),
+      ('ACTION', LucideIcons.wallet, r.actionLabel),
+    ],
+    valueLabel: 'REFUND AMT',
+    value: formatAmount(r.amount),
+    itemCount: r.itemCount,
+    onTap: () => openClientReturn(context, r.id, r.number),
+  );
 }
 
 class _SupplierReturnCard extends StatelessWidget {
@@ -651,23 +504,47 @@ class _SupplierReturnCard extends StatelessWidget {
   final SupplierReturn r;
 
   @override
-  Widget build(BuildContext context) => _ReturnCard(
+  Widget build(BuildContext context) => _HeroCard(
     number: r.number,
-    status: r.status,
-    date: r.date,
-    items: r.itemCount,
-    party: r.vendorName,
-    referenceLabel: 'Original GRN',
-    reference: [
-      'GRN-${r.grnId}',
-      if (r.invoiceNo.isNotEmpty) r.invoiceNo,
-    ].join(' · '),
-    amountLabel: 'Return Value',
-    amount: r.amount,
-    kind: InvoicePill(r.settlementLabel, _violet.$2, _violet.$1),
+    status: _StatusBadge(r.status),
+    name: r.vendorName.ifEmptyDash,
+    who: Text(
+      [
+        'Supplier',
+        'GRN-${r.grnId}',
+        if (r.invoiceNo.isNotEmpty) r.invoiceNo,
+      ].join(' · '),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppText.xs.copyWith(color: Tone.muted),
+    ),
+    facts: [
+      ('RETURN DATE', LucideIcons.calendar, _day(r.date)),
+      ('SETTLEMENT', LucideIcons.wallet, r.settlementLabel),
+    ],
+    valueLabel: 'RETURN VALUE',
+    value: formatAmount(r.amount),
+    itemCount: r.itemCount,
     onTap: () => openSupplierReturn(context, r.id, r.number),
   );
 }
+
+/// "Invoice #INV-79", the number opening the invoice.
+Widget _invoiceLine(BuildContext context, ClientReturn r) => Text.rich(
+  TextSpan(
+    style: AppText.xs.copyWith(color: Tone.muted),
+    children: [
+      const TextSpan(text: 'Invoice '),
+      if (r.invoiceId != null && r.invoiceNumber.isNotEmpty)
+        _link(
+          '#${r.invoiceNumber}',
+          () => openInvoiceView(context, r.invoiceId!, number: r.invoiceNumber),
+        )
+      else
+        TextSpan(text: r.invoiceNumber.ifEmptyDash),
+    ],
+  ),
+);
 
 class _Notice extends StatelessWidget {
   const _Notice({required this.text, required this.onRetry});
@@ -713,142 +590,228 @@ void openSupplierReturn(BuildContext context, int id, [String number = '']) =>
       ),
     );
 
-/// The coloured value box in a detail header (Refund / Return Value).
-class _ValueBox extends StatelessWidget {
-  const _ValueBox(this.label, this.value, this.tone);
-  final String label;
+/// The first card, laid out like the invoice view: number and status, who
+/// it's with, the facts in grey boxes, the reason and notes, then a strip
+/// with the value.
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({
+    required this.number,
+    required this.status,
+    required this.name,
+    required this.who,
+    required this.facts,
+    this.reason,
+    this.notes,
+    required this.valueLabel,
+    required this.value,
+    required this.itemCount,
+    this.onName,
+    this.onTap,
+    this.split = const [],
+  });
+
+  final String number;
+  final Widget status;
+  final String name;
+
+  /// The line under the name (role, linked invoice).
+  final Widget who;
+  final VoidCallback? onName;
+  final List<(String, IconData, String)> facts;
+
+  /// Null in the list, where the card leaves them out.
+  final String? reason;
+  final String? notes;
+  final String valueLabel;
+
+  /// Opens the return (list cards).
+  final VoidCallback? onTap;
   final String value;
-  final (Color, Color) tone;
+  final int itemCount;
 
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    decoration: BoxDecoration(
-      color: tone.$2,
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: tone.$1.withValues(alpha: 0.18)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
-          style: AppText.xs.copyWith(
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.6,
-            color: tone.$1,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: AppText.base.copyWith(
-            fontWeight: FontWeight.w700,
-            color: tone.$1,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// Four facts in a 2 × 2 grid (`Metric`).
-class _Metrics extends StatelessWidget {
-  const _Metrics(this.items);
-  final List<(String, String)> items;
+  /// Extra figures above the strip (how a refund was split).
+  final List<(String, String)> split;
 
   @override
   Widget build(BuildContext context) {
-    Widget tile((String, String) m) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: raisedSurface(radius: 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              m.$1.toUpperCase(),
-              style: AppText.xs.copyWith(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.5,
-                color: Tone.muted,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              m.$2,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.base.copyWith(
-                fontWeight: FontWeight.w700,
-                color: Tone.ink,
-              ),
-            ),
-          ],
-        ),
+    final nameText = Text(
+      name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppText.sm.copyWith(
+        fontWeight: FontWeight.w700,
+        color: onName == null ? Tone.ink : Tone.accent,
       ),
     );
-    return Column(
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < items.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        // ── The return ──
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          child: Row(
             children: [
-              tile(items[i]),
-              const SizedBox(width: 10),
-              if (i + 1 < items.length)
-                tile(items[i + 1])
-              else
-                const Expanded(child: SizedBox()),
+              Expanded(
+                child: Text(
+                  number,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.base.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: Tone.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              status,
             ],
           ),
-        ],
+        ),
+
+        // ── Who it's with ──
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          child: Row(
+            children: [
+              ClientAvatar(name: name, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (onName == null)
+                      nameText
+                    else
+                      GestureDetector(onTap: onName, child: nameText),
+                    const SizedBox(height: 2),
+                    who,
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // ── The facts, two to a row ──
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final w = (c.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 12,
+                children: [
+                  for (final (label, icon, v) in facts)
+                    SizedBox(
+                      width: w,
+                      child: ViewDetail(label: label, icon: icon, value: v),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+
+        // ── Reason and notes, shown even when empty ──
+        if (reason != null || notes != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (reason != null)
+                  _NoteBox('REASON', reason!, 'No reason given.'),
+                if (reason != null && notes != null) const SizedBox(height: 12),
+                if (notes != null)
+                  _NoteBox('NOTES', notes!, 'No notes for this return.'),
+              ],
+            ),
+          ),
+
+        if (split.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Column(
+              children: [for (final (l, v) in split) ViewRow(l, v)],
+            ),
+          ),
+
+        // ── The value ──
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: const BoxDecoration(
+            color: viewStrip,
+            border: Border(top: BorderSide(color: Tone.hairline)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: ViewFigure(label: valueLabel, value: value),
+              ),
+              ViewFigure(label: 'ITEMS', value: '$itemCount', end: true),
+            ],
+          ),
+        ),
       ],
+    );
+    return Container(
+      decoration: raisedSurface(),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null
+          ? body
+          : Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                splashColor: Tone.wash,
+                highlightColor: Tone.wash,
+                onTap: onTap,
+                child: body,
+              ),
+            ),
     );
   }
 }
 
-class _Info extends StatelessWidget {
-  const _Info(this.label, this.value);
+/// A labelled grey box for free text (the invoice view's notes box).
+class _NoteBox extends StatelessWidget {
+  const _NoteBox(this.label, this.text, this.empty);
   final String label;
-  final String value;
+  final String text;
+  final String empty;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(label, style: viewLabel),
+      const SizedBox(height: 6),
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Tone.wash,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Tone.hairline),
+        ),
+        child: Text(
+          text.isEmpty ? empty : text,
           style: AppText.xs.copyWith(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
-            color: Tone.muted,
+            color: text.isEmpty ? Tone.faint : Tone.body,
+            fontStyle: text.isEmpty ? FontStyle.italic : null,
           ),
         ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          style: AppText.sm.copyWith(
-            fontWeight: FontWeight.w500,
-            color: Tone.ink,
-          ),
-        ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 
-/// One returned line: name and kind, batch, qty × rate = amount.
-class _ItemRow extends StatelessWidget {
-  const _ItemRow({
+/// One returned line as a small card, like an invoice line: icon, name
+/// and kind, the figures in grey cells, and the line total in a strip.
+class _ItemCard extends StatelessWidget {
+  const _ItemCard({
     required this.name,
-    required this.kind,
+    required this.service,
     required this.batch,
     required this.qty,
     required this.unit,
@@ -856,7 +819,9 @@ class _ItemRow extends StatelessWidget {
     required this.unitLabel,
   });
   final String name;
-  final String? kind;
+
+  /// Null when the kind isn't known (supplier returns are all products).
+  final bool? service;
   final String batch;
   final double qty;
   final double unit;
@@ -865,50 +830,113 @@ class _ItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    String q(double v) =>
-        v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(3);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final q = qty == qty.roundToDouble()
+        ? '${qty.toInt()}'
+        : qty.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+    final cells = <(String, String)>[
+      ('QTY', q),
+      if (service != true) ('BATCH', batch),
+      (unitLabel, formatAmount(unit)),
+    ];
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.slate200),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text.rich(
-                  TextSpan(
-                    text: name,
-                    style: AppText.sm.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: Tone.ink,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      service == true
+                          ? LucideIcons.stethoscope
+                          : LucideIcons.package,
+                      size: 15,
+                      color: Tone.muted,
                     ),
-                    children: [
-                      if (kind != null)
-                        TextSpan(
-                          text: '  $kind',
-                          style: AppText.xs.copyWith(
-                            fontWeight: FontWeight.w400,
-                            color: Tone.muted,
-                          ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        name,
+                        style: AppText.sm.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: Tone.ink,
                         ),
+                      ),
+                    ),
+                    if (service != null) ...[
+                      const SizedBox(width: 8),
+                      service!
+                          ? const ViewTag(
+                              icon: LucideIcons.stethoscope,
+                              text: 'Service',
+                              fg: Color(0xFF4338CA),
+                              bg: Color(0xFFE0E7FF),
+                            )
+                          : const ViewTag(
+                              icon: LucideIcons.package,
+                              text: 'Product',
+                              fg: Color(0xFF047857),
+                              bg: Color(0xFFECFDF5),
+                            ),
                     ],
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  'Batch $batch · ${q(qty)} × ${formatAmount(unit)} $unitLabel',
-                  style: AppText.xs.copyWith(color: Tone.muted),
+                const SizedBox(height: 10),
+                LayoutBuilder(
+                  builder: (context, c) {
+                    final w = (c.maxWidth - 16) / 3;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (label, value) in cells)
+                          SizedBox(
+                            width: w,
+                            child: ViewCell(label: label, value: value),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          Text(
-            formatAmount(amount),
-            style: AppText.sm.copyWith(
-              fontWeight: FontWeight.w700,
-              color: Tone.ink,
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: const BoxDecoration(
+              color: viewStrip,
+              border: Border(top: BorderSide(color: Tone.hairline)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$q × ${formatAmount(unit)}',
+                    style: AppText.xs.copyWith(
+                      color: Tone.muted,
+                      fontFeatures: tabular,
+                    ),
+                  ),
+                ),
+                Text(
+                  'Total ${formatAmount(amount)}',
+                  style: AppText.sm.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: Tone.ink,
+                    fontFeatures: tabular,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -917,42 +945,57 @@ class _ItemRow extends StatelessWidget {
   }
 }
 
-class _Head extends StatelessWidget {
-  const _Head({
-    required this.number,
-    required this.status,
-    required this.value,
-    required this.line,
-  });
-  final String number;
-  final Widget status;
-  final Widget value;
-  final Widget line;
+/// The returned lines, each its own card, under one titled section.
+class _Items extends StatelessWidget {
+  const _Items(this.cards);
+  final List<Widget> cards;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: raisedSurface(radius: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          number,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.xl.copyWith(
-            fontWeight: FontWeight.w700,
-            color: Tone.ink,
+  Widget build(BuildContext context) => ViewSection(
+    icon: LucideIcons.packageOpen,
+    title: 'Returned Items',
+    child: cards.isEmpty
+        ? Text(
+            'No items on this return.',
+            style: AppText.xs.copyWith(color: Tone.muted),
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, card) in cards.indexed) ...[
+                if (i > 0) const SizedBox(height: 10),
+                card,
+              ],
+            ],
           ),
-        ),
-        const SizedBox(height: 10),
-        Row(children: [status, const SizedBox(width: 10), value]),
-        const SizedBox(height: 10),
-        line,
-      ],
-    ),
   );
 }
+
+/// A tappable accent link inside a line of text.
+InlineSpan _link(String text, VoidCallback onTap) => WidgetSpan(
+  alignment: PlaceholderAlignment.baseline,
+  baseline: TextBaseline.alphabetic,
+  child: GestureDetector(
+    onTap: onTap,
+    child: Text(
+      text,
+      style: AppText.xs.copyWith(
+        fontWeight: FontWeight.w700,
+        color: Tone.accent,
+      ),
+    ),
+  ),
+);
+
+ListView _detailList(BuildContext context, List<Widget> children) => ListView(
+  padding: EdgeInsets.fromLTRB(
+    16,
+    16,
+    16,
+    32 + MediaQuery.paddingOf(context).bottom,
+  ),
+  children: children,
+);
 
 class ClientReturnScreen extends ConsumerWidget {
   const ClientReturnScreen({super.key, required this.id, this.number = ''});
@@ -983,146 +1026,60 @@ class ClientReturnScreen extends ConsumerWidget {
             )
           : AppRefresh(
               onRefresh: ref.read(clientReturnDetail(id).notifier).load,
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  16,
-                  16,
-                  32 + MediaQuery.paddingOf(context).bottom,
+              child: _detailList(context, [
+                _HeroCard(
+                  number: r.number,
+                  status: _StatusBadge(r.status),
+                  name: r.clientName.isEmpty ? 'Walk-in Client' : r.clientName,
+                  onName: clientId != null && r.clientName.isNotEmpty
+                      ? () => openClient(context, clientId)
+                      : null,
+                  who: _invoiceLine(context, r),
+                  facts: [
+                    ('RETURN DATE', LucideIcons.calendar, _day(r.date)),
+                    ('ACTION', LucideIcons.wallet, statusWords(r.action)),
+                    if (r.refundMode.isNotEmpty)
+                      ('REFUND MODE', LucideIcons.creditCard, r.refundMode),
+                    if (r.reference.isNotEmpty)
+                      ('REFERENCE ID', LucideIcons.hash, r.reference),
+                    ('STOCK HANDLING', LucideIcons.warehouse, r.stockLabel),
+                  ],
+                  reason: r.reason,
+                  notes: r.notes,
+                  split: r.advanceRefund > 0
+                      ? [
+                          (
+                            'Applied advance refunded',
+                            formatAmount(r.advanceRefund),
+                          ),
+                          (
+                            'Regular payment refunded',
+                            formatAmount(r.regularRefund),
+                          ),
+                        ]
+                      : const [],
+                  valueLabel: 'REFUND VALUE',
+                  value: formatAmount(r.amount),
+                  itemCount: r.itemCount,
                 ),
-                children: [
-                  _Head(
-                    number: r.number,
-                    status: _pill(statusWords(r.status), statusTone(r.status)),
-                    value: _ValueBox('Refund Value', formatAmount(r.amount), (
-                      const Color(0xFF4338CA),
-                      const Color(0xFFEEF2FF),
-                    )),
-                    line: Text.rich(
-                      TextSpan(
-                        style: AppText.sm.copyWith(color: Tone.muted),
-                        children: [
-                          if (clientId != null && r.clientName.isNotEmpty)
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.baseline,
-                              baseline: TextBaseline.alphabetic,
-                              child: GestureDetector(
-                                onTap: () => openClient(context, clientId),
-                                child: Text(
-                                  r.clientName,
-                                  style: AppText.sm.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: Tone.accent,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            TextSpan(
-                              text: r.clientName.isEmpty
-                                  ? 'Walk-in client'
-                                  : r.clientName,
-                            ),
-                          TextSpan(text: ' · ${_day(r.date)} · Invoice '),
-                          if (r.invoiceId != null && r.invoiceNumber.isNotEmpty)
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.baseline,
-                              baseline: TextBaseline.alphabetic,
-                              child: GestureDetector(
-                                onTap: () => openInvoiceView(
-                                  context,
-                                  r.invoiceId!,
-                                  number: r.invoiceNumber,
-                                ),
-                                child: Text(
-                                  r.invoiceNumber,
-                                  style: AppText.sm.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: Tone.accent,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            TextSpan(text: r.invoiceNumber.ifEmptyDash),
-                        ],
-                      ),
+                const SizedBox(height: 16),
+                _Items([
+                  for (final it in r.items)
+                    _ItemCard(
+                      name: it.name,
+                      service: it.service,
+                      batch: it.batchNumber.ifEmptyDash,
+                      qty: it.quantity,
+                      unit: it.unitRefund,
+                      amount: it.total,
+                      unitLabel: 'UNIT REFUND',
                     ),
-                  ),
-                  if (r.advanceRefund > 0) ...[
-                    const SizedBox(height: 10),
-                    Text.rich(
-                      TextSpan(
-                        style: AppText.sm.copyWith(color: AppColors.slate600),
-                        children: [
-                          const TextSpan(text: 'Applied advance refunded: '),
-                          TextSpan(
-                            text: formatAmount(r.advanceRefund),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          const TextSpan(text: ' · Regular payment refunded: '),
-                          TextSpan(
-                            text: formatAmount(r.regularRefund),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                ]),
+                if (r.action == 'CASH_REFUND') ...[
                   const SizedBox(height: 16),
-                  _Metrics([
-                    ('Client', r.clientName.ifEmptyDash),
-                    ('Action', statusWords(r.action)),
-                    ('Items', '${r.itemCount}'),
-                    ('Stock Handling', r.stockLabel),
-                  ]),
-                  const SizedBox(height: 16),
-                  SectionCard(
-                    title: 'Returned Items',
-                    icon: LucideIcons.packageOpen,
-                    child: Column(
-                      children: [
-                        for (final (i, it) in r.items.indexed) ...[
-                          if (i > 0) const Divider(height: 1),
-                          _ItemRow(
-                            name: it.name,
-                            kind: it.service ? 'Service' : 'Product',
-                            batch: it.service
-                                ? '—'
-                                : it.batchNumber.ifEmptyDash,
-                            qty: it.quantity,
-                            unit: it.unitRefund,
-                            amount: it.total,
-                            unitLabel: 'refund',
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SectionCard(
-                    title: 'Notes',
-                    icon: LucideIcons.stickyNote,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _Info('Reason', r.reason.ifEmptyDash),
-                        _Info('Notes', r.notes.ifEmptyDash),
-                        _Info('Action', statusWords(r.action)),
-                        if (r.refundMode.isNotEmpty)
-                          _Info('Refund Mode', r.refundMode),
-                        if (r.reference.isNotEmpty)
-                          _Info('Reference ID', r.reference),
-                        _Info('Stock Handling', r.stockLabel),
-                      ],
-                    ),
-                  ),
-                  if (r.action == 'CASH_REFUND') ...[
-                    const SizedBox(height: 16),
-                    _Receipts(r.receipts),
-                  ],
+                  _Receipts(r.receipts),
                 ],
-              ),
+              ]),
             ),
     );
   }
@@ -1133,77 +1090,74 @@ class _Receipts extends StatelessWidget {
   final List<RefundReceipt> receipts;
 
   @override
-  Widget build(BuildContext context) => SectionCard(
+  Widget build(BuildContext context) => ViewSection(
     title: 'Return Receipts',
     icon: LucideIcons.receipt,
     child: receipts.isEmpty
         ? Text(
             'No refund receipt details are available for this return.',
-            style: AppText.sm.copyWith(color: Tone.muted),
+            style: AppText.xs.copyWith(color: Tone.muted),
           )
         : Column(
             children: [
               for (final (i, p) in receipts.indexed) ...[
-                if (i > 0) const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              p.receiptNumber.ifEmptyDash,
-                              style: AppText.sm.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: Tone.ink,
-                              ),
+                if (i > 0) const Divider(height: 20, color: Tone.hairline),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            p.receiptNumber.ifEmptyDash,
+                            style: AppText.sm.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: Tone.ink,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              [
-                                p.method.ifEmptyDash,
-                                if (p.entity.isNotEmpty) 'From ${p.entity}',
-                                if (p.reference.isNotEmpty)
-                                  'Ref ${p.reference}',
-                              ].join(' · '),
-                              style: AppText.xs.copyWith(color: Tone.muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        formatAmount(p.amount),
-                        style: AppText.sm.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: Tone.ink,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      if (p.receiptNumber.isNotEmpty)
-                        IconButton(
-                          tooltip: 'View Receipt ${p.receiptNumber}',
-                          icon: const Icon(
-                            LucideIcons.eye,
-                            size: 18,
-                            color: Tone.accent,
                           ),
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ReceiptViewScreen(
-                                receipt: (
-                                  id: p.receiptId ?? 0,
-                                  recordType: p.receiptType,
-                                  number: p.receiptNumber,
-                                ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              p.method.ifEmptyDash,
+                              if (p.entity.isNotEmpty) 'From ${p.entity}',
+                              if (p.reference.isNotEmpty) 'Ref ${p.reference}',
+                            ].join(' · '),
+                            style: AppText.xs.copyWith(color: Tone.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      formatAmount(p.amount),
+                      style: AppText.sm.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: Tone.ink,
+                        fontFeatures: tabular,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    if (p.receiptNumber.isNotEmpty)
+                      IconButton(
+                        tooltip: 'View Receipt ${p.receiptNumber}',
+                        icon: const Icon(
+                          LucideIcons.eye,
+                          size: 18,
+                          color: Tone.accent,
+                        ),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ReceiptViewScreen(
+                              receipt: (
+                                id: p.receiptId ?? 0,
+                                recordType: p.receiptType,
+                                number: p.receiptNumber,
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ],
             ],
@@ -1236,76 +1190,50 @@ class SupplierReturnScreen extends ConsumerWidget {
             )
           : AppRefresh(
               onRefresh: ref.read(supplierReturnDetail(id).notifier).load,
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  16,
-                  16,
-                  32 + MediaQuery.paddingOf(context).bottom,
+              child: _detailList(context, [
+                _HeroCard(
+                  number: r.number,
+                  status: _StatusBadge(r.status),
+                  name: r.vendorName.ifEmptyDash,
+                  who: Text(
+                    'Supplier',
+                    style: AppText.xs.copyWith(color: Tone.muted),
+                  ),
+                  facts: [
+                    ('RETURN DATE', LucideIcons.calendar, _day(r.date)),
+                    ('PICKUP DATE', LucideIcons.truck, _day(r.pickupDate)),
+                    (
+                      'SETTLEMENT',
+                      LucideIcons.wallet,
+                      statusWords(r.settlement),
+                    ),
+                    ('GRN', LucideIcons.clipboardList, 'GRN-${r.grnId}'),
+                    (
+                      'SUPPLIER INVOICE',
+                      LucideIcons.fileText,
+                      r.invoiceNo.ifEmptyDash,
+                    ),
+                  ],
+                  reason: r.reason,
+                  notes: r.notes,
+                  valueLabel: 'RETURN VALUE',
+                  value: formatAmount(r.amount),
+                  itemCount: r.itemCount,
                 ),
-                children: [
-                  _Head(
-                    number: r.number,
-                    status: _pill(statusWords(r.status), statusTone(r.status)),
-                    value: _ValueBox(
-                      'Return Value',
-                      formatAmount(r.amount),
-                      _violet,
+                const SizedBox(height: 16),
+                _Items([
+                  for (final it in r.items)
+                    _ItemCard(
+                      name: it.product,
+                      service: null,
+                      batch: it.batchNumber.ifEmptyDash,
+                      qty: it.quantity,
+                      unit: it.unitCost,
+                      amount: it.total,
+                      unitLabel: 'UNIT COST',
                     ),
-                    line: Text(
-                      [
-                        r.vendorName.ifEmptyDash,
-                        _day(r.date),
-                        'GRN-${r.grnId}',
-                        'Invoice ${r.invoiceNo.ifEmptyDash}',
-                      ].join(' · '),
-                      style: AppText.sm.copyWith(color: Tone.muted),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _Metrics([
-                    ('Supplier', r.vendorName.ifEmptyDash),
-                    ('Settlement', statusWords(r.settlement)),
-                    ('Items', '${r.itemCount}'),
-                    ('Pickup Date', _day(r.pickupDate)),
-                  ]),
-                  const SizedBox(height: 16),
-                  SectionCard(
-                    title: 'Returned Items',
-                    icon: LucideIcons.packageOpen,
-                    child: Column(
-                      children: [
-                        for (final (i, it) in r.items.indexed) ...[
-                          if (i > 0) const Divider(height: 1),
-                          _ItemRow(
-                            name: it.product,
-                            kind: null,
-                            batch: it.batchNumber.ifEmptyDash,
-                            qty: it.quantity,
-                            unit: it.unitCost,
-                            amount: it.total,
-                            unitLabel: 'cost',
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SectionCard(
-                    title: 'Notes',
-                    icon: LucideIcons.stickyNote,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _Info('Reason', r.reason.ifEmptyDash),
-                        _Info('Notes', r.notes.ifEmptyDash),
-                        _Info('Settlement', statusWords(r.settlement)),
-                        _Info('Status', statusWords(r.status)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ]),
+              ]),
             ),
     );
   }

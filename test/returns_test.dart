@@ -327,12 +327,12 @@ void main() {
     }
 
     await settle();
-    expect(find.text('Process Inward Returns From Clients'), findsOneWidget);
+    expect(find.text('Returns From Clients'), findsOneWidget);
     expect(find.text('Client → Clinic'), findsOneWidget);
     expect(find.text('Client Returning Items To Clinic'), findsOneWidget);
     expect(find.text('CR-5'), findsOneWidget);
     expect(find.text('REFUND AMT'), findsOneWidget);
-    expect(find.text('INV-79'), findsOneWidget);
+    expect(find.text('#INV-79'), findsOneWidget);
     expect(find.text('Cash Refund'), findsOneWidget);
 
     await tester.tap(find.text('New Sales Return'));
@@ -341,8 +341,8 @@ void main() {
     for (final t in [
       'Original Invoice',
       'Return Date',
-      'Total Refund to Client',
-      'Reason to Return',
+      'Total Refund To Client',
+      'Reason To Return',
       'Notes',
       'Refund',
       'Credit Note',

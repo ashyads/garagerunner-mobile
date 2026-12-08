@@ -49,7 +49,7 @@ void openInvoiceView(
 );
 
 const _red = Color(0xFFB42318);
-const _strip = Color(0xFFF8F9FB);
+const viewStrip = Color(0xFFF8F9FB);
 
 /// The web's checkout in view mode (`/invoices/{id}/view`) as a phone page:
 /// the visit, one card per billing entity with its lines, the recorded
@@ -274,7 +274,7 @@ class _VisitCard extends StatelessWidget {
               children: [
                 Expanded(
                   flex: 5,
-                  child: _Detail(
+                  child: ViewDetail(
                     label: 'VISIT DATE',
                     icon: LucideIcons.calendar,
                     value: inv.visitDate == null
@@ -285,7 +285,7 @@ class _VisitCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   flex: 4,
-                  child: _Detail(
+                  child: ViewDetail(
                     label: 'TIME',
                     icon: LucideIcons.clock3,
                     value: inv.visitTime == null
@@ -296,7 +296,7 @@ class _VisitCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   flex: 4,
-                  child: _Detail(
+                  child: ViewDetail(
                     label: 'CHANNEL',
                     icon: LucideIcons.radio,
                     value: inv.channel.isEmpty ? '—' : inv.channel,
@@ -338,7 +338,7 @@ class _VisitCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             decoration: const BoxDecoration(
-              color: _strip,
+              color: viewStrip,
               border: Border(top: BorderSide(color: Tone.hairline)),
             ),
             child: Row(
@@ -368,8 +368,13 @@ class _VisitCard extends StatelessWidget {
 
 /// A labelled read-only value in a grey box, like the web's disabled
 /// visit date, time and channel fields.
-class _Detail extends StatelessWidget {
-  const _Detail({required this.label, required this.value, this.icon});
+class ViewDetail extends StatelessWidget {
+  const ViewDetail({
+    super.key,
+    required this.label,
+    required this.value,
+    this.icon,
+  });
 
   final String label;
   final String value;
@@ -762,14 +767,14 @@ class _LineRow extends ConsumerWidget {
                     runSpacing: 6,
                     children: [
                       if (staff != null)
-                        _Tag(
+                        ViewTag(
                           icon: LucideIcons.userRound,
                           text: staff.name,
                           fg: const Color(0xFFB45309),
                           bg: const Color(0xFFFFFBEB),
                         ),
                       if (l.prepaid)
-                        const _Tag(
+                        const ViewTag(
                           icon: LucideIcons.zap,
                           text: 'Pre-paid in FurrCrew App',
                           fg: Color(0xFF4338CA),
@@ -790,7 +795,7 @@ class _LineRow extends ConsumerWidget {
                         for (final (label, value) in cells)
                           SizedBox(
                             width: w,
-                            child: _Cell(label: label, value: value),
+                            child: ViewCell(label: label, value: value),
                           ),
                       ],
                     );
@@ -803,7 +808,7 @@ class _LineRow extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             decoration: const BoxDecoration(
-              color: _strip,
+              color: viewStrip,
               border: Border(top: BorderSide(color: Tone.hairline)),
             ),
             child: Row(
@@ -857,8 +862,8 @@ class _LineRow extends ConsumerWidget {
 }
 
 /// A greyed, read-only field: label over its value.
-class _Cell extends StatelessWidget {
-  const _Cell({required this.label, required this.value});
+class ViewCell extends StatelessWidget {
+  const ViewCell({super.key, required this.label, required this.value});
 
   final String label;
   final String value;
@@ -898,8 +903,9 @@ class _Cell extends StatelessWidget {
   );
 }
 
-class _Tag extends StatelessWidget {
-  const _Tag({
+class ViewTag extends StatelessWidget {
+  const ViewTag({
+    super.key,
     required this.icon,
     required this.text,
     required this.fg,
@@ -1615,7 +1621,7 @@ class _StatusCard extends ConsumerWidget {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: _strip,
+            color: viewStrip,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: Tone.hairline),
           ),

@@ -283,7 +283,7 @@ class _ClientReturnBody extends ConsumerWidget {
               _gap,
               Row(
                 children: [
-                  Expanded(child: _note('Available for Refund/Credit Note')),
+                  Expanded(child: _note('Available For Refund/Credit Note')),
                   Text(
                     formatAmount(f.funding.totalAvailable),
                     style: AppText.sm.copyWith(
@@ -342,12 +342,15 @@ class _ClientReturnBody extends ConsumerWidget {
           icon: LucideIcons.messageSquareText,
           children: [
             AppDropdown<String>(
-              label: 'Reason to Return',
+              label: 'Reason To Return',
               required: true,
               hint: 'Select the reason',
               enabled: !f.disabled,
               value: f.reason.isEmpty ? null : f.reason,
-              options: [for (final r in clientReturnReasons) DropOption(r, r)],
+              options: [
+                for (final r in clientReturnReasons)
+                  DropOption(r, reasonLabel(r)),
+              ],
               onChanged: store.setReason,
             ),
             _gap,
@@ -376,14 +379,14 @@ class _ClientReturnBody extends ConsumerWidget {
             icon: LucideIcons.packageCheck,
             children: [
               OptionTile(
-                label: 'Re-Add Stock to Original Batch',
+                label: 'Re-Add Stock To Original Batch',
                 icon: LucideIcons.packagePlus,
                 selected: f.restockSellable,
                 onTap: () => store.setRestock(true),
               ),
               const SizedBox(height: 8),
               OptionTile(
-                label: 'Mark Products as Damaged',
+                label: 'Mark Products As Damaged',
                 icon: LucideIcons.packageX,
                 selected: !f.restockSellable,
                 onTap: () => store.setRestock(false),
@@ -702,7 +705,7 @@ class _ItemTile extends ConsumerWidget {
                 Expanded(
                   child: AppInput(
                     key: ValueKey('qty-${item.detailId}-${shown.batchId}'),
-                    label: 'Return Qty (of ${_qty(max)})',
+                    label: 'Return Qty (Of ${_qty(max)})',
                     numeric: true,
                     enabled: !f.disabled,
                     initialValue: shown.quantity,
@@ -715,7 +718,7 @@ class _ItemTile extends ConsumerWidget {
                     child: AppInput(
                       key: ValueKey('price-${item.detailId}'),
                       label:
-                          'Refund Price (of ${formatAmount(item.unitRefund)})',
+                          'Refund Price (Of ${formatAmount(item.unitRefund)})',
                       numeric: true,
                       prefixText: '₹ ',
                       enabled: !f.disabled && f.action != ReturnAction.noRefund,
@@ -771,7 +774,7 @@ class _TotalCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Total Refund to Client',
+                  'Total Refund To Client',
                   style: AppText.sm.copyWith(
                     fontWeight: FontWeight.w600,
                     color: Tone.ink,
@@ -1124,7 +1127,7 @@ void openSupplierReturnSheet(BuildContext context, WidgetRef ref) {
   final list = ref.read(returnsStore.notifier);
   showFormSheet<void>(
     context,
-    title: 'Return to Supplier',
+    title: 'Return To Supplier',
     subtitle: 'Clinic → Supplier · Outward stock return (RTV)',
     icon: LucideIcons.cornerUpRight,
     canvas: true,
@@ -1253,7 +1256,7 @@ class _SupplierReturnBody extends ConsumerWidget {
         ),
         _gap,
         FormCard(
-          title: 'Items Being Returned to Supplier',
+          title: 'Items Being Returned To Supplier',
           icon: LucideIcons.packageMinus,
           children: [
             _note(
@@ -1296,7 +1299,8 @@ class _SupplierReturnBody extends ConsumerWidget {
               value: f.reason,
               enabled: !f.saving,
               options: [
-                for (final r in supplierReturnReasons) DropOption(r, r),
+                for (final r in supplierReturnReasons)
+                  DropOption(r, reasonLabel(r)),
               ],
               onChanged: store.setReason,
             ),

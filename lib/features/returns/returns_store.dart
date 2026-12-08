@@ -1271,6 +1271,13 @@ final clientReturnForm =
 
 // ── New supplier return ─────────────────────────────────────────────────
 
+/// A reason as shown in the dropdown: every word capitalised. The value
+/// saved stays the web's own text.
+String reasonLabel(String reason) => reason
+    .split(' ')
+    .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
+    .join(' ');
+
 const supplierReturnReasons = [
   'Damaged on receipt',
   "Near expiry — won't sell through",
