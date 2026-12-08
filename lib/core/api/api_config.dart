@@ -1,12 +1,118 @@
-/// Where the app talks to. Same backend as the web portal.
+/// Where the app talks to, and every path it calls there. This file is the
+/// one place for base URLs and endpoints: API classes build requests from
+/// [Endpoints] and never spell out a path themselves.
+library;
+
+/// Base URLs. Same backend as the web portal.
 ///
 /// Point a build elsewhere with
 /// `--dart-define=API_BASE_URL=https://api.furrcrew.com`.
-class ApiConfig {
-  ApiConfig._();
-
+abstract final class ApiConfig {
   static const baseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'https://devapi.furrcrew.com',
   );
+}
+
+/// Every backend path the app uses, grouped by area. `ws` is the workspace
+/// id; other ids are ints or strings, whichever the caller holds.
+abstract final class Endpoints {
+  // ── Auth ──
+  static const csrf = '/api/auth/csrf';
+  static const refresh = '/api/auth/refresh';
+  static const loginPhone = '/api/auth/login/phone';
+  static const resendCode = '/api/auth/resend/code';
+  static const verifyCode = '/api/auth/verify/code';
+  static const me = '/api/auth/me';
+  static const logout = '/api/auth/logout';
+
+  /// Auth calls that must not trigger a token refresh on a 401.
+  static const noRefresh = {
+    csrf,
+    refresh,
+    loginPhone,
+    resendCode,
+    verifyCode,
+    logout,
+  };
+
+  // ── Public ──
+  static const masters = '/api/public/masters';
+
+  // ── Documents ──
+  static String document(Object id) => '/api/documents/$id';
+  static String documentPreview(Object id) => '/api/documents/$id/preview';
+
+  // ── Workspace ──
+  static String workspace(String ws) => '/api/workspaces/$ws';
+  static String workspacePrimary(String ws) => '${workspace(ws)}/primary';
+  static String members(String ws) => '${workspace(ws)}/members';
+  static String notificationsCount(String ws) =>
+      '${workspace(ws)}/notifications/count';
+  static String categories(String ws) => '${workspace(ws)}/categories';
+  static String services(String ws) => '${workspace(ws)}/services';
+  static String consentForms(String ws) => '${workspace(ws)}/consent-forms';
+  static String taxAccounts(String ws) => '${workspace(ws)}/tax-accounts';
+
+  // ── Calendar and appointments ──
+  static String events(String ws) => '${workspace(ws)}/events';
+  static String event(String ws, Object id) => '${events(ws)}/$id';
+  static String appointments(String ws) => '${workspace(ws)}/appointments';
+  static String checkAvailability(String ws) =>
+      '${appointments(ws)}/check-availability';
+  static String appointment(String ws, Object id) => '${appointments(ws)}/$id';
+  static String appointmentStatus(String ws, Object id) =>
+      '${appointment(ws, id)}/status';
+  static String appointmentUndoCheckin(String ws, Object id) =>
+      '${appointment(ws, id)}/undo-checkin';
+  static String appointmentVisitReopen(String ws, Object id) =>
+      '${appointment(ws, id)}/visit/reopen';
+  static String appointmentNotes(String ws, Object id) =>
+      '${appointment(ws, id)}/notes';
+  static String appointmentEdit(String ws, Object id) =>
+      '${appointment(ws, id)}/edit';
+  static String appointmentCheckout(String ws, Object id) =>
+      '${appointment(ws, id)}/checkout';
+
+  // ── Clients and pets ──
+  static String customers(String ws) => '${workspace(ws)}/customers';
+  static String customer(String ws, Object id) => '${customers(ws)}/$id';
+  static String customerStats(String ws, String type) =>
+      '${customers(ws)}/stats/$type';
+  static String customerDueInvoices(String ws, Object id) =>
+      '${customer(ws, id)}/due-invoices';
+  static String customerAdvanceBalance(String ws, Object id) =>
+      '/api/v1/workspaces/$ws/customers/$id/advances/balance';
+  static String pets(String ws, Object clientId) =>
+      '${customer(ws, clientId)}/pets';
+  static String pet(String ws, Object clientId, Object petId) =>
+      '${pets(ws, clientId)}/$petId';
+  static String petLifeStatus(String ws, Object clientId, Object petId) =>
+      '${pet(ws, clientId, petId)}/life-status';
+  static String petLifeStatusImpact(String ws, Object clientId, Object petId) =>
+      '${petLifeStatus(ws, clientId, petId)}/impact';
+  static String petMedicalAlerts(Object petId) =>
+      '/api/pets/services/$petId/medical-alerts';
+
+  // ── Invoices and receipts ──
+  static String invoices(String ws) => '${workspace(ws)}/invoices';
+  static String invoice(String ws, Object id) => '${invoices(ws)}/$id';
+  static String invoiceReceipts(String ws) => '${invoices(ws)}/receipts';
+  static String invoiceNullify(String ws, Object id) =>
+      '${invoice(ws, id)}/nullify';
+  static String invoiceNullifyPreview(String ws, Object id) =>
+      '${invoiceNullify(ws, id)}/preview';
+  static String voidAndReplacePayment(
+    String ws,
+    Object invoiceId,
+    Object paymentId,
+  ) => '${invoice(ws, invoiceId)}/payments/$paymentId/void-and-replace';
+  static String posReceipts(String ws) =>
+      '${workspace(ws)}/pos-receipts/management';
+
+  // ── Attendance ──
+  static String attendance(String ws) => '${workspace(ws)}/attendance';
+  static String attendanceCheckIn(String ws) => '${attendance(ws)}/check-in';
+  static String attendanceCheckOut(String ws, Object recordId) =>
+      '${attendance(ws)}/$recordId/check-out';
 }

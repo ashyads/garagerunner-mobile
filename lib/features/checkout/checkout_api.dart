@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_config.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 import '../appointments/appointments_api.dart' show AppointmentChannel;
@@ -13,12 +14,10 @@ class CheckoutApi {
 
   final ApiClient _api;
 
-  String _ws(String ws) => '/api/workspaces/$ws';
-
   /// `GET /appointments/{id}/checkout`: the booking as checkout needs it.
   Future<Map<String, dynamic>> appointment(String ws, int appointmentId) async {
     final res = _ok(
-      await _api.get('${_ws(ws)}/appointments/$appointmentId/checkout'),
+      await _api.get(Endpoints.appointmentCheckout(ws, appointmentId)),
     );
     final data = res['data'];
     if (data is! Map) throw const ApiException('Appointment not found.');
@@ -27,7 +26,7 @@ class CheckoutApi {
 
   /// Billing entities (`fetchTaxSetup`).
   Future<List<Ledger>> ledgers(String ws) async {
-    final res = await _api.get('${_ws(ws)}/tax-accounts');
+    final res = await _api.get(Endpoints.taxAccounts(ws));
     final m = _map(res);
     final data = m['data'];
     final list = data is Map
@@ -68,7 +67,7 @@ class CheckoutApi {
   Future<({List<PaymentMode> modes, int? furrcrew})> paymentModes() async {
     final res = _ok(
       await _api.post(
-        '/api/public/masters',
+        Endpoints.masters,
         data: {
           'data': ['Payment Mode'],
         },
@@ -102,7 +101,7 @@ class CheckoutApi {
 
   /// `POST /invoices` for an appointment. Returns the new invoice's id.
   Future<int?> createInvoice(String ws, Map<String, dynamic> body) async {
-    final res = _ok(await _api.post('${_ws(ws)}/invoices', data: body));
+    final res = _ok(await _api.post(Endpoints.invoices(ws), data: body));
     final data = res['data'];
     if (data is num) return data.toInt();
     final m = _map(data);
@@ -112,7 +111,7 @@ class CheckoutApi {
   /// The client's advance (credit) balance.
   Future<double> advance(String ws, int customerId) async {
     final res = await _api.get(
-      '/api/v1/workspaces/$ws/customers/$customerId/advances/balance',
+      Endpoints.customerAdvanceBalance(ws, customerId),
     );
     return _num(_map(_map(res)['data'])['balance']) ?? 0;
   }
@@ -120,7 +119,7 @@ class CheckoutApi {
   /// The client's unpaid earlier invoices.
   Future<List<DueInvoice>> dues(String ws, int customerId) async {
     final res = _ok(
-      await _api.get('${_ws(ws)}/customers/$customerId/due-invoices'),
+      await _api.get(Endpoints.customerDueInvoices(ws, customerId)),
     );
     return [
       for (final d in _maps(res['data']))

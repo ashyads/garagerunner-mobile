@@ -158,6 +158,7 @@ class InvoicesStore extends Notifier<InvoicesState> {
   /// Both tabs again, after an invoice changed.
   Future<void> reloadAll() async {
     await _load(InvoicesTab.invoices, 1);
+    if (!ref.mounted) return;
     if (state.receipts.page > 0) await _load(InvoicesTab.receipts, 1);
   }
 

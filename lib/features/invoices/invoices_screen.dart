@@ -21,6 +21,7 @@ import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart'
     show ClientAvatar, EmptyNote, PetChip, SectionCard, showFormSheet;
 import '../session/session_store.dart';
+import 'invoice_view_screen.dart' show openInvoiceView;
 import 'invoices_api.dart';
 import 'invoices_store.dart';
 
@@ -578,7 +579,7 @@ class InvoiceCard extends ConsumerWidget {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            _StatusBadge(r.status),
+                            InvoiceStatusBadge(r.status),
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -816,7 +817,7 @@ void _invoiceActions(BuildContext context, WidgetRef ref, InvoiceRow r) {
       MenuAction(
         'View Invoice',
         LucideIcons.eye,
-        () => _notYet(context, 'Invoice view'),
+        () => openInvoiceView(context, r.id, number: r.number),
       ),
       MenuAction(
         r.readOnly ? 'Invoice print preview' : 'Send / Share',
@@ -1410,8 +1411,8 @@ class ReceiptCard extends StatelessWidget {
 
 /// Status colours as the web's card: paid/generated green, refund red,
 /// draft grey, due amber, app payments purple.
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge(this.label);
+class InvoiceStatusBadge extends StatelessWidget {
+  const InvoiceStatusBadge(this.label, {super.key});
 
   final String label;
 

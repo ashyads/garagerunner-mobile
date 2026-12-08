@@ -1,0 +1,373 @@
+import 'dart:convert';
+
+import 'package:crew_mobile/core/api/api_client.dart';
+import 'package:crew_mobile/core/api/api_config.dart';
+import 'package:crew_mobile/core/storage/local_session.dart';
+import 'package:crew_mobile/core/theme/app_theme.dart';
+import 'package:crew_mobile/features/invoices/invoice_view_screen.dart';
+import 'package:crew_mobile/features/invoices/invoice_view_store.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'live_data_test.dart' show userJson;
+import 'support/fake_server.dart';
+
+Map<String, dynamic> invoiceJson({String status = 'Generated'}) => {
+  'id': 55,
+  'invoiceNumber': 'INV-2026-000123456',
+  'status': status,
+  'statusLabel': status == 'Nullified' ? 'Nullified' : 'Partially Paid',
+  'channel': 'WalkIn',
+  'issueDate': '2026-12-07 10:30:00',
+  'notes': 'Recheck in a week',
+  'customer': {'id': 2, 'name': 'meenakshi sundaram', 'phone': '9000000001'},
+  'pet': {
+    'id': 9,
+    'name': 'BRUNO',
+    'breed': {'name': 'bernese mountain dog'},
+    'species': 'DOG',
+  },
+  'meta': {'nullifyRemarks': 'Billed twice', 'lastInvoiceEditId': 4},
+  'flowStatus': {'canEdit': true},
+  'childInvoices': [
+    {
+      'id': 56,
+      'invoiceNumber': 'INV-56',
+      'balanceDue': 200,
+      'status': 'Pending',
+      'billingEntity': {'id': 30, 'legalName': 'Paws Pharmacy', 'isGst': true},
+    },
+    {
+      'id': 57,
+      'invoiceNumber': 'INV-57',
+      'balanceDue': 0,
+      'status': 'Completed',
+      'billingEntity': {'id': 31, 'tradeName': 'Paws Clinic'},
+    },
+  ],
+  'details': [
+    {
+      'id': 1,
+      'modelType': 'Service',
+      'name': 'general consultation',
+      'quantity': 2,
+      'unitPrice': 600,
+      'appliedDiscountScale': 10,
+      'discountType': 'PERCENTAGE',
+      'billingEntity': {'id': 31},
+      'meta': {'sacCode': '998314', 'teamMemberId': 7},
+    },
+    {
+      'id': 2,
+      'modelType': 'Product',
+      'name': 'Drontal Plus',
+      'quantity': 3,
+      'unitPrice': 100,
+      'appliedDiscountScale': 50,
+      'discountType': 'FIXED',
+      'taxRatePercent': 18,
+      'billingEntity': {'id': 30},
+      'meta': {'hsnCode': '3004'},
+    },
+  ],
+  'advanceApplications': [
+    {'id': 1, 'billingEntityId': 31, 'amount': 80},
+  ],
+  'payments': [
+    {
+      'id': 101,
+      'status': 'completed',
+      'amountPaid': 500,
+      'paymentSourceId': 5,
+      'paymentSourceNickname': 'Counter UPI',
+      'billingEntityId': 31,
+      'transactionReference': 'UTR123',
+      'collectionStrategy': 'SEPARATE',
+    },
+    {
+      'id': 102,
+      'status': 'voided',
+      'amountPaid': 50,
+      'paymentMode': 'Cash',
+      'billingEntityId': 30,
+    },
+    {
+      'id': 103,
+      'status': 'refunded',
+      'amountPaid': 40,
+      'paymentMethod': 'Cash Refund',
+    },
+    {
+      'id': 104,
+      'status': 'completed',
+      'amountPaid': -30,
+      'paymentMethod': 'Credit Note',
+    },
+    {
+      'id': 105,
+      'status': 'completed',
+      'amountPaid': 70,
+      'paymentSourceId': 6,
+      'collectionStrategy': 'COMBINED',
+      'receivingEntity': {'id': 30},
+      'allocations': [
+        {'billingEntityId': 30, 'amount': 30},
+        {'billingEntityId': 31, 'amount': 40},
+      ],
+    },
+  ],
+};
+
+Map<String, dynamic> taxAccountsJson() => {
+  'success': true,
+  'data': {
+    'accounts': [
+      {
+        'id': 30,
+        'legalName': 'Paws Pharmacy',
+        'isGst': true,
+        'paymentSources': [
+          {
+            'id': 6,
+            'paymentModeId': 2,
+            'nickname': 'Pharmacy UPI',
+            'paymentModeName': 'UPI',
+          },
+        ],
+      },
+      {
+        'id': 31,
+        'legalName': 'Paws Clinic',
+        'paymentSources': [
+          {
+            'id': 5,
+            'paymentModeId': 2,
+            'nickname': 'Counter UPI',
+            'paymentModeName': 'UPI',
+          },
+          {
+            'id': 8,
+            'paymentModeId': 1,
+            'nickname': 'Front Desk Cash',
+            'paymentModeName': 'Cash',
+          },
+          {
+            'id': 9,
+            'paymentModeId': 1,
+            'nickname': 'Old till',
+            'paymentModeName': 'Cash',
+            'isActive': false,
+          },
+        ],
+      },
+    ],
+  },
+};
+
+void main() {
+  test('an invoice reads entities, lines, payments and totals', () {
+    final v = invoiceViewFromJson(invoiceJson());
+
+    expect(v.number, 'INV-2026-000123456');
+    expect(v.clientName, 'Meenakshi Sundaram');
+    expect(v.petName, 'Bruno');
+    expect(v.petBreed, 'Bernese Mountain Dog');
+    expect(v.channel, 'Walk In');
+    expect(v.displayStatus, 'Partially Paid');
+    expect(v.nullified, isFalse);
+    expect(v.readOnly, isFalse);
+    expect(v.flowCanEdit, isTrue);
+    expect(v.hasEditHistory, isTrue);
+
+    final [pharmacy, clinic] = v.entities;
+    expect(pharmacy.name, 'Paws Pharmacy');
+    expect(pharmacy.isGst, isTrue);
+    expect(clinic.name, 'Paws Clinic');
+    expect(clinic.advanceApplied, 80);
+
+    // 2 × 600 less 10% = 1080; 3 × 100 less a fixed 50 = 250.
+    expect(v.linesOf(clinic).single.name, 'General Consultation');
+    expect(v.totalOf(clinic), 1080);
+    expect(v.discountOf(clinic), 120);
+    expect(v.totalOf(pharmacy), 250);
+    expect(v.linesOf(pharmacy).single.hsn, '3004');
+    expect(v.total, 1330);
+    expect(v.grandTotal, 1250);
+    expect(v.due, 200);
+
+    final [upi, cash, refund, credit, combined] = v.payments;
+    expect(upi.label, 'Counter UPI payment');
+    expect(upi.entityIds, {31});
+    expect(upi.reference, 'UTR123');
+    expect(cash.voided, isTrue);
+    expect(refund.label, 'Cash Refund');
+    expect(refund.amount, -40);
+    expect(credit.amount, 30);
+    expect(combined.combined, isTrue);
+    expect(combined.entityIds, {30, 31});
+  });
+
+  test('a nullified invoice is read-only with its reason', () {
+    final v = invoiceViewFromJson(invoiceJson(status: 'Nullified'));
+    expect(v.nullified, isTrue);
+    expect(v.readOnly, isTrue);
+    expect(v.displayStatus, 'Nullified');
+    expect(v.nullifyReason, 'Billed twice');
+  });
+
+  test('every child invoice nullified makes the invoice read-only', () {
+    final j = invoiceJson();
+    for (final c in j['childInvoices'] as List) {
+      (c as Map)['status'] = 'Nullified';
+    }
+    final v = invoiceViewFromJson(j);
+    expect(v.nullified, isFalse);
+    expect(v.readOnly, isTrue);
+  });
+
+  test('every endpoint lives in Endpoints', () {
+    expect(Endpoints.workspace('3'), '/api/workspaces/3');
+    expect(
+      Endpoints.voidAndReplacePayment('3', 55, 101),
+      '/api/workspaces/3/invoices/55/payments/101/void-and-replace',
+    );
+    expect(
+      Endpoints.petLifeStatusImpact('3', 2, 9),
+      '/api/workspaces/3/customers/2/pets/9/life-status/impact',
+    );
+    expect(
+      Endpoints.customerAdvanceBalance('3', 2),
+      '/api/v1/workspaces/3/customers/2/advances/balance',
+    );
+    expect(Endpoints.noRefresh, contains(Endpoints.refresh));
+  });
+
+  test('Correct source voids and replaces, then reloads', () async {
+    var loads = 0;
+    final server = FakeServer({
+      'GET /api/auth/csrf': csrf,
+      'GET /api/workspaces/3/invoices/55': (_) {
+        loads++;
+        return ok({'success': true, 'data': invoiceJson()});
+      },
+      'GET /api/workspaces/3/tax-accounts': (_) => ok(taxAccountsJson()),
+      'POST /api/workspaces/3/invoices/55/payments/101/void-and-replace': (_) =>
+          ok({'success': true}),
+    });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await LocalSession(prefs).save('9876543210', user: userJson());
+    final container = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        apiClientProvider.overrideWithValue(client(server)),
+      ],
+    );
+    addTearDown(container.dispose);
+    final provider = invoiceViewStore(55);
+    final sub = container.listen(provider, (_, _) {});
+    addTearDown(sub.close);
+
+    final store = container.read(provider.notifier);
+    await store.load();
+    final s = container.read(provider);
+    expect(s.error, isNull);
+    final upi = s.invoice!.payments.first;
+    // Only the active sources of the entity the payment went to.
+    expect([for (final x in s.sourcesFor(upi)) x.id], [5, 8]);
+    final combined = s.invoice!.payments.last;
+    expect([for (final x in s.sourcesFor(combined)) x.id], [6, 5, 8]);
+
+    expect(
+      await store.correctSource(upi, sourceId: 8, reason: '  '),
+      contains('correction reason'),
+    );
+    final before = loads;
+    final err = await store.correctSource(
+      upi,
+      sourceId: 8,
+      reason: ' Wrong till ',
+      reference: 'UTR999',
+    );
+    expect(err, isNull);
+    expect(loads, before + 1);
+
+    final sent = server.calls.singleWhere(
+      (c) => c.path.endsWith('/void-and-replace'),
+    );
+    expect(sent.method, 'POST');
+    final body = sent.data is String
+        ? jsonDecode(sent.data as String)
+        : sent.data;
+    expect(body, {
+      'paymentSourceId': 8,
+      'reason': 'Wrong till',
+      'transactionReference': 'UTR999',
+    });
+  });
+
+  testWidgets('the invoice view fits a phone', (tester) async {
+    tester.view.physicalSize = const Size(1084, 2412);
+    tester.view.devicePixelRatio = 2.8;
+    addTearDown(tester.view.reset);
+
+    final user = userJson(
+      permissions: ['invoices.manage.all', 'invoices.edit'],
+    );
+    final server = FakeServer({
+      'GET /api/auth/csrf': csrf,
+      'GET /api/auth/me': (_) => ok({'success': true, 'data': user}),
+      'GET /api/workspaces/3/invoices/55': (_) =>
+          ok({'success': true, 'data': invoiceJson()}),
+      'GET /api/workspaces/3/tax-accounts': (_) => ok(taxAccountsJson()),
+    });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await LocalSession(prefs).save('9876543210', user: user);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          apiClientProvider.overrideWithValue(client(server)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const InvoiceViewScreen(invoiceId: 55),
+        ),
+      ),
+    );
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      if (find.text('#INV-2026-000123456').evaluate().isNotEmpty) break;
+    }
+
+    //    expect(tester.takeException(), isNull);
+    expect(find.text('#INV-2026-000123456'), findsOneWidget);
+    expect(find.text('Paws Pharmacy'), findsOneWidget);
+    expect(find.text('General Consultation'), findsOneWidget);
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Payments'),
+      300,
+      scrollable: list,
+    );
+    await tester.drag(list, const Offset(0, -200));
+    await tester.pump();
+    // UPI (separate) and the combined payment can be corrected; voided,
+    // refunded and source-less ones can't.
+    expect(find.text('Correct source'), findsNWidgets(2));
+    await tester.scrollUntilVisible(
+      find.text('Edit Invoice'),
+      300,
+      scrollable: list,
+    );
+    expect(find.text('View edit history'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

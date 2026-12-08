@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_config.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 import '../../core/names.dart';
@@ -171,7 +172,7 @@ class InvoicesApi {
     DateTime? to,
   }) async {
     final res = await _api.get(
-      '/api/workspaces/$ws/invoices/receipts',
+      Endpoints.invoiceReceipts(ws),
       query: {
         'page': '${page > 0 ? page - 1 : 0}',
         'size': '$size',
@@ -198,8 +199,6 @@ class InvoicesApi {
 }
 
 extension InvoiceActionsApi on InvoicesApi {
-  String _ws(String ws) => '/api/workspaces/$ws';
-
   /// `fetchManagedReceipts` (the Receipts tab). [page] is 1-based.
   Future<({List<ReceiptRow> rows, int page, int lastPage, int total})> receipts(
     String ws, {
@@ -211,7 +210,7 @@ extension InvoiceActionsApi on InvoicesApi {
   }) async {
     final m = _map(
       await _api.get(
-        '${_ws(ws)}/pos-receipts/management',
+        Endpoints.posReceipts(ws),
         query: {
           'page': '${page > 0 ? page - 1 : 0}',
           'size': '$size',
@@ -240,7 +239,7 @@ extension InvoiceActionsApi on InvoicesApi {
   /// Discards a draft invoice (`deleteInvoice`).
   Future<void> deleteInvoice(String ws, int id) async {
     _check(
-      await _api.delete('${_ws(ws)}/invoices/$id'),
+      await _api.delete(Endpoints.invoice(ws, id)),
       'Failed to discard draft',
     );
   }
@@ -248,7 +247,7 @@ extension InvoiceActionsApi on InvoicesApi {
   /// The full invoice (`getInvoiceById`), raw.
   Future<Map<String, dynamic>> invoice(String ws, int id) async {
     final m = _check(
-      await _api.get('${_ws(ws)}/invoices/$id'),
+      await _api.get(Endpoints.invoice(ws, id)),
       'Failed to load invoice details',
     );
     return _map(m['data']);
@@ -256,7 +255,7 @@ extension InvoiceActionsApi on InvoicesApi {
 
   Future<NullifyPreview> nullifyPreview(String ws, int id) async {
     final m = _check(
-      await _api.get('${_ws(ws)}/invoices/$id/nullify/preview'),
+      await _api.get(Endpoints.invoiceNullifyPreview(ws, id)),
       'Could not load nullification details',
     );
     final d = m['data'] is Map ? _map(m['data']) : m;
@@ -284,8 +283,31 @@ extension InvoiceActionsApi on InvoicesApi {
   /// `confirmInvoiceNullification`.
   Future<void> nullify(String ws, int id, Map<String, dynamic> body) async {
     _check(
-      await _api.put('${_ws(ws)}/invoices/$id/nullify', data: body),
+      await _api.put(Endpoints.invoiceNullify(ws, id), data: body),
       'Could not nullify invoice',
+    );
+  }
+
+  /// `voidAndReplaceInvoicePayment`: voids a receipt and records the same
+  /// payment against another source.
+  Future<void> voidAndReplacePayment(
+    String ws,
+    int invoiceId,
+    int paymentId, {
+    required int paymentSourceId,
+    required String reason,
+    String reference = '',
+  }) async {
+    _check(
+      await _api.post(
+        Endpoints.voidAndReplacePayment(ws, invoiceId, paymentId),
+        data: {
+          'paymentSourceId': paymentSourceId,
+          'reason': reason,
+          if (reference.isNotEmpty) 'transactionReference': reference,
+        },
+      ),
+      'Unable to correct the payment receipt.',
     );
   }
 

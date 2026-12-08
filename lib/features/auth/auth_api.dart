@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_config.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/device_id.dart';
 import 'auth_user.dart';
@@ -30,18 +31,15 @@ class HttpAuthApi implements AuthApi {
 
   @override
   Future<void> requestCode(String phone) =>
-      _api.post('/api/auth/login/phone', data: _body(phone));
+      _api.post(Endpoints.loginPhone, data: _body(phone));
 
   @override
   Future<void> resendCode(String phone) =>
-      _api.post('/api/auth/resend/code', data: _body(phone));
+      _api.post(Endpoints.resendCode, data: _body(phone));
 
   @override
   Future<SignIn> verify(String phone, String code) async {
-    final res = await _api.post(
-      '/api/auth/verify/code',
-      data: _body(phone, code),
-    );
+    final res = await _api.post(Endpoints.verifyCode, data: _body(phone, code));
     final data = _data(res);
     final user = data['user'];
     if (user is! Map) {
@@ -55,12 +53,12 @@ class HttpAuthApi implements AuthApi {
 
   @override
   Future<AuthUser> me() async =>
-      AuthUser.fromJson(_data(await _api.get('/api/auth/me')));
+      AuthUser.fromJson(_data(await _api.get(Endpoints.me)));
 
   @override
   Future<void> logout() async {
     try {
-      await _api.post('/api/auth/logout');
+      await _api.post(Endpoints.logout);
     } on ApiException {
       // Signing out locally still works if the server call fails.
     } finally {

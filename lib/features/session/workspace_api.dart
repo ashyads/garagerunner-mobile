@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_config.dart';
 import '../../core/api/api_client.dart';
 import '../auth/auth_store.dart';
 
@@ -16,23 +17,25 @@ class WorkspaceApi {
   /// The workspace's "Logo" document, else the user's logo.
   Future<Uint8List?> logo(String workspaceId, String? userLogoId) async {
     try {
-      final res = await _api.get('/api/workspaces/$workspaceId');
+      final res = await _api.get(Endpoints.workspace(workspaceId));
       final data = res is Map ? res['data'] : null;
       final docs = data is Map ? data['documents'] : null;
       for (final d in (docs is List ? docs : const [])) {
         if (d is Map && '${d['name']}'.toLowerCase() == 'logo') {
-          return _api.bytes('/api/documents/${d['id']}/preview');
+          return _api.bytes(Endpoints.documentPreview(d['id']));
         }
       }
     } on ApiException {
       // Fall back to the user's logo.
     }
-    return userLogoId == null ? null : _api.bytes('/api/documents/$userLogoId');
+    return userLogoId == null
+        ? null
+        : _api.bytes(Endpoints.document(userLogoId));
   }
 
   /// Makes [workspaceId] the one the session works in.
   Future<void> setPrimary(String workspaceId) =>
-      _api.post('/api/workspaces/$workspaceId/primary');
+      _api.post(Endpoints.workspacePrimary(workspaceId));
 }
 
 final workspaceApiProvider = Provider<WorkspaceApi?>((ref) {

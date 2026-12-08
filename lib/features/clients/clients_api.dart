@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_config.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 import 'clients_store.dart';
@@ -48,7 +49,7 @@ class ClientsApi {
       null => (null, null),
     };
     final res = await _api.get(
-      '/api/workspaces/$workspaceId/customers',
+      Endpoints.customers(workspaceId),
       query: {
         'page': page,
         'size': size,
@@ -89,14 +90,11 @@ class ClientsApi {
 
   // ── Pets (the web's `customersApi` pet calls) ──────────
 
-  String _pets(String ws, int clientId) =>
-      '/api/workspaces/$ws/customers/$clientId/pets';
-
   /// Breeds, coat colours, pet sexes and Yes/No (`/api/public/masters`).
   Future<List<MasterType>> petMasters() async {
     final res = _ok(
       await _api.post(
-        '/api/public/masters',
+        Endpoints.masters,
         data: {
           'data': [
             for (final sp in petSpeciesApi) ...[
@@ -123,17 +121,17 @@ class ClientsApi {
   }
 
   Future<void> createPet(String ws, int clientId, Map<String, dynamic> body) =>
-      _api.post(_pets(ws, clientId), data: body).then(_ok);
+      _api.post(Endpoints.pets(ws, clientId), data: body).then(_ok);
 
   Future<void> updatePet(
     String ws,
     int clientId,
     int petId,
     Map<String, dynamic> body,
-  ) => _api.put('${_pets(ws, clientId)}/$petId', data: body).then(_ok);
+  ) => _api.put(Endpoints.pet(ws, clientId, petId), data: body).then(_ok);
 
   Future<void> deletePet(String ws, int clientId, int petId) =>
-      _api.delete('${_pets(ws, clientId)}/$petId').then(_ok);
+      _api.delete(Endpoints.pet(ws, clientId, petId)).then(_ok);
 
   /// What marking a pet deceased would cancel, and whether it may.
   Future<DeceasedImpact> deceasedImpact(
@@ -142,7 +140,7 @@ class ClientsApi {
     int petId,
   ) async {
     final res = _ok(
-      await _api.get('${_pets(ws, clientId)}/$petId/life-status/impact'),
+      await _api.get(Endpoints.petLifeStatusImpact(ws, clientId, petId)),
     );
     final d = _map(res['data']);
     return DeceasedImpact(
@@ -177,7 +175,7 @@ class ClientsApi {
     String? token,
   }) => _api
       .patch(
-        '${_pets(ws, clientId)}/$petId/life-status',
+        Endpoints.petLifeStatus(ws, clientId, petId),
         data: {
           'deceased': deceased,
           'dateOfPassing': deceased && on != null ? _ymd(on) : null,
@@ -227,7 +225,7 @@ class ClientsApi {
   }
 
   Future<Client> detail(String workspaceId, int id) async {
-    final res = await _api.get('/api/workspaces/$workspaceId/customers/$id');
+    final res = await _api.get(Endpoints.customer(workspaceId, id));
     final data = res is Map ? res['data'] : null;
     if (data is! Map) throw const ApiException('Client not found.');
     return clientFromJson(Map<String, dynamic>.from(data), detail: true);
@@ -236,7 +234,7 @@ class ClientsApi {
   /// Client groups (`categories?type=Customer`), shown as extra tabs.
   Future<List<ClientGroup>> groups(String workspaceId) async {
     final res = await _api.get(
-      '/api/workspaces/$workspaceId/categories',
+      Endpoints.categories(workspaceId),
       query: {'type': 'Customer'},
     );
     var data = res is Map ? res['data'] : res;
@@ -265,7 +263,7 @@ class ClientsApi {
       ClientStat.avgAppointments => 'AVG_APPOINTMENTS',
     };
     final res = await _api.get(
-      '/api/workspaces/$workspaceId/customers/stats/$type',
+      Endpoints.customerStats(workspaceId, type),
       query: stat == ClientStat.total
           ? null
           : {

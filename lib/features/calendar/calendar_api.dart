@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_config.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 import 'calendar_store.dart';
@@ -20,7 +21,7 @@ class CalendarApi {
     DateTime to,
   ) async {
     final res = await _api.get(
-      '/api/workspaces/$workspaceId/events',
+      Endpoints.events(workspaceId),
       query: {
         'startDate': _utc(from),
         'endDate': _utc(to),
@@ -32,7 +33,7 @@ class CalendarApi {
   }
 
   Future<List<StaffMember>> members(String workspaceId) async {
-    final res = await _api.get('/api/workspaces/$workspaceId/members');
+    final res = await _api.get(Endpoints.members(workspaceId));
     return [
       for (final m in _list(res))
         if (int.tryParse('${m['id']}') case final id?)
@@ -41,9 +42,7 @@ class CalendarApi {
   }
 
   Future<int> notificationCount(String workspaceId) async {
-    final res = await _api.get(
-      '/api/workspaces/$workspaceId/notifications/count',
-    );
+    final res = await _api.get(Endpoints.notificationsCount(workspaceId));
     final data = res is Map ? res['data'] : null;
     return data is num ? data.toInt() : 0;
   }

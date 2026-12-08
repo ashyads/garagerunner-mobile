@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_config.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 import '../calendar/calendar_api.dart' show bookingStatusOf, cleanText;
@@ -543,10 +544,8 @@ class AppointmentsApi {
 
   final ApiClient _api;
 
-  String _ws(String ws) => '/api/workspaces/$ws';
-
   Future<AppointmentDetail> detail(String ws, int eventId) async {
-    final res = _ok(await _api.get('${_ws(ws)}/events/$eventId'));
+    final res = _ok(await _api.get(Endpoints.event(ws, eventId)));
     final data = res['data'];
     if (data is! Map) throw const ApiException('Appointment not found.');
     return appointmentFromEvent(Map<String, dynamic>.from(data));
@@ -562,7 +561,7 @@ class AppointmentsApi {
   }) async {
     _ok(
       await _api.put(
-        '${_ws(ws)}/appointments/$appointmentId/status',
+        Endpoints.appointmentStatus(ws, appointmentId),
         data: {
           'status': status,
           if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
@@ -575,13 +574,13 @@ class AppointmentsApi {
   }
 
   Future<void> undoCheckIn(String ws, int appointmentId) async {
-    _ok(await _api.get('${_ws(ws)}/appointments/$appointmentId/undo-checkin'));
+    _ok(await _api.get(Endpoints.appointmentUndoCheckin(ws, appointmentId)));
   }
 
   Future<void> reopenVisit(String ws, int appointmentId) async {
     _ok(
       await _api.post(
-        '${_ws(ws)}/appointments/$appointmentId/visit/reopen',
+        Endpoints.appointmentVisitReopen(ws, appointmentId),
         data: {'remarks': 'Repoened Record Visit'},
       ),
     );
@@ -590,7 +589,7 @@ class AppointmentsApi {
   Future<void> saveNotes(String ws, int appointmentId, String notes) async {
     _ok(
       await _api.put(
-        '${_ws(ws)}/appointments/$appointmentId/notes',
+        Endpoints.appointmentNotes(ws, appointmentId),
         data: {'notes': notes},
       ),
     );
@@ -598,7 +597,7 @@ class AppointmentsApi {
 
   Future<List<ServiceItem>> services(String ws, {String search = ''}) async {
     final res = await _api.get(
-      '${_ws(ws)}/services',
+      Endpoints.services(ws),
       query: {
         if (search.trim().isNotEmpty) 'search': search.trim(),
         'size': 1000,
@@ -611,7 +610,7 @@ class AppointmentsApi {
   /// Members who can be booked; with [serviceId], those for that service.
   Future<List<TeamMember>> members(String ws, {int? serviceId}) async {
     final res = await _api.get(
-      '${_ws(ws)}/members',
+      Endpoints.members(ws),
       query: {'serviceId': ?serviceId},
     );
     return [
@@ -633,7 +632,7 @@ class AppointmentsApi {
   }
 
   Future<List<ConsentFormItem>> consentForms(String ws) async {
-    final res = await _api.get('${_ws(ws)}/consent-forms');
+    final res = await _api.get(Endpoints.consentForms(ws));
     return [
       for (final f in _maps(res is Map ? res['data'] : null))
         if (_int(f['id']) case final id?)
@@ -642,7 +641,7 @@ class AppointmentsApi {
   }
 
   Future<List<MedicalAlert>> medicalAlerts(int petId) async {
-    final res = await _api.get('/api/pets/services/$petId/medical-alerts');
+    final res = await _api.get(Endpoints.petMedicalAlerts(petId));
     final data = res is Map ? res['data'] : res;
     return [
       for (final a in _maps(data))
@@ -660,7 +659,7 @@ class AppointmentsApi {
     Map<String, dynamic> body,
   ) async {
     final res = _ok(
-      await _api.post('${_ws(ws)}/appointments/check-availability', data: body),
+      await _api.post(Endpoints.checkAvailability(ws), data: body),
     );
     final data = _map(res['data']);
     if (data['isAvailable'] != false) return null;
@@ -677,12 +676,12 @@ class AppointmentsApi {
   }
 
   Future<void> create(String ws, Map<String, dynamic> body) async {
-    _ok(await _api.post('${_ws(ws)}/appointments', data: body));
+    _ok(await _api.post(Endpoints.appointments(ws), data: body));
   }
 
   /// One appointment as the edit form needs it (`GET /appointments/{id}`).
   Future<EditableBooking> editable(String ws, int appointmentId) async {
-    final res = _ok(await _api.get('${_ws(ws)}/appointments/$appointmentId'));
+    final res = _ok(await _api.get(Endpoints.appointment(ws, appointmentId)));
     final data = res['data'];
     if (data is! Map) throw const ApiException('Appointment not found.');
     return editableFromJson(Map<String, dynamic>.from(data));
@@ -695,10 +694,7 @@ class AppointmentsApi {
     Map<String, dynamic> body,
   ) async {
     _ok(
-      await _api.post(
-        '${_ws(ws)}/appointments/$appointmentId/edit',
-        data: body,
-      ),
+      await _api.post(Endpoints.appointmentEdit(ws, appointmentId), data: body),
     );
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_config.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
 
@@ -27,7 +28,7 @@ class AttendanceApi {
   Future<AttendanceRecord?> today(String workspaceId) async {
     final day = apiDate(DateTime.now());
     final res = await _api.get(
-      '/api/workspaces/$workspaceId/attendance',
+      Endpoints.attendance(workspaceId),
       query: {'startDate': day, 'endDate': day},
     );
     final data = res is Map ? res['data'] : null;
@@ -45,12 +46,12 @@ class AttendanceApi {
   }
 
   Future<void> checkIn(String workspaceId) => _api.post(
-    '/api/workspaces/$workspaceId/attendance/check-in',
+    Endpoints.attendanceCheckIn(workspaceId),
     data: {'checkIn': DateTime.now().toUtc().toIso8601String()},
   );
 
   Future<void> checkOut(String workspaceId, int recordId) => _api.post(
-    '/api/workspaces/$workspaceId/attendance/$recordId/check-out',
+    Endpoints.attendanceCheckOut(workspaceId, recordId),
     data: {'checkOut': DateTime.now().toUtc().toIso8601String()},
   );
 }

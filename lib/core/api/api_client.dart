@@ -6,6 +6,8 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'api_config.dart';
+
 /// A failed API call, with the message to show the user.
 class ApiException implements Exception {
   const ApiException(this.message, {this.status, this.fields = const {}});
@@ -62,17 +64,6 @@ class ApiClient {
 
   Future<void>? _csrfLoading;
   Future<bool>? _refreshing;
-
-  /// Calls that must not trigger a refresh: they run before there is a
-  /// session, or are the refresh itself.
-  static const _noRefresh = {
-    '/api/auth/csrf',
-    '/api/auth/refresh',
-    '/api/auth/login/phone',
-    '/api/auth/resend/code',
-    '/api/auth/verify/code',
-    '/api/auth/logout',
-  };
 
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
       _send('GET', path, query: query);
@@ -131,7 +122,7 @@ class ApiClient {
     );
     final status = res.statusCode ?? 0;
 
-    if (status == 401 && retry && !_noRefresh.contains(path)) {
+    if (status == 401 && retry && !Endpoints.noRefresh.contains(path)) {
       if (await _refresh()) {
         return _send(method, path, data: data, query: query, retry: false);
       }
@@ -181,7 +172,7 @@ class ApiClient {
 
   Future<void> _loadCsrf() async {
     try {
-      await _dio.get<dynamic>('/api/auth/csrf');
+      await _dio.get<dynamic>(Endpoints.csrf);
     } on DioException {
       // The real call will report the network problem.
     }
@@ -203,7 +194,7 @@ class ApiClient {
     final token = await _cookie('XSRF-TOKEN');
     try {
       final res = await _dio.post<dynamic>(
-        '/api/auth/refresh',
+        Endpoints.refresh,
         options: Options(headers: {'X-XSRF-TOKEN': ?token}),
       );
       final s = res.statusCode ?? 0;
