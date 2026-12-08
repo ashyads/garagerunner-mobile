@@ -817,13 +817,23 @@ void openAddToGroupSheet(
     title: 'Add to Group',
     tall: false,
     primary: 'Add',
-    onSubmit: () {
-      final groups = ref.read(draftStore(id))['groups'] as Set<int>;
+    onSubmit: () async {
+      final d = ref.read(draftStore(id));
+      final groups = d['groups'] as Set<int>;
       if (groups.isEmpty) {
         draft.set('_error', 'Pick at least one group.');
         return;
       }
-      ref.read(clientsStore.notifier).addToGroups(clientIds, groups);
+      if (d['_busy'] == true) return;
+      draft.setAll({'_busy': true, '_error': null});
+      final err = await ref
+          .read(clientsStore.notifier)
+          .addToGroups(clientIds, groups);
+      if (!context.mounted) return;
+      if (err != null) {
+        draft.setAll({'_busy': false, '_error': err});
+        return;
+      }
       Navigator.of(context).pop();
     },
     body: (sheet) => Consumer(
@@ -835,6 +845,11 @@ void openAddToGroupSheet(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             FormError(d['_error'] as String?),
+            if (d['_busy'] == true)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
             Text(
               'Adding ${clientIds.length} client'
               '${clientIds.length == 1 ? '' : 's'} to:',
@@ -918,8 +933,12 @@ void openGroupForm(
       'members': group == null
           ? {...initialMembers}
           : {
-              for (final c in s.clients)
-                if (c.groupIds.contains(group.id)) c.id,
+              // The server's member list when it has one, else whoever
+              // in the list is tagged with the group.
+              ...?group.members,
+              if (group.members == null)
+                for (final c in s.clients)
+                  if (c.groupIds.contains(group.id)) c.id,
             },
       'q': '',
     });
@@ -940,26 +959,41 @@ void openGroupForm(
                     'list.',
               );
               if (!ok || !context.mounted) return;
-              ref.read(clientsStore.notifier).deleteGroup(group.id);
+              draft.setAll({'_busy': true, '_error': null});
+              final err = await ref
+                  .read(clientsStore.notifier)
+                  .deleteGroup(group.id);
+              if (!context.mounted) return;
+              if (err != null) {
+                draft.setAll({'_busy': false, '_error': err});
+                return;
+              }
               Navigator.of(context).pop();
             },
           ),
     primary: group == null ? 'Create Group' : 'Save',
-    onSubmit: () {
+    onSubmit: () async {
       final d = ref.read(draftStore(id));
       final name = _s(d, 'name').trim();
       if (name.isEmpty) {
         draft.set('_error', 'Group name is required.');
         return;
       }
-      final gid = ref
+      if (d['_busy'] == true) return;
+      draft.setAll({'_busy': true, '_error': null});
+      final (gid, err) = await ref
           .read(clientsStore.notifier)
           .saveGroup(
             id: group?.id,
             name: name,
             members: d['members'] as Set<int>,
           );
-      ref.read(clientsStore.notifier).setGroupTab(gid);
+      if (!context.mounted) return;
+      if (err != null) {
+        draft.setAll({'_busy': false, '_error': err});
+        return;
+      }
+      if (gid != null) ref.read(clientsStore.notifier).setGroupTab(gid);
       Navigator.of(context).pop();
     },
     body: (_) => Consumer(
@@ -981,6 +1015,11 @@ void openGroupForm(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             FormError(d['_error'] as String?),
+            if (d['_busy'] == true)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
             AppInput(
               label: 'Group Name',
               required: true,

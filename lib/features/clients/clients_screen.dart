@@ -201,9 +201,9 @@ class _SelectionHeader extends ConsumerWidget {
                 message:
                     'Are you sure you want to delete ${ids.length} client(s)?',
               );
-              if (ok) {
-                store.deleteClients(ids);
-              }
+              if (!ok) return;
+              final err = await store.deleteClients(ids);
+              if (context.mounted) showFailure(context, err);
             },
             icon: const Icon(LucideIcons.trash2, color: Color(0xFFFDA4AF)),
           ),
@@ -1121,20 +1121,15 @@ void clientActions(BuildContext context, WidgetRef ref, Client c) {
         LucideIcons.wallet,
         () => openAdvanceSheet(context, ref, c.id),
       ),
-      MenuAction(
-        c.isPriority ? 'Remove Priority' : 'Mark as Priority',
-        LucideIcons.flag,
-        () => ref.read(clientsStore.notifier).togglePriority(c.id),
-      ),
       MenuAction('Delete Client', LucideIcons.trash2, () async {
         final ok = await confirmAction(
           context,
           title: 'Delete Clients',
           message: 'Are you sure you want to delete 1 client(s)?',
         );
-        if (ok) {
-          ref.read(clientsStore.notifier).deleteClients({c.id});
-        }
+        if (!ok) return;
+        final err = await ref.read(clientsStore.notifier).deleteClients({c.id});
+        if (context.mounted) showFailure(context, err);
       }, danger: true),
     ],
   );

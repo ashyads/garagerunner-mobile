@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,10 +54,19 @@ enum ClientType { clinic, furrcrew }
 // ── Models ───────────────────────────────────────────────────────────────
 
 class ClientGroup {
-  const ClientGroup({required this.id, required this.name, this.color});
+  const ClientGroup({
+    required this.id,
+    required this.name,
+    this.color,
+    this.members,
+  });
   final int id;
   final String name;
   final Color? color;
+
+  /// Client ids from the server (`entityIds`); null for local groups,
+  /// whose members are read off the clients.
+  final Set<int>? members;
 }
 
 class Address {
@@ -1006,10 +1016,38 @@ class ClientsStore extends Notifier<ClientsState> {
         clients: [for (final c in state.clients) c.id == id ? change(c) : c],
       );
 
-  void deleteClients(Set<int> ids) => state = state.copyWith(
-    clients: state.clients.where((c) => !ids.contains(c.id)).toList(),
-    selected: {},
-  );
+  /// Runs [call] on the server when live. Returns its error message, or
+  /// null when it worked (or there is no server).
+  Future<String?> _remote(
+    Future<void> Function(ClientsApi api, String ws) call,
+  ) async {
+    final api = _api, ws = _workspaceId;
+    if (!state.remote || api == null || ws == null) return null;
+    try {
+      await call(api, ws);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// Deletes clients on the server, then drops them from the list and
+  /// refreshes the totals. Returns the error message, or null.
+  Future<String?> deleteClients(Set<int> ids) async {
+    final err = await _remote((api, ws) => api.deleteClients(ws, ids));
+    if (err != null || !ref.mounted) return err;
+    state = state.copyWith(
+      clients: state.clients.where((c) => !ids.contains(c.id)).toList(),
+      selected: {},
+      total: state.remote ? math.max(0, state.total - ids.length) : null,
+    );
+    if (state.remote) {
+      for (final st in ClientStat.values) {
+        _loadStat(st);
+      }
+    }
+    return null;
+  }
 
   /// Create (when [id] is null) or edit a client. Returns the client id.
   int saveClient({
@@ -1057,14 +1095,22 @@ class ClientsStore extends Notifier<ClientsState> {
     return newId;
   }
 
-  void setNote(int id, String note) =>
-      _update(id, (c) => c.copyWith(note: note));
-
-  void togglePriority(int id) =>
-      _update(id, (c) => c.copyWith(isPriority: !c.isPriority));
+  /// Saves the internal note. Returns the error message, or null.
+  Future<String?> setNote(int id, String note) async {
+    final err = await _remote((api, ws) => api.setNote(ws, id, note));
+    if (err == null && ref.mounted) _update(id, (c) => c.copyWith(note: note));
+    return err;
+  }
 
   // Groups
-  void addToGroups(Set<int> clientIds, Set<int> groupIds) {
+  /// Adds each client to the groups (one call per client, like the web).
+  Future<String?> addToGroups(Set<int> clientIds, Set<int> groupIds) async {
+    final err = await _remote(
+      (api, ws) => Future.wait([
+        for (final id in clientIds) api.addToGroups(ws, id, groupIds),
+      ]),
+    );
+    if (err != null || !ref.mounted) return err;
     state = state.copyWith(
       clients: [
         for (final c in state.clients)
@@ -1072,18 +1118,55 @@ class ClientsStore extends Notifier<ClientsState> {
               ? c.copyWith(groupIds: {...c.groupIds, ...groupIds})
               : c,
       ],
+      groups: [
+        for (final g in state.groups)
+          groupIds.contains(g.id) && g.members != null
+              ? ClientGroup(
+                  id: g.id,
+                  name: g.name,
+                  color: g.color,
+                  members: {...g.members!, ...clientIds},
+                )
+              : g,
+      ],
       selected: {},
     );
+    return null;
   }
 
-  /// Create or rename a group and set its members. Returns its id.
-  int saveGroup({int? id, required String name, required Set<int> members}) {
-    final gid = id ?? _nextId++;
+  /// Create or rename a group and set its members. Returns its id, or
+  /// the error message.
+  Future<(int?, String?)> saveGroup({
+    int? id,
+    required String name,
+    required Set<int> members,
+  }) async {
+    int? savedId = id;
+    final err = await _remote((api, ws) async {
+      savedId = await api.saveGroup(ws, id: id, name: name, members: members);
+    });
+    if (err != null || !ref.mounted) return (null, err);
+    final gid = savedId ?? _nextId++;
+    final remote = state.remote;
     final groups = id == null
-        ? [...state.groups, ClientGroup(id: gid, name: name)]
+        ? [
+            ...state.groups,
+            ClientGroup(
+              id: gid,
+              name: name,
+              members: remote ? {...members} : null,
+            ),
+          ]
         : [
             for (final g in state.groups)
-              g.id == id ? ClientGroup(id: id, name: name, color: g.color) : g,
+              g.id == id
+                  ? ClientGroup(
+                      id: id,
+                      name: name,
+                      color: g.color,
+                      members: remote ? {...members} : null,
+                    )
+                  : g,
           ];
     state = state.copyWith(
       groups: groups,
@@ -1094,10 +1177,14 @@ class ClientsStore extends Notifier<ClientsState> {
               : c.copyWith(groupIds: {...c.groupIds}..remove(gid)),
       ],
     );
-    return gid;
+    return (gid, null);
   }
 
-  void deleteGroup(int id) {
+  /// Deletes a group; its clients stay. Returns the error message, or null.
+  Future<String?> deleteGroup(int id) async {
+    final err = await _remote((api, ws) => api.deleteGroup(ws, id));
+    if (err != null || !ref.mounted) return err;
+    final wasShown = state.groupId == id;
     state = state.copyWith(
       groups: state.groups.where((g) => g.id != id).toList(),
       clients: [
@@ -1107,6 +1194,8 @@ class ClientsStore extends Notifier<ClientsState> {
       tab: ClientTab.all,
       clearGroup: true,
     );
+    if (wasShown && state.remote) reload();
+    return null;
   }
 
   // Advance (`AddAdvanceDrawer`): optional clearances settle due invoices.

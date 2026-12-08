@@ -1208,3 +1208,11 @@ class OptionTile extends StatelessWidget {
     ),
   );
 }
+
+/// Says why a server action failed; nothing is shown when it worked.
+void showFailure(BuildContext context, String? error) {
+  if (error == null || !context.mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(error)));
+}

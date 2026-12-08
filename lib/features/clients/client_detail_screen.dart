@@ -424,11 +424,6 @@ void _moreActions(BuildContext context, WidgetRef ref, Client c) {
         () => openClearDuesSheet(context, ref, c.id),
         hint: c.due > 0 ? '${rupees(c.due)} outstanding' : 'Nothing due',
       ),
-      MenuAction(
-        c.isPriority ? 'Remove Priority' : 'Mark as Priority',
-        LucideIcons.flag,
-        () => ref.read(clientsStore.notifier).togglePriority(c.id),
-      ),
       MenuAction('Delete Client', LucideIcons.trash2, () async {
         final ok = await confirmAction(
           context,
@@ -436,8 +431,10 @@ void _moreActions(BuildContext context, WidgetRef ref, Client c) {
           message: '${c.name} and their pets will be removed.',
         );
         if (!ok || !context.mounted) return;
+        final err = await ref.read(clientsStore.notifier).deleteClients({c.id});
+        if (!context.mounted) return;
+        if (err != null) return showFailure(context, err);
         Navigator.of(context).pop();
-        ref.read(clientsStore.notifier).deleteClients({c.id});
       }, danger: true),
     ],
   );
@@ -1044,12 +1041,23 @@ class _NoteCard extends ConsumerWidget {
                       child: AppButton.positive(
                         label: 'Save Note',
                         expand: true,
-                        onPressed: () {
-                          ref
-                              .read(clientsStore.notifier)
-                              .setNote(client.id, (d['text'] as String?) ?? '');
-                          draft.reset();
-                        },
+                        onPressed: d['_busy'] == true
+                            ? null
+                            : () async {
+                                draft.set('_busy', true);
+                                final err = await ref
+                                    .read(clientsStore.notifier)
+                                    .setNote(
+                                      client.id,
+                                      (d['text'] as String?) ?? '',
+                                    );
+                                if (!context.mounted) return;
+                                if (err != null) {
+                                  draft.set('_busy', false);
+                                  return showFailure(context, err);
+                                }
+                                draft.reset();
+                              },
                       ),
                     ),
                   ],

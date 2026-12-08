@@ -611,8 +611,8 @@ class CalendarStore extends Notifier<CalendarState> {
     return null;
   }
 
-  /// Local only until the booking status API is wired (next phase): a
-  /// refresh brings back the server's status.
+  /// Mirrors a status the appointment screen already saved on the
+  /// server, so the calendar updates without a refetch.
   void setStatus(int bookingId, BookingStatus status) => state = state.copyWith(
     bookings: [
       for (final b in state.bookings)

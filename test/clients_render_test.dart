@@ -82,7 +82,7 @@ void main() {
     store.toggleSelect(102);
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
-    store.addToGroups(c.read(clientsStore).selected, {2});
+    await store.addToGroups(c.read(clientsStore).selected, {2});
     expect(c.read(clientsStore).byId(101)!.groupIds.contains(2), isTrue);
 
     store.loadMore();

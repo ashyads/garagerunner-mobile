@@ -284,6 +284,50 @@ class ClientsApi {
     return clientFromJson(Map<String, dynamic>.from(data), detail: true);
   }
 
+  /// Deletes clients (`deleteCustomer`): the web sends several ids
+  /// comma-separated in one call.
+  Future<void> deleteClients(String ws, Iterable<int> ids) =>
+      _api.delete(Endpoints.customer(ws, ids.join(',')));
+
+  /// The client's internal note (`updateCustomerMeta`).
+  Future<void> setNote(String ws, int id, String note) => _api.put(
+    '${Endpoints.customer(ws, id)}/meta',
+    data: {'internalNotes': note},
+  );
+
+  /// Adds one client to groups (`addCustomerToGroup`).
+  Future<void> addToGroups(String ws, int clientId, Iterable<int> groupIds) =>
+      _api.post(
+        '${Endpoints.customer(ws, clientId)}/add-to-group',
+        data: {
+          'entityIds': [...groupIds],
+        },
+      );
+
+  /// Creates ([id] null) or updates a client group with its members
+  /// (`createCategory` / `updateCategory`). Returns the group id.
+  Future<int?> saveGroup(
+    String ws, {
+    int? id,
+    required String name,
+    required Iterable<int> members,
+  }) async {
+    final body = {
+      'name': name,
+      'type': 'Customer',
+      'color': null,
+      'entityIds': [...members],
+    };
+    final res = id == null
+        ? await _api.post(Endpoints.categories(ws), data: body)
+        : await _api.put('${Endpoints.categories(ws)}/$id', data: body);
+    final data = res is Map ? (res['data'] ?? res) : null;
+    return id ?? (data is Map ? _int(data['id']) : null);
+  }
+
+  Future<void> deleteGroup(String ws, int id) =>
+      _api.delete('${Endpoints.categories(ws)}/$id');
+
   /// Client groups (`categories?type=Customer`), shown as extra tabs.
   Future<List<ClientGroup>> groups(String workspaceId) async {
     final res = await _api.get(
@@ -299,6 +343,7 @@ class ClientsApi {
             id: id,
             name: '${g['name'] ?? ''}',
             color: _color(g['color']),
+            members: _groupMembers(g),
           ),
     ];
   }
@@ -379,7 +424,11 @@ Client clientFromJson(Map<String, dynamic> j, {required bool detail}) {
     upcoming: _int(booking['upcomingBookings']) ?? 0,
     cancelled: _int(booking['cancelledBookings']) ?? 0,
     noShows: _int(booking['noShowBookings']) ?? 0,
-    note: _text(j['notes']),
+    // The web shows and saves the internal note in `meta`.
+    note: _text(
+      (j['meta'] is Map ? (j['meta'] as Map)['internalNotes'] : null) ??
+          j['notes'],
+    ),
     pets: [for (final p in _maps(j['pets'])) petFromJson(p)],
     addresses: [for (final a in _maps(j['addresses'])) _address(a)],
     dueAmount: _maybeNum(j['dueAmount'] ?? booking['dueAmount']),
@@ -574,6 +623,15 @@ double _num(Object? v) => _maybeNum(v) ?? 0;
 String _text(Object? v) => v == null ? '' : '$v'.trim();
 
 String _named(Object? v) => v is Map ? _text(v['name']) : _text(v);
+
+/// A group's client ids (`entityIds`, or `meta.entityIds`); null when
+/// the list doesn't say.
+Set<int>? _groupMembers(Map<String, dynamic> g) {
+  final meta = g['meta'] is Map ? g['meta'] as Map : const {};
+  final ids = g['entityIds'] ?? meta['entityIds'];
+  if (ids is! List) return null;
+  return {for (final e in ids) ?_int(e)};
+}
 
 Color? _color(Object? v) {
   final hex = '${v ?? ''}'.replaceFirst('#', '');
