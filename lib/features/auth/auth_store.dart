@@ -241,6 +241,10 @@ class AuthStore extends Notifier<AuthState> {
         user: signIn.user,
         resendIn: 0,
       );
+      // The sign-in reply can leave out the workspace's permissions and
+      // plan features, which decide the menu: fetch the full profile now,
+      // as a restart would.
+      unawaited(_reloadUser());
     } on ApiException catch (e) {
       state = state.copyWith(
         busy: false,
