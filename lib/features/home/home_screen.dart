@@ -751,6 +751,14 @@ class _UpNextCard extends ConsumerWidget {
           Row(
             children: [
               Expanded(
+                child: AppButton.negative(
+                  label: 'View Details',
+                  expand: true,
+                  onPressed: () => openAppointment(context, b.id),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
                 child: inClinic
                     ? AppButton.positive(
                         label: 'Checkout',
@@ -766,14 +774,6 @@ class _UpNextCard extends ConsumerWidget {
                         onPressed: () =>
                             checkInFromCalendar(context, ref, b.id),
                       ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: AppButton.negative(
-                  label: 'View Details',
-                  expand: true,
-                  onPressed: () => openAppointment(context, b.id),
-                ),
               ),
             ],
           ),

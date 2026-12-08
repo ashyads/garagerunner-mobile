@@ -1033,6 +1033,14 @@ class _NoteCard extends ConsumerWidget {
                 Row(
                   children: [
                     Expanded(
+                      child: AppButton.negative(
+                        label: 'Cancel',
+                        expand: true,
+                        onPressed: () => draft.reset(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
                       child: AppButton.positive(
                         label: 'Save Note',
                         expand: true,
@@ -1042,14 +1050,6 @@ class _NoteCard extends ConsumerWidget {
                               .setNote(client.id, (d['text'] as String?) ?? '');
                           draft.reset();
                         },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: AppButton.negative(
-                        label: 'Cancel',
-                        expand: true,
-                        onPressed: () => draft.reset(),
                       ),
                     ),
                   ],

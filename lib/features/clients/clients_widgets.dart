@@ -515,6 +515,7 @@ class EmptyNote extends StatelessWidget {
 }
 
 /// Confirmation dialog (`ConfirmationDialog`): neutral Cancel, red action.
+/// A destructive action sits left of Cancel; any other sits right.
 Future<bool> confirmAction(
   BuildContext context, {
   required String title,
@@ -541,9 +542,16 @@ Future<bool> confirmAction(
       ),
       actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       actions: [
-        Row(
-          children: [
-            Expanded(
+        Builder(
+          builder: (_) {
+            final cancel = Expanded(
+              child: AppButton.negative(
+                label: 'Cancel',
+                expand: true,
+                onPressed: () => Navigator.of(d).pop(false),
+              ),
+            );
+            final act = Expanded(
               child: danger
                   ? _DangerButton(
                       label: confirm,
@@ -554,16 +562,15 @@ Future<bool> confirmAction(
                       expand: true,
                       onPressed: () => Navigator.of(d).pop(true),
                     ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: AppButton.negative(
-                label: 'Cancel',
-                expand: true,
-                onPressed: () => Navigator.of(d).pop(false),
-              ),
-            ),
-          ],
+            );
+            // The action we want taken sits on the right; a destructive
+            // one (Delete) sits on the left as a deliberate small hurdle.
+            return Row(
+              children: danger
+                  ? [act, const SizedBox(width: 10), cancel]
+                  : [cancel, const SizedBox(width: 10), act],
+            );
+          },
         ),
       ],
     ),
@@ -802,18 +809,18 @@ class _FormSheetActions extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        child: _SubmitButton(
-          label: primary,
-          canSubmit: canSubmit,
-          onSubmit: onSubmit,
-        ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
         child: AppButton.negative(
           label: 'Cancel',
           expand: true,
           onPressed: () => Navigator.of(sheet).pop(),
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: _SubmitButton(
+          label: primary,
+          canSubmit: canSubmit,
+          onSubmit: onSubmit,
         ),
       ),
     ],
@@ -1078,4 +1085,126 @@ class MiniIconButton extends StatelessWidget {
     );
     return tooltip == null ? b : Tooltip(message: tooltip!, child: b);
   }
+}
+
+/// Red error banner at the top of a form sheet.
+class FormError extends StatelessWidget {
+  const FormError(this.message, {super.key});
+
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    if (message == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.red50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFECACA)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            LucideIcons.circleAlert,
+            size: 16,
+            color: AppColors.red500,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message!,
+              style: AppText.sm.copyWith(color: const Color(0xFFB91C1C)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Selectable row in a form sheet (radio-style): icon or [leading], label,
+/// optional [subtitle], and a check circle.
+class OptionTile extends StatelessWidget {
+  const OptionTile({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+    this.leading,
+    this.subtitle,
+  });
+
+  final String label;
+  final IconData? icon;
+  final Widget? leading;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+    duration: const Duration(milliseconds: 160),
+    decoration: BoxDecoration(
+      color: selected ? Tone.selectedWash : Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(
+        color: selected ? Tone.accent : Tone.hairline,
+        width: selected ? 1.5 : 1,
+      ),
+    ),
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              ?leading,
+              if (leading == null && icon != null)
+                Icon(
+                  icon,
+                  size: 18,
+                  color: selected ? Tone.accent : Tone.muted,
+                ),
+              if (leading != null || icon != null) const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.sm.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: selected ? Tone.ink : Tone.body,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.xs.copyWith(color: Tone.muted),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                selected ? LucideIcons.circleCheck : LucideIcons.circle,
+                size: 18,
+                color: selected ? Tone.accent : Tone.faint,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

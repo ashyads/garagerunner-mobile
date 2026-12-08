@@ -379,18 +379,18 @@ class _EntityEditorState extends ConsumerState<EntityEditorScreen> {
       bottom: Row(
         children: [
           Expanded(
-            child: AppButton.positive(
-              label: 'Save & Finish',
-              expand: true,
-              onPressed: save,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
             child: AppButton.negative(
               label: 'Cancel',
               expand: true,
               onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: AppButton.positive(
+              label: 'Save & Finish',
+              expand: true,
+              onPressed: save,
             ),
           ),
         ],

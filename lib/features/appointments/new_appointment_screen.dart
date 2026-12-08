@@ -1840,6 +1840,14 @@ class _CreateBar extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
+            child: AppButton.negative(
+              label: 'Cancel',
+              expand: true,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
             child: AppButton.positive(
               label: s.editing
                   ? (s.submitting ? 'Updating...' : 'Update Appointment')
@@ -1849,14 +1857,6 @@ class _CreateBar extends ConsumerWidget {
               onPressed: s.submitting || s.lookupsError != null
                   ? null
                   : () => submit(context, ref),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: AppButton.negative(
-              label: 'Cancel',
-              expand: true,
-              onPressed: () => Navigator.of(context).pop(),
             ),
           ),
         ],

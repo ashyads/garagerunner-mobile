@@ -371,6 +371,14 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
                   child: Row(
                     children: [
                       Expanded(
+                        child: AppButton.negative(
+                          label: 'Cancel',
+                          expand: true,
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
                         child: AppButton.positive(
                           label: widget.editing == null
                               ? 'Add Service'
@@ -380,14 +388,6 @@ class _ServiceSheetState extends ConsumerState<_ServiceSheet> {
                               : LucideIcons.check,
                           expand: true,
                           onPressed: _save,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: AppButton.negative(
-                          label: 'Cancel',
-                          expand: true,
-                          onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
                     ],

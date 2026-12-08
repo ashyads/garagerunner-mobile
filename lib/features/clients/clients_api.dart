@@ -70,6 +70,7 @@ class ClientsApi {
               t == ClientType.clinic ? 'Clinic' : 'FurrCrew',
           ].join(','),
         if (filters.species.isNotEmpty) 'species': filters.species.join(','),
+        if (filters.breeds.isNotEmpty) 'breeds': filters.breeds.join(','),
         'minVisits': ?minVisits,
         'maxVisits': ?maxVisits,
         'followUpScheduled': ?filters.followUp,

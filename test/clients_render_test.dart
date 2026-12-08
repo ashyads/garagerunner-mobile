@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:crew_mobile/core/names.dart';
 
 Future<ProviderContainer> _pump(WidgetTester tester, Widget home) async {
   await initializeDateFormatting('en_IN');
@@ -192,6 +194,41 @@ void main() {
     expect(find.text('Record Walk-In'), findsNothing);
     store.transferPet(101, 12, 102);
     expect(c.read(clientsStore).byId(102)!.pets.any((p) => p.id == 12), isTrue);
+  });
+
+  testWidgets('the filter sheet picks breeds inline and applies', (
+    tester,
+  ) async {
+    final c = await _pump(tester, const Scaffold(body: ClientsScreen()));
+    final species = c.read(clientsStore).allSpecies.first;
+    final breed = c.read(clientsStore).breedsFor({species}).first;
+    await tester.tap(find.byIcon(LucideIcons.slidersHorizontal));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Client Filters'), findsOneWidget);
+    expect(find.text('Pick a species above to choose breeds.'), findsOneWidget);
+
+    await tester.tap(find.text(titleName(species)).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Pick a species above to choose breeds.'), findsNothing);
+    await tester.tap(find.text(titleName(breed)).last);
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    // Still one sheet: the breeds are picked inside it.
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    await tester.ensureVisible(find.text('<10'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('<10'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Apply Filters'));
+    await tester.tap(find.text('Apply Filters'));
+    await tester.pumpAndSettle();
+    final f = c.read(clientsStore).filters;
+    expect(f.species, {species});
+    expect(f.breeds, {breed});
+    expect(f.visits, VisitBucket.lt10);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('form sheets render without overflow', (tester) async {

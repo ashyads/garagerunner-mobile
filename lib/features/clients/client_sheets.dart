@@ -11,6 +11,8 @@ import '../../core/widgets/app_input.dart';
 import 'clients_store.dart';
 import '../../core/api/api_client.dart' show ApiException;
 import 'clients_api.dart' show DeceasedImpact, petSpeciesApi;
+import '../../core/widgets/common.dart' show AppSearchField;
+import '../settings/settings_widgets.dart' show Segmented;
 import 'pet_actions.dart';
 import 'clients_widgets.dart';
 import '../../core/names.dart';
@@ -22,52 +24,24 @@ typedef _Draft = Map<String, Object?>;
 String _s(_Draft d, String k) => (d[k] as String?) ?? '';
 double? _n(_Draft d, String k) => double.tryParse(_s(d, k));
 
-/// Red banner for a failed submit (snackbars sit behind sheets).
-class _FormError extends StatelessWidget {
-  const _FormError(this.message);
-
-  final String? message;
-
-  @override
-  Widget build(BuildContext context) {
-    if (message == null) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.red50,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFFECACA)),
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            LucideIcons.circleAlert,
-            size: 16,
-            color: AppColors.red500,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message!,
-              style: AppText.sm.copyWith(color: const Color(0xFFB91C1C)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 const _gap = SizedBox(height: 16);
 
 // ── Filters (`ClientFiltersDrawer`) ──────────────────────────────────────
 
+/// The web's revenue slider runs from ₹0 to ₹10,000 in ₹100 steps.
+const _revenueCap = 10000.0;
+
 void openFiltersSheet(BuildContext context, WidgetRef ref) {
   final store = ref.read(clientsStore.notifier)..openFilters();
+  if (ref.read(clientsStore).remote) {
+    ref.read(petMastersStore.notifier).ensure();
+  }
   showFormSheet<void>(
     context,
     title: 'Client Filters',
+    subtitle: 'Narrow the list by client, pet and spend',
+    icon: LucideIcons.slidersHorizontal,
+    canvas: true,
     headerAction: TextButton(
       onPressed: () {
         store.resetFilters();
@@ -77,85 +51,105 @@ void openFiltersSheet(BuildContext context, WidgetRef ref) {
         'Reset',
         style: AppText.sm.copyWith(
           fontWeight: FontWeight.w600,
-          color: AppColors.red500,
+          color: Tone.body,
         ),
       ),
     ),
-    primary: 'Apply',
+    primary: 'Apply Filters',
     onSubmit: () {
       store.applyFilters();
       Navigator.of(context).pop();
     },
-    body: (_) => Consumer(
-      builder: (context, ref, _) {
-        final s = ref.watch(clientsStore);
-        final f = s.draftFilters;
-        void edit(ClientFilters next) => store.editDraft(next);
-        ClientFilters copy({
-          Set<ClientType>? types,
-          Set<String>? species,
-          Set<String>? breeds,
-          VisitBucket? visits,
-          bool clearVisits = false,
-          bool? followUp,
-          bool clearFollowUp = false,
-          double? minRevenue,
-          double? maxRevenue,
-          bool setRevenue = false,
-        }) => ClientFilters(
-          types: types ?? f.types,
-          species: species ?? f.species,
-          breeds: breeds ?? f.breeds,
-          visits: clearVisits ? null : (visits ?? f.visits),
-          followUp: clearFollowUp ? null : (followUp ?? f.followUp),
-          minRevenue: setRevenue ? minRevenue : f.minRevenue,
-          maxRevenue: setRevenue ? maxRevenue : f.maxRevenue,
-        );
-        Set<T> toggle<T>(Set<T> set, T v) =>
-            set.contains(v) ? ({...set}..remove(v)) : {...set, v};
+    body: (_) => const _FiltersBody(),
+  );
+}
 
-        final breeds = s.breedsFor(f.species);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+class _FiltersBody extends ConsumerWidget {
+  const _FiltersBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(clientsStore);
+    final store = ref.read(clientsStore.notifier);
+    final f = s.draftFilters;
+    final masters = ref.watch(petMastersStore);
+    void edit(ClientFilters next) => store.editDraft(next);
+    ClientFilters copy({
+      Set<ClientType>? types,
+      Set<String>? species,
+      Set<String>? breeds,
+      VisitBucket? visits,
+      bool clearVisits = false,
+      bool? followUp,
+      bool clearFollowUp = false,
+      double? minRevenue,
+      double? maxRevenue,
+      bool setRevenue = false,
+    }) => ClientFilters(
+      types: types ?? f.types,
+      species: species ?? f.species,
+      breeds: breeds ?? f.breeds,
+      visits: clearVisits ? null : (visits ?? f.visits),
+      followUp: clearFollowUp ? null : (followUp ?? f.followUp),
+      minRevenue: setRevenue ? minRevenue : f.minRevenue,
+      maxRevenue: setRevenue ? maxRevenue : f.maxRevenue,
+    );
+    Set<T> toggle<T>(Set<T> set, T v) =>
+        set.contains(v) ? ({...set}..remove(v)) : {...set, v};
+
+    // Signed in, species and breeds are the clinic's masters (like the
+    // web); the demo derives them from its sample clients.
+    final species = s.remote ? petSpeciesApi : s.allSpecies;
+    List<String> breedsOf(String sp) =>
+        s.remote ? masters.breeds(sp) : s.breedsFor({sp});
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FormCard(
+          title: 'Client Type',
+          icon: LucideIcons.users,
           children: [
-            const FormSection('Client Types'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            Row(
               children: [
-                ChoiceChipX(
-                  label: 'Clinic',
-                  icon: LucideIcons.building2,
-                  selected: f.types.contains(ClientType.clinic),
-                  onTap: () =>
-                      edit(copy(types: toggle(f.types, ClientType.clinic))),
-                ),
-                ChoiceChipX(
-                  label: 'FurrCrew',
-                  icon: LucideIcons.smartphone,
-                  selected: f.types.contains(ClientType.furrcrew),
-                  onTap: () =>
-                      edit(copy(types: toggle(f.types, ClientType.furrcrew))),
-                ),
+                for (final (i, (t, label, icon)) in [
+                  (ClientType.clinic, 'Clinic', LucideIcons.building2),
+                  (ClientType.furrcrew, 'FurrCrew', LucideIcons.smartphone),
+                ].indexed) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(
+                    child: OptionTile(
+                      label: label,
+                      icon: icon,
+                      selected: f.types.contains(t),
+                      onTap: () => edit(copy(types: toggle(f.types, t))),
+                    ),
+                  ),
+                ],
               ],
             ),
-            const SizedBox(height: 22),
-            const FormSection('Pet Species'),
+          ],
+        ),
+        FormCard(
+          title: 'Pets',
+          icon: LucideIcons.pawPrint,
+          children: [
+            const AppFieldLabel('Species'),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final sp in s.allSpecies)
+                for (final sp in species)
                   ChoiceChipX(
                     label: titleName(sp),
                     icon: speciesIcon(sp),
                     selected: f.species.contains(sp),
                     onTap: () {
-                      final species = toggle(f.species, sp);
-                      final valid = s.breedsFor(species).toSet();
+                      final next = toggle(f.species, sp);
+                      final valid = {for (final x in next) ...breedsOf(x)};
                       edit(
                         copy(
-                          species: species,
+                          species: next,
                           breeds: f.breeds.where(valid.contains).toSet(),
                         ),
                       );
@@ -163,107 +157,397 @@ void openFiltersSheet(BuildContext context, WidgetRef ref) {
                   ),
               ],
             ),
-            const SizedBox(height: 22),
-            FormSection(
-              'Pet Breed',
-              trailing: f.species.isEmpty
-                  ? Text(
-                      'Showing all species',
-                      style: AppText.xs.copyWith(color: AppColors.slate500),
-                    )
-                  : null,
-            ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final b in breeds)
-                  ChoiceChipX(
-                    label: titleName(b),
-                    selected: f.breeds.contains(b),
-                    onTap: () => edit(copy(breeds: toggle(f.breeds, b))),
-                  ),
+            const SizedBox(height: 18),
+            _BreedPicker(
+              species: [
+                for (final sp in species)
+                  if (f.species.contains(sp)) sp,
               ],
-            ),
-            const SizedBox(height: 22),
-            const FormSection('Total Visits'),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final v in VisitBucket.values)
-                  ChoiceChipX(
-                    label: v.label,
-                    selected: f.visits == v,
-                    onTap: () => edit(
-                      f.visits == v ? copy(clearVisits: true) : copy(visits: v),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            const FormSection('Follow-Up Scheduled?'),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final (label, v) in [('Yes', true), ('No', false)])
-                  ChoiceChipX(
-                    label: label,
-                    selected: f.followUp == v,
-                    onTap: () => edit(
-                      f.followUp == v
-                          ? copy(clearFollowUp: true)
-                          : copy(followUp: v),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            const FormSection('Total Revenue'),
-            Row(
-              children: [
-                Expanded(
-                  child: AppInput(
-                    label: 'Min',
-                    hideLabel: true,
-                    hint: 'Min ₹',
-                    numeric: true,
-                    initialValue: f.minRevenue?.toStringAsFixed(0),
-                    onChanged: (v) => edit(
-                      copy(
-                        setRevenue: true,
-                        minRevenue: double.tryParse(v),
-                        maxRevenue: f.maxRevenue,
-                      ),
-                    ),
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
-                  child: Text('–'),
-                ),
-                Expanded(
-                  child: AppInput(
-                    label: 'Max',
-                    hideLabel: true,
-                    hint: 'Max ₹',
-                    numeric: true,
-                    initialValue: f.maxRevenue?.toStringAsFixed(0),
-                    onChanged: (v) => edit(
-                      copy(
-                        setRevenue: true,
-                        minRevenue: f.minRevenue,
-                        maxRevenue: double.tryParse(v),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              breedsOf: breedsOf,
+              selected: f.breeds,
+              loading: s.remote && masters.loading,
+              onToggle: (b) => edit(copy(breeds: toggle(f.breeds, b))),
             ),
           ],
-        );
-      },
+        ),
+        FormCard(
+          title: 'Visits',
+          icon: LucideIcons.calendarCheck,
+          children: [
+            const AppFieldLabel('Total Visits'),
+            Segmented(
+              options: const ['Any', '<10', '10-20', '>20'],
+              index: f.visits == null ? 0 : f.visits!.index + 1,
+              onChanged: (i) => edit(
+                i == 0
+                    ? copy(clearVisits: true)
+                    : copy(visits: VisitBucket.values[i - 1]),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const AppFieldLabel('Follow-Up Scheduled?'),
+            Segmented(
+              options: const ['Any', 'Yes', 'No'],
+              index: f.followUp == null ? 0 : (f.followUp! ? 1 : 2),
+              onChanged: (i) => edit(
+                i == 0 ? copy(clearFollowUp: true) : copy(followUp: i == 1),
+              ),
+            ),
+          ],
+        ),
+        FormCard(
+          title: 'Total Revenue',
+          icon: LucideIcons.indianRupee,
+          children: [
+            _RevenueRange(
+              min: f.minRevenue,
+              max: f.maxRevenue,
+              onChanged: (lo, hi) =>
+                  edit(copy(setRevenue: true, minRevenue: lo, maxRevenue: hi)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Pet Breed, inline (no sheet over the sheet): the chosen breeds as
+/// removable chips, then a tab per chosen species, a search and a short
+/// scrolling checklist — the web's breed multi-select.
+class _BreedPicker extends ConsumerWidget {
+  const _BreedPicker({
+    required this.species,
+    required this.breedsOf,
+    required this.selected,
+    required this.loading,
+    required this.onToggle,
+  });
+
+  final List<String> species;
+  final List<String> Function(String species) breedsOf;
+  final Set<String> selected;
+  final bool loading;
+  final ValueChanged<String> onToggle;
+
+  static const _view = 'client-filters-breeds';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(draftStore(_view));
+    final draft = ref.read(draftStore(_view).notifier);
+    final query = ((view['q'] as String?) ?? '').trim().toLowerCase();
+    final tab = species.contains(view['tab']) ? view['tab'] as String : null;
+    final active = tab ?? species.firstOrNull;
+    final options = active == null
+        ? const <String>[]
+        : [
+            for (final b in breedsOf(active))
+              if (query.isEmpty || b.toLowerCase().contains(query)) b,
+          ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: AppFieldLabel('Breed')),
+            if (selected.isNotEmpty)
+              Text(
+                '${selected.length} selected',
+                style: AppText.xs.copyWith(
+                  color: Tone.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
+        ),
+        if (selected.isNotEmpty) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final b in selected)
+                InputChip(
+                  label: Text(titleName(b)),
+                  labelStyle: AppText.xs.copyWith(
+                    color: Tone.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  backgroundColor: Tone.selectedWash,
+                  side: const BorderSide(color: Color(0xFFD5D9F5)),
+                  shape: const StadiumBorder(),
+                  deleteIcon: const Icon(LucideIcons.x, size: 14),
+                  onDeleted: () => onToggle(b),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (species.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Tone.wash,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(LucideIcons.info, size: 16, color: Tone.muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Pick a species above to choose breeds.',
+                    style: AppText.xs.copyWith(color: Tone.muted),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Tone.hairline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (species.length > 1)
+                  SizedBox(
+                    height: 42,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      children: [
+                        for (final sp in species)
+                          _BreedTab(
+                            label: titleName(sp),
+                            active: sp == active,
+                            onTap: () => draft.set('tab', sp),
+                          ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+                  child: AppSearchField(
+                    hint: 'Search ${titleName(active!).toLowerCase()} breeds',
+                    onChanged: (v) => draft.set('q', v),
+                  ),
+                ),
+                if (loading)
+                  const LinearProgressIndicator(minHeight: 2)
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 220),
+                    child: options.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Text(
+                              'No breeds match',
+                              textAlign: TextAlign.center,
+                              style: AppText.xs.copyWith(color: Tone.muted),
+                            ),
+                          )
+                        : ListView.builder(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.only(bottom: 6),
+                            itemCount: options.length,
+                            itemBuilder: (_, i) {
+                              final b = options[i];
+                              final on = selected.contains(b);
+                              return InkWell(
+                                onTap: () => onToggle(b),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          titleName(b),
+                                          style: AppText.sm.copyWith(
+                                            color: on ? Tone.ink : Tone.body,
+                                            fontWeight: on
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        on
+                                            ? LucideIcons.squareCheck
+                                            : LucideIcons.square,
+                                        size: 18,
+                                        color: on ? Tone.accent : Tone.faint,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _BreedTab extends StatelessWidget {
+  const _BreedTab({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: active ? Tone.accent : Colors.transparent,
+            width: 2,
+          ),
+        ),
+      ),
+      child: Text(
+        label,
+        style: AppText.sm.copyWith(
+          fontWeight: FontWeight.w600,
+          color: active ? Tone.accent : Tone.muted,
+        ),
+      ),
     ),
   );
+}
+
+/// Total Revenue: a ₹0 – ₹10,000 range slider with the two ends typed in
+/// beside it (the web's slider and boxes).
+class _RevenueRange extends ConsumerWidget {
+  const _RevenueRange({
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+
+  final double? min;
+  final double? max;
+
+  /// Null ends mean "no limit" (the full range).
+  final void Function(double? min, double? max) onChanged;
+
+  static const _view = 'client-filters-revenue';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The boxes are rebuilt only when the slider moves, so typing in them
+    // keeps the cursor.
+    final epoch = (ref.watch(draftStore(_view))['epoch'] as int?) ?? 0;
+    final lo = (min ?? 0).clamp(0, _revenueCap).toDouble();
+    final hi = (max ?? _revenueCap).clamp(lo, _revenueCap).toDouble();
+    void set(double a, double b) =>
+        onChanged(a <= 0 ? null : a, b >= _revenueCap ? null : b);
+    String label(double v) =>
+        v >= _revenueCap ? '₹10,000+' : rupees(v).replaceAll('.00', '');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              label(lo),
+              style: AppText.sm.copyWith(
+                fontWeight: FontWeight.w700,
+                color: Tone.ink,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              min == null && max == null ? 'Any amount' : 'Selected range',
+              style: AppText.xs.copyWith(color: Tone.muted),
+            ),
+            const Spacer(),
+            Text(
+              label(hi),
+              style: AppText.sm.copyWith(
+                fontWeight: FontWeight.w700,
+                color: Tone.ink,
+              ),
+            ),
+          ],
+        ),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 4,
+            activeTrackColor: Tone.accent,
+            inactiveTrackColor: Tone.hairline,
+            thumbColor: Tone.navy,
+            overlayColor: Tone.accent.withValues(alpha: 0.12),
+            showValueIndicator: ShowValueIndicator.never,
+          ),
+          child: RangeSlider(
+            values: RangeValues(lo, hi),
+            max: _revenueCap,
+            divisions: (_revenueCap / 100).round(),
+            onChanged: (r) {
+              ref.read(draftStore(_view).notifier).set('epoch', epoch + 1);
+              set(r.start, r.end);
+            },
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: AppInput(
+                key: ValueKey('min-$epoch'),
+                label: 'Min',
+                hint: '0',
+                numeric: true,
+                prefixText: '₹ ',
+                initialValue: min?.toStringAsFixed(0),
+                onChanged: (v) {
+                  final n = double.tryParse(v) ?? 0;
+                  set(n.clamp(0, hi).toDouble(), hi);
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: AppInput(
+                key: ValueKey('max-$epoch'),
+                label: 'Max',
+                hint: '10000',
+                numeric: true,
+                prefixText: '₹ ',
+                initialValue: max?.toStringAsFixed(0),
+                onChanged: (v) {
+                  final n = double.tryParse(v) ?? _revenueCap;
+                  set(lo, n.clamp(lo, _revenueCap).toDouble());
+                },
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 // ── Add Advance (`AddAdvanceDrawer`) ─────────────────────────────────────
@@ -314,7 +598,7 @@ void openAdvanceSheet(BuildContext context, WidgetRef ref, int clientId) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             _ClientStrip(client: c),
             _gap,
             AppInput(
@@ -550,7 +834,7 @@ void openAddToGroupSheet(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             Text(
               'Adding ${clientIds.length} client'
               '${clientIds.length == 1 ? '' : 's'} to:',
@@ -696,7 +980,7 @@ void openGroupForm(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             AppInput(
               label: 'Group Name',
               required: true,
@@ -839,7 +1123,7 @@ Future<int?> openClientForm(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             if (d['_busy'] == true)
               const Padding(
                 padding: EdgeInsets.only(bottom: 12),
@@ -1037,7 +1321,7 @@ void openAddressForm(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             field('line1', 'Address Line 1', req: true),
             field('line2', 'Address Line 2'),
             Row(
@@ -1170,7 +1454,7 @@ Future<void> openPetForm(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             if (m.loading)
               const Padding(
                 padding: EdgeInsets.only(bottom: 12),
@@ -1791,7 +2075,7 @@ void openClearDuesSheet(BuildContext context, WidgetRef ref, int clientId) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             for (final inv in c.dueInvoices)
               Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -2019,7 +2303,7 @@ void openDeceasedSheet(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             if (d['_busy'] == true)
               const Padding(
                 padding: EdgeInsets.only(bottom: 12),
@@ -2106,7 +2390,7 @@ void openTransferSheet(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             Row(
               children: [
                 PetAvatar(pet: pet, size: 40),
@@ -2181,7 +2465,7 @@ void openMergeSheet(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FormError(d['_error'] as String?),
+            FormError(d['_error'] as String?),
             Text(
               '${pet.name}\'s records move into the profile you pick, and '
               'this duplicate is removed.',
