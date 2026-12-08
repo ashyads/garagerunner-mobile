@@ -28,7 +28,8 @@ import '../clients/clients_widgets.dart'
 import '../session/session_store.dart';
 import 'invoice_view_store.dart';
 import 'invoices_screen.dart' show InvoiceStatusBadge;
-import 'receipt_view_screen.dart' show ShareRow, openPdf;
+import '../documents/pdf_viewer_screen.dart' show openPdf;
+import 'receipt_view_screen.dart' show ShareRow;
 import 'receipt_view_store.dart' show ShareChannel, ShareOption;
 import '../checkout/invoice_edit.dart' show openInvoiceEdit;
 import '../../core/widgets/common.dart' show HeaderIconButton;
@@ -91,8 +92,14 @@ class InvoiceViewScreen extends ConsumerWidget {
       });
     }
 
+    final canEdit = inv != null && _canEdit(inv, ref);
     return Scaffold(
       backgroundColor: AppColors.slate50,
+      // The page scrolls behind the pinned edit bar.
+      extendBody: true,
+      bottomNavigationBar: inv != null && (canEdit || inv.hasEditHistory)
+          ? _EditBar(inv, canEdit: canEdit)
+          : null,
       appBar: PageHeader(
         title: no.isEmpty ? 'Invoice' : 'Invoice #$no',
         showBack: true,
@@ -116,7 +123,8 @@ class InvoiceViewScreen extends ConsumerWidget {
             HeaderIconButton(
               icon: LucideIcons.printer,
               tooltip: 'Print Invoice',
-              onTap: () => openPdf(context, inv.pdf),
+              onTap: () =>
+                  openPdf(context, inv.pdf, title: 'Invoice #${inv.number}'),
             ),
         ],
       ),
@@ -126,42 +134,48 @@ class InvoiceViewScreen extends ConsumerWidget {
               error: s.error,
               onRetry: store.load,
             )
-          : AppRefresh(
-              onRefresh: store.load,
-              child: ListView(
-                // Clear of the phone's navigation bar.
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  16,
-                  16,
-                  pinnedBarInset(context, 32),
-                ),
-                children: [
-                  if (s.loading)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
-                      child: LinearProgressIndicator(
-                        minHeight: 2,
-                        color: AppColors.action,
-                        backgroundColor: AppColors.gray200,
+          // Inside the scaffold the bottom inset includes the pinned bar.
+          : Builder(
+              builder: (inner) => AppRefresh(
+                onRefresh: store.load,
+                child: ListView(
+                  // Clear of the pinned bar and the phone's navigation bar.
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    16,
+                    16,
+                    pinnedBarInset(inner, 32),
+                  ),
+                  children: [
+                    if (s.loading)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: LinearProgressIndicator(
+                          minHeight: 2,
+                          color: AppColors.action,
+                          backgroundColor: AppColors.gray200,
+                        ),
                       ),
-                    ),
-                  _VisitCard(inv),
-                  if (inv.entities.length > 1) ...[
+                    _VisitCard(inv),
+                    if (inv.entities.length > 1) ...[
+                      const SizedBox(height: 16),
+                      _CombinedEstimate(
+                        pdf: inv.pdf,
+                        title: 'Invoice #${inv.number}',
+                      ),
+                    ],
+                    for (final e in s.allEntities) ...[
+                      const SizedBox(height: 16),
+                      _EntityCard(invoice: inv, entity: e),
+                    ],
+                    if (inv.entities.isEmpty && inv.lines.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      _LinesCard(lines: inv.lines),
+                    ],
                     const SizedBox(height: 16),
-                    _CombinedEstimate(pdf: inv.pdf),
+                    _CommandCenter(invoiceId: invoiceId),
                   ],
-                  for (final e in s.allEntities) ...[
-                    const SizedBox(height: 16),
-                    _EntityCard(invoice: inv, entity: e),
-                  ],
-                  if (inv.entities.isEmpty && inv.lines.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    _LinesCard(lines: inv.lines),
-                  ],
-                  const SizedBox(height: 16),
-                  _CommandCenter(invoiceId: invoiceId),
-                ],
+                ),
               ),
             ),
     );
@@ -446,9 +460,10 @@ final viewLabel = AppText.xs.copyWith(
 
 /// Two or more ledgers: the web offers one combined estimate to print.
 class _CombinedEstimate extends StatelessWidget {
-  const _CombinedEstimate({required this.pdf});
+  const _CombinedEstimate({required this.pdf, required this.title});
 
   final String pdf;
+  final String title;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -473,7 +488,7 @@ class _CombinedEstimate extends StatelessWidget {
         ),
         IconButton(
           tooltip: 'Print combined estimate',
-          onPressed: () => openPdf(context, pdf),
+          onPressed: () => openPdf(context, pdf, title: title),
           icon: const Icon(LucideIcons.printer, size: 18, color: Tone.accent),
         ),
       ],
@@ -554,7 +569,13 @@ class _EntityCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(8),
-                        onTap: () => openPdf(context, invoice.pdfOf(e)),
+                        onTap: () => openPdf(
+                          context,
+                          invoice.pdfOf(e),
+                          title: e.number.isNotEmpty
+                              ? 'Invoice #${e.number}'
+                              : '${e.name} Invoice',
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
                           child: Icon(
@@ -1593,15 +1614,6 @@ class _StatusCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canEdit =
-        !inv.readOnly &&
-        !inv.nullified &&
-        inv.flowCanEdit &&
-        ref.watch(
-          sessionStore.select(
-            (s) => s.can('invoices.edit') || s.can('clients.receipts.edit'),
-          ),
-        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1650,29 +1662,58 @@ class _StatusCard extends ConsumerWidget {
             ),
           ),
         ],
-        if (canEdit) ...[
-          const SizedBox(height: 16),
-          AppButton.positive(
-            label: 'Edit Invoice',
-            icon: LucideIcons.pencil,
-            expand: true,
-            onPressed: () =>
-                openInvoiceEdit(context, ref, inv.id, number: inv.number),
-          ),
-        ],
-        if (inv.hasEditHistory) ...[
-          const SizedBox(height: 8),
-          Center(
-            child: TextButton.icon(
-              onPressed: () => _notYet(context, 'Edit history'),
-              icon: const Icon(LucideIcons.history, size: 15),
-              label: const Text('View Edit History'),
-            ),
-          ),
-        ],
       ],
     );
   }
+}
+
+/// Edit Invoice is offered on an invoice that's still open, to staff who
+/// may edit invoices.
+bool _canEdit(InvoiceView inv, WidgetRef ref) =>
+    !inv.readOnly &&
+    !inv.nullified &&
+    inv.flowCanEdit &&
+    ref.watch(
+      sessionStore.select(
+        (s) => s.can('invoices.edit') || s.can('clients.receipts.edit'),
+      ),
+    );
+
+/// Pinned to the bottom: View Edit History on the left, Edit Invoice on
+/// the right. Either one alone takes the whole width.
+class _EditBar extends ConsumerWidget {
+  const _EditBar(this.inv, {required this.canEdit});
+
+  final InvoiceView inv;
+  final bool canEdit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PinnedActionBar(
+    child: Row(
+      children: [
+        if (inv.hasEditHistory)
+          Expanded(
+            child: AppButton.negative(
+              label: 'View Edit History',
+              icon: LucideIcons.history,
+              expand: true,
+              onPressed: () => _notYet(context, 'Edit history'),
+            ),
+          ),
+        if (inv.hasEditHistory && canEdit) const SizedBox(width: 12),
+        if (canEdit)
+          Expanded(
+            child: AppButton.positive(
+              label: 'Edit Invoice',
+              icon: LucideIcons.pencil,
+              expand: true,
+              onPressed: () =>
+                  openInvoiceEdit(context, ref, inv.id, number: inv.number),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 class ViewPlaceholder extends StatelessWidget {

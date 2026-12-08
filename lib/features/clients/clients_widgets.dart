@@ -747,7 +747,16 @@ Future<T?> showFormSheet<T>(
               child: ColoredBox(
                 color: canvas ? Tone.canvas : Colors.white,
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                  // With no action bar below, the last row clears the
+                  // phone's navigation bar itself.
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    16,
+                    16,
+                    primary == null
+                        ? MediaQuery.paddingOf(sheet).bottom + 20
+                        : 20,
+                  ),
                   child: body(sheet),
                 ),
               ),

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/external_link.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
@@ -17,6 +16,7 @@ import '../clients/clients_screen.dart' show openClient;
 import '../clients/clients_widgets.dart'
     show ClientAvatar, showFormSheet, speciesIcon;
 import '../clients/pet_detail_screen.dart' show PetDetailScreen;
+import '../documents/pdf_viewer_screen.dart' show openPdf;
 import 'invoice_view_screen.dart';
 import 'invoices_api.dart';
 import 'invoices_screen.dart' show InvoicePill, receiptKindColors;
@@ -69,7 +69,7 @@ class ReceiptViewScreen extends ConsumerWidget {
             HeaderIconButton(
               icon: LucideIcons.printer,
               tooltip: 'Print Receipt',
-              onTap: () => openPdf(context, r.pdf),
+              onTap: () => openPdf(context, r.pdf, title: r.title),
             ),
         ],
       ),
@@ -621,12 +621,6 @@ Future<void> _openShare(BuildContext context, ReceiptKey key) =>
         },
       ),
     );
-
-/// Opens [url] (an invoice or receipt PDF) where it can be printed.
-Future<void> openPdf(BuildContext context, String url) async {
-  final err = await openExternalUrl(url);
-  if (err != null && context.mounted) _toast(context, err);
-}
 
 /// One channel in a "Share to Client" sheet, with its recipient (or why
 /// it's off) and a send button that turns into a spinner, then a tick.

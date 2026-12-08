@@ -353,10 +353,13 @@ void main() {
   testWidgets('the invoice view fits a phone', (tester) async {
     tester.view.physicalSize = const Size(1084, 2412);
     tester.view.devicePixelRatio = 2.8;
+    // A three-button navigation bar, 48 logical px tall.
+    tester.view.padding = const FakeViewPadding(bottom: 48 * 2.8);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 48 * 2.8);
     addTearDown(tester.view.reset);
 
     final user = userJson(
-      permissions: ['invoices.manage.all', 'invoices.edit'],
+      permissions: ['invoices.manage.all', 'invoices.edit', 'invoices.share'],
     );
     final server = FakeServer({
       'GET /api/auth/csrf': csrf,
@@ -416,12 +419,27 @@ void main() {
     // UPI (separate) and the combined payment can be corrected; voided,
     // refunded and source-less ones can't.
     expect(find.text('Correct source'), findsNWidgets(2));
-    await tester.scrollUntilVisible(
-      find.text('Edit Invoice'),
-      300,
-      scrollable: list,
+    // Pinned at the bottom: history on the left, edit on the right.
+    final history = find.text('View Edit History');
+    final edit = find.text('Edit Invoice');
+    expect(history, findsOneWidget);
+    expect(edit, findsOneWidget);
+    expect(tester.getCenter(history).dx, lessThan(tester.getCenter(edit).dx));
+    expect(
+      tester.getCenter(history).dy,
+      moreOrLessEquals(tester.getCenter(edit).dy, epsilon: 1),
     );
-    expect(find.text('View Edit History'), findsOneWidget);
+    const navTop = 2412 / 2.8 - 48;
+    expect(tester.getRect(edit).bottom, lessThanOrEqualTo(navTop));
+    expect(tester.takeException(), isNull);
+
+    // The Share sheet's last channel sits above the navigation bar.
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.text('Send on FurrCrew App')).bottom,
+      lessThanOrEqualTo(navTop - 20),
+    );
     expect(tester.takeException(), isNull);
   });
 }
