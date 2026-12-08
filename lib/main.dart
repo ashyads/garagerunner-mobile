@@ -22,6 +22,8 @@ Future<void> main() async {
   // Draw behind the status and navigation bars; each screen picks the
   // icon colour with [StatusBarStyle].
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // Portrait only: the screens are laid out for a phone held upright.
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // Read the saved sign-in before the first frame, so a signed-in
   // relaunch opens on Home without flashing the login screen.
   final prefs = await SharedPreferences.getInstance();
