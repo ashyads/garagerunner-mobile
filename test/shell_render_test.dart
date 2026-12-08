@@ -32,6 +32,20 @@ void main() {
 
     openMenu();
     await tester.pumpAndSettle();
+
+    // Opening a group low in the menu scrolls its last item clear of the
+    // pinned footer.
+    final groups = mainNav.where((e) => e.hasDropdown).toList();
+    final last = groups.last;
+    await tester.ensureVisible(find.text(last.title));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(last.title));
+    await tester.pumpAndSettle();
+    final lastChild = find.text(last.children.last.title).last;
+    final footerTop = tester.getTopLeft(find.text('Settings').last).dy;
+    expect(tester.getBottomLeft(lastChild).dy, lessThanOrEqualTo(footerTop));
+    container.read(shellStore.notifier).collapseGroups();
+    await tester.pumpAndSettle();
     for (final e in mainNav.where((e) => e.hasDropdown)) {
       container.read(shellStore.notifier).toggleGroup(e.title);
       // Opening a group closes the one open before it.
@@ -54,11 +68,15 @@ void main() {
     expect(find.text('Log out?'), findsNothing);
     expect(find.text('Logout'), findsOneWidget);
 
-    // Close the menu; back on a tab root asks for a second press.
-    Navigator.of(tester.element(find.text('Logout'))).pop();
-    await tester.pumpAndSettle();
+    // Back with the menu open only closes the menu.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Press back again to exit'), findsOneWidget);
+    expect(shellScaffoldKey.currentState!.isDrawerOpen, isFalse);
+    expect(find.text('Tap Back Again To Exit'), findsNothing);
+
+    // Back on a tab root then asks for a second press.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Tap Back Again To Exit'), findsOneWidget);
   });
 }

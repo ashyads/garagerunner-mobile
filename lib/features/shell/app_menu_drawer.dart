@@ -503,7 +503,22 @@ class _NavItem extends ConsumerWidget {
               splashColor: Colors.white.withValues(alpha: 0.06),
               onTap: () {
                 if (entry.hasDropdown) {
+                  final opening = !expanded;
                   ref.read(shellStore.notifier).toggleGroup(entry.title);
+                  // Bring the whole opened group into view, clear of the
+                  // pinned footer below the list.
+                  if (opening) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!context.mounted) return;
+                      Scrollable.ensureVisible(
+                        context,
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        alignmentPolicy:
+                            ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                      );
+                    });
+                  }
                 } else {
                   openDestination(context, ref, entry.destination!);
                 }

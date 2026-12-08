@@ -17,12 +17,16 @@ class PageHeader extends StatelessWidget implements PreferredSizeWidget {
     this.leading,
     this.actions = const [],
     this.showBack = false,
+    this.subtitle,
   });
 
   final String? title;
   final Widget? leading;
   final List<Widget> actions;
   final bool showBack;
+
+  /// One muted line under [title] (the web page's description).
+  final String? subtitle;
 
   @override
   Size get preferredSize => const Size.fromHeight(AppSize.header);
@@ -83,11 +87,24 @@ class PageHeader extends StatelessWidget implements PreferredSizeWidget {
             Expanded(
               child:
                   leading ??
-                  Text(
-                    title ?? '',
-                    style: AppText.headerTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title ?? '',
+                        style: AppText.headerTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (subtitle case final sub?)
+                        Text(
+                          sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.xs.copyWith(color: AppColors.gray500),
+                        ),
+                    ],
                   ),
             ),
             for (var i = 0; i < actions.length; i++) ...[

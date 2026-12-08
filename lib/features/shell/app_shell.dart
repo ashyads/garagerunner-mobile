@@ -32,6 +32,12 @@ class AppShell extends ConsumerWidget {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        // The side menu is open: back just closes it.
+        final scaffold = shellScaffoldKey.currentState;
+        if (scaffold?.isDrawerOpen ?? false) {
+          scaffold!.closeDrawer();
+          return;
+        }
         final clients = ref.read(clientsStore);
         if (tab == 2 && clients.selecting) {
           ref.read(clientsStore.notifier).clearSelection();
@@ -45,7 +51,7 @@ class AppShell extends ConsumerWidget {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             const SnackBar(
-              content: Text('Press back again to exit'),
+              content: Text('Tap Back Again To Exit'),
               duration: Duration(seconds: 2),
             ),
           );

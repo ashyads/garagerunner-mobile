@@ -1173,20 +1173,21 @@ Future<int?> openClientForm(
                 padding: EdgeInsets.only(bottom: 12),
                 child: LinearProgressIndicator(minHeight: 2),
               ),
-            _PreviewCard(
-              avatar: name.isEmpty
-                  ? const _EmptyAvatar(LucideIcons.user)
-                  : ClientAvatar(name: name, size: 48),
-              title: name.isEmpty ? 'New client' : name,
-              subtitle: phone.isEmpty
-                  ? 'Name and phone are required'
-                  : '${_s(d, 'cc')} $phone',
-              tags: [
-                if (_s(d, 'gender').isNotEmpty) _s(d, 'gender'),
-                for (final g in groups)
-                  if (picked.contains(g.id)) g.name,
-              ],
-            ),
+            // Shown once a name is typed: on a blank form it would only
+            // repeat the sheet's "New Client" title.
+            if (name.isNotEmpty)
+              _PreviewCard(
+                avatar: ClientAvatar(name: name, size: 48),
+                title: name,
+                subtitle: phone.isEmpty
+                    ? 'Name and phone are required'
+                    : '${_s(d, 'cc')} $phone',
+                tags: [
+                  if (_s(d, 'gender').isNotEmpty) _s(d, 'gender'),
+                  for (final g in groups)
+                    if (picked.contains(g.id)) g.name,
+                ],
+              ),
             FormCard(
               title: 'Contact details',
               icon: LucideIcons.contact,
@@ -1517,16 +1518,17 @@ Future<void> openPetForm(
                 padding: EdgeInsets.only(bottom: 12),
                 child: LinearProgressIndicator(minHeight: 2),
               ),
-            _PreviewCard(
-              avatar: _EmptyAvatar(speciesIcon(species), filled: true),
-              title: name.isEmpty ? 'New pet' : name,
-              subtitle: breed.isEmpty ? species : '$species · $breed',
-              tags: [
-                _s(d, 'sex'),
-                if (dob != null) _ageOf(dob),
-                if (d['neutered'] as bool) 'Neutered',
-              ],
-            ),
+            if (name.isNotEmpty)
+              _PreviewCard(
+                avatar: _EmptyAvatar(speciesIcon(species), filled: true),
+                title: name,
+                subtitle: breed.isEmpty ? species : '$species · $breed',
+                tags: [
+                  _s(d, 'sex'),
+                  if (dob != null) _ageOf(dob),
+                  if (d['neutered'] as bool) 'Neutered',
+                ],
+              ),
             FormCard(
               title: 'Identity',
               icon: LucideIcons.pawPrint,

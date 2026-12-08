@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -15,6 +16,24 @@ class DropOption<T> {
   final String label;
   final IconData? icon;
   final String? subtitle;
+}
+
+/// Server-searched options for [showAppPicker] (the web's `AppCombobox`
+/// with `onSearchChange` / `onLoadMore`).
+class PickerFeed<T> {
+  const PickerFeed({
+    this.options = const [],
+    this.loading = false,
+    this.error,
+    this.hasMore = false,
+    this.loadingMore = false,
+  });
+
+  final List<DropOption<T>> options;
+  final bool loading;
+  final String? error;
+  final bool hasMore;
+  final bool loadingMore;
 }
 
 /// Select field (the web's `AppSelect`): label above, a 46px field on the
@@ -35,6 +54,7 @@ class AppDropdown<T> extends StatelessWidget {
     this.sheetTitle,
     this.searchable,
     this.emptyText = 'No options',
+    this.picker,
   });
 
   final String label;
@@ -54,10 +74,15 @@ class AppDropdown<T> extends StatelessWidget {
   final bool? searchable;
   final String emptyText;
 
+  /// Opens a custom picker instead of the [options] list (e.g. a
+  /// server-searched [showAppPicker] feed); [options] then only needs the
+  /// chosen value, to show its label.
+  final Future<T?> Function(BuildContext context)? picker;
+
   @override
   Widget build(BuildContext context) {
     final picked = options.where((o) => o.value == value).firstOrNull;
-    final active = enabled && options.isNotEmpty;
+    final active = enabled && (options.isNotEmpty || picker != null);
     final lead = picked?.icon ?? icon;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,6 +101,11 @@ class AppDropdown<T> extends StatelessWidget {
             child: InkWell(
               onTap: active
                   ? () async {
+                      if (picker case final open?) {
+                        final v = await open(context);
+                        if (v != null) onChanged(v);
+                        return;
+                      }
                       final v = await showAppPicker<T>(
                         context,
                         title: sheetTitle ?? label,
@@ -111,7 +141,10 @@ class AppDropdown<T> extends StatelessWidget {
                       ],
                       Expanded(
                         child: Text(
-                          picked?.label ?? (options.isEmpty ? emptyText : hint),
+                          picked?.label ??
+                              (options.isEmpty && picker == null
+                                  ? emptyText
+                                  : hint),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.sm.copyWith(
@@ -160,8 +193,14 @@ Future<DropOption<T>?> showAppPicker<T>(
   required List<DropOption<T>> options,
   T? selected,
   bool? searchable,
+  ValueListenable<PickerFeed<T>>? feed,
+  ValueChanged<String>? onQuery,
+  VoidCallback? onLoadMore,
+  VoidCallback? onRetry,
+  String? searchHint,
+  String emptyText = 'No matches',
 }) {
-  final search = searchable ?? options.length > 7;
+  final search = feed != null || (searchable ?? options.length > 7);
   final query = ValueNotifier('');
   return showModalBottomSheet<DropOption<T>>(
     context: context,
@@ -211,14 +250,15 @@ Future<DropOption<T>?> showAppPicker<T>(
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          '${options.length} OPTIONS',
-                          style: AppText.xs.copyWith(
-                            color: Tone.muted,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.8,
+                        if (feed == null)
+                          Text(
+                            '${options.length} OPTIONS',
+                            style: AppText.xs.copyWith(
+                              color: Tone.muted,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.8,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -230,10 +270,13 @@ Future<DropOption<T>?> showAppPicker<T>(
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                 child: TextField(
-                  onChanged: (v) => query.value = v.trim().toLowerCase(),
+                  onChanged: (v) {
+                    query.value = v.trim().toLowerCase();
+                    onQuery?.call(v);
+                  },
                   style: AppText.sm.copyWith(color: Tone.ink),
                   decoration: InputDecoration(
-                    hintText: 'Search ${title.toLowerCase()}',
+                    hintText: searchHint ?? 'Search ${title.toLowerCase()}',
                     hintStyle: AppText.sm.copyWith(color: Tone.faint),
                     prefixIcon: const Icon(
                       LucideIcons.search,
@@ -255,44 +298,57 @@ Future<DropOption<T>?> showAppPicker<T>(
               ),
             const Divider(height: 1, color: Tone.hairline),
             Flexible(
-              child: ValueListenableBuilder(
-                valueListenable: query,
-                builder: (_, q, _) {
-                  final list = [
-                    for (final o in options)
-                      if (q.isEmpty ||
-                          o.label.toLowerCase().contains(q) ||
-                          (o.subtitle?.toLowerCase().contains(q) ?? false))
-                        o,
-                  ];
-                  if (list.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Text(
-                        'No matches',
-                        textAlign: TextAlign.center,
-                        style: AppText.sm.copyWith(color: Tone.muted),
+              child: feed != null
+                  ? ValueListenableBuilder(
+                      valueListenable: feed,
+                      builder: (_, f, _) => _FeedList<T>(
+                        feed: f,
+                        selected: selected,
+                        emptyText: emptyText,
+                        onLoadMore: onLoadMore,
+                        onRetry: onRetry,
+                        onPick: (o) => Navigator.of(sheet).pop(o),
                       ),
-                    );
-                  }
-                  return ListView.separated(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.fromLTRB(
-                      12,
-                      8,
-                      12,
-                      12 + MediaQuery.paddingOf(sheet).bottom,
+                    )
+                  : ValueListenableBuilder(
+                      valueListenable: query,
+                      builder: (_, q, _) {
+                        final list = [
+                          for (final o in options)
+                            if (q.isEmpty ||
+                                o.label.toLowerCase().contains(q) ||
+                                (o.subtitle?.toLowerCase().contains(q) ??
+                                    false))
+                              o,
+                        ];
+                        if (list.isEmpty) {
+                          return Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Text(
+                              emptyText,
+                              textAlign: TextAlign.center,
+                              style: AppText.sm.copyWith(color: Tone.muted),
+                            ),
+                          );
+                        }
+                        return ListView.separated(
+                          shrinkWrap: true,
+                          padding: EdgeInsets.fromLTRB(
+                            12,
+                            8,
+                            12,
+                            12 + MediaQuery.paddingOf(sheet).bottom,
+                          ),
+                          itemCount: list.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 4),
+                          itemBuilder: (_, i) => _PickerRow(
+                            option: list[i],
+                            selected: list[i].value == selected,
+                            onTap: () => Navigator.of(sheet).pop(list[i]),
+                          ),
+                        );
+                      },
                     ),
-                    itemCount: list.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 4),
-                    itemBuilder: (_, i) => _PickerRow(
-                      option: list[i],
-                      selected: list[i].value == selected,
-                      onTap: () => Navigator.of(sheet).pop(list[i]),
-                    ),
-                  );
-                },
-              ),
             ),
           ],
         ),
@@ -413,6 +469,97 @@ class _RoundClose extends StatelessWidget {
           child: Icon(LucideIcons.x, size: 16, color: Tone.body),
         ),
       ),
+    );
+  }
+}
+
+/// The rows of a server-searched picker, with loading, error and
+/// "Load More".
+class _FeedList<T> extends StatelessWidget {
+  const _FeedList({
+    required this.feed,
+    required this.selected,
+    required this.emptyText,
+    required this.onPick,
+    this.onLoadMore,
+    this.onRetry,
+  });
+
+  final PickerFeed<T> feed;
+  final T? selected;
+  final String emptyText;
+  final ValueChanged<DropOption<T>> onPick;
+  final VoidCallback? onLoadMore;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget spinner() => const Padding(
+      padding: EdgeInsets.all(24),
+      child: Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+    );
+    final f = feed;
+    return ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(
+        12,
+        8,
+        12,
+        12 + MediaQuery.paddingOf(context).bottom,
+      ),
+      children: [
+        if (f.error case final e?)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                Text(
+                  e,
+                  textAlign: TextAlign.center,
+                  style: AppText.sm.copyWith(color: Tone.negative),
+                ),
+                if (onRetry != null)
+                  TextButton(onPressed: onRetry, child: const Text('Retry')),
+              ],
+            ),
+          )
+        else if (f.loading)
+          spinner()
+        else if (f.options.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              emptyText,
+              textAlign: TextAlign.center,
+              style: AppText.sm.copyWith(color: Tone.muted),
+            ),
+          )
+        else ...[
+          for (final o in f.options) ...[
+            _PickerRow(
+              option: o,
+              selected: o.value == selected,
+              onTap: () => onPick(o),
+            ),
+            const SizedBox(height: 4),
+          ],
+          if (f.loadingMore)
+            spinner()
+          else if (f.hasMore && onLoadMore != null)
+            Center(
+              child: TextButton(
+                onPressed: onLoadMore,
+                child: const Text('Load More'),
+              ),
+            ),
+        ],
+      ],
     );
   }
 }

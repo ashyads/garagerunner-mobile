@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../clients/pets_screen.dart';
 import '../invoices/invoices_screen.dart';
 import '../placeholder/placeholder_screen.dart';
+import '../returns/returns_screen.dart';
 import '../settings/settings_screen.dart';
 import 'nav_config.dart';
 import 'shell_store.dart';
@@ -45,6 +46,7 @@ void openDestination(
       builder: (_) => switch (destination) {
         AppDestination.settings => const SettingsScreen(),
         AppDestination.pets => const PetsScreen(),
+        AppDestination.returns => const ReturnsScreen(),
         _ => PlaceholderScreen(destination: destination, pushed: true),
       },
     ),
