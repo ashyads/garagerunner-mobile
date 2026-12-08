@@ -9,6 +9,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/pinned_bar.dart';
+import '../clients/clients_store.dart' show draftStore;
 import 'checkout_store.dart';
 import 'checkout_widgets.dart';
 
@@ -27,6 +28,73 @@ void openClientSheet(BuildContext context, WidgetRef ref) {
       list: const _ClientList(),
     ),
   );
+}
+
+const _petSearch = 'checkout-pet-search';
+
+/// The client's pets as a searchable sheet, for clients with more pets
+/// than fit as cards on the checkout screen.
+void openPetSheet(BuildContext context, WidgetRef ref, List<Pet> pets) {
+  ref.read(draftStore(_petSearch).notifier).reset({'q': ''});
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.white,
+    builder: (sheet) => _SearchSheet(
+      title: 'Select pet',
+      hint: 'Search pet by name or breed...',
+      onSearch: (v) => ref.read(draftStore(_petSearch).notifier).set('q', v),
+      list: _PetList(pets: pets),
+    ),
+  );
+}
+
+class _PetList extends ConsumerWidget {
+  const _PetList({required this.pets});
+
+  final List<Pet> pets;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final q = '${ref.watch(draftStore(_petSearch))['q'] ?? ''}'
+        .trim()
+        .toLowerCase();
+    final selected = ref.watch(checkoutStore.select((s) => s.petId));
+    final list = [
+      for (final p in pets)
+        if (q.isEmpty ||
+            p.name.toLowerCase().contains(q) ||
+            p.breed.toLowerCase().contains(q))
+          p,
+    ];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+      children: [
+        if (list.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'No result found',
+              textAlign: TextAlign.center,
+              style: AppText.sm.copyWith(color: AppColors.slate500),
+            ),
+          ),
+        for (final p in list)
+          _Option(
+            selected: selected == p.id,
+            onTap: () {
+              if (selected != p.id) {
+                ref.read(checkoutStore.notifier).togglePet(p.id);
+              }
+              Navigator.of(context).pop();
+            },
+            leading: const _IconAvatar(LucideIcons.pawPrint),
+            title: p.name,
+            subtitle: [p.breed, p.age].where((x) => x.isNotEmpty).join(' · '),
+          ),
+      ],
+    );
+  }
 }
 
 /// Catalog search (`Search catalog...`); the pick lands in [ledgerId].

@@ -131,4 +131,70 @@ void main() {
     await tester.drag(find.byType(ListView).first, const Offset(0, -8000));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('more than three pets: pick from a searchable sheet', (
+    tester,
+  ) async {
+    await initializeDateFormatting('en_IN');
+    tester.view.physicalSize = const Size(1084, 2412);
+    tester.view.devicePixelRatio = 2.8;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: CheckoutScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final store = container.read(checkoutStore.notifier);
+
+    // Three pets: cards, as before.
+    store.selectCustomer('102');
+    store.syncPets('102', const [
+      Pet(3, 'Luna', 'Persian Cat', '2y'),
+      Pet(30, 'Milo', 'Beagle', '1y'),
+      Pet(31, 'Kiwi', 'Pug', '4y'),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('Kiwi'), findsOneWidget);
+    expect(find.text('Select Pet'), findsNothing);
+
+    // Twenty pets: one row that opens the sheet.
+    store.syncPets('102', [
+      const Pet(3, 'Luna', 'Persian Cat', '2y'),
+      for (var i = 0; i < 19; i++) Pet(40 + i, 'Pet $i', 'Indie', ''),
+    ]);
+    store.togglePet(container.read(checkoutStore).petId ?? -1);
+    await tester.pumpAndSettle();
+    expect(container.read(checkoutStore).petId, isNull);
+    expect(find.text('Pet 12'), findsNothing);
+    await tester.ensureVisible(find.text('Select Pet'));
+    await tester.tap(find.text('Select Pet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select pet'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(TextField),
+      ),
+      'pet 12',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pet 13'), findsNothing);
+    await tester.tap(find.text('Pet 12'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(checkoutStore).petId, 52);
+    expect(find.byType(BottomSheet), findsNothing);
+    // The picked pet shows as its card; tapping it opens the list again.
+    expect(find.text('Pet 12'), findsOneWidget);
+    expect(find.text('Select Pet'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

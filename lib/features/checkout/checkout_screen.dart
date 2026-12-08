@@ -911,14 +911,29 @@ class _ClientSection extends ConsumerWidget {
                   ],
                 ),
               ),
-            for (final p in c.pets) ...[
+            if (c.pets.length <= _petCardLimit)
+              for (final p in c.pets) ...[
+                _PetCard(
+                  pet: p,
+                  selected: s.petId == p.id,
+                  onTap: () => store.togglePet(p.id),
+                ),
+                const SizedBox(height: 10),
+              ]
+            // Many pets (some clients have 20+): one row that opens a
+            // searchable list instead of a long stack of cards.
+            else if (c.pets.where((p) => p.id == s.petId).firstOrNull
+                case final picked?)
               _PetCard(
-                pet: p,
-                selected: s.petId == p.id,
-                onTap: () => store.togglePet(p.id),
+                pet: picked,
+                selected: true,
+                onTap: () => openPetSheet(context, ref, c.pets),
+              )
+            else
+              _PetSelectRow(
+                count: c.pets.length,
+                onTap: () => openPetSheet(context, ref, c.pets),
               ),
-              const SizedBox(height: 10),
-            ],
           ],
         ],
       ],
@@ -931,16 +946,19 @@ class _ClientSection extends ConsumerWidget {
 Future<void> _addPet(BuildContext context, WidgetRef ref, Customer c) async {
   final clientId = int.tryParse(c.id);
   if (clientId == null) return;
-  // Sample checkout clients aren't on the server: a pet added "for" one
-  // would land on whoever has that id.
+  // Signed in, every checkout client comes from the server, whether or
+  // not the Clients list has loaded them. Offline, the sample checkout
+  // clients aren't real: a pet added "for" one would land on whoever has
+  // that id.
   final real =
+      ref.read(clientsStore).remote ||
       ref.read(checkoutStore).fromAppointment ||
       ref.read(clientsStore).byId(clientId) != null;
   if (!real) {
     checkoutNotReady(context, 'New pet for this sample client');
     return;
   }
-  await openPetForm(context, ref, clientId);
+  await openPetForm(context, ref, clientId, ownerName: c.name);
   final client = ref.read(clientsStore).byId(clientId);
   if (client == null) return;
   ref.read(checkoutStore.notifier).syncPets(c.id, [
@@ -948,6 +966,67 @@ Future<void> _addPet(BuildContext context, WidgetRef ref, Customer c) async {
       if (!p.deceased)
         Pet(p.id, p.name, titleName(p.breed), p.dobKnown ? p.age : ''),
   ]);
+}
+
+/// Up to this many pets show as cards; more open a searchable sheet.
+const _petCardLimit = 3;
+
+/// "Select Pet" for a client with many pets (styled like the client
+/// field above).
+class _PetSelectRow extends StatelessWidget {
+  const _PetSelectRow({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppColors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: AppColors.slate200),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: SizedBox(
+        height: 58,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              const Icon(
+                LucideIcons.pawPrint,
+                size: 18,
+                color: AppColors.slate500,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Select Pet',
+                  style: AppText.base.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.slate900,
+                  ),
+                ),
+              ),
+              Text(
+                '$count pets',
+                style: AppText.sm.copyWith(color: AppColors.slate500),
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                LucideIcons.chevronDown,
+                size: 18,
+                color: AppColors.slate400,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _PetCard extends StatelessWidget {

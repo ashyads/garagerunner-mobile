@@ -32,7 +32,6 @@ import '../documents/pdf_viewer_screen.dart' show openPdf;
 import 'receipt_view_screen.dart' show ShareRow;
 import 'receipt_view_store.dart' show ShareChannel, ShareOption;
 import '../checkout/invoice_edit.dart' show openInvoiceEdit;
-import '../../core/widgets/common.dart' show HeaderIconButton;
 import 'invoice_edit_history_screen.dart' show openInvoiceEditHistory;
 
 /// Opens invoice [id] read-only; with [share], its Share sheet opens as
@@ -99,27 +98,28 @@ class InvoiceViewScreen extends ConsumerWidget {
         title: no.isEmpty ? 'Invoice' : 'Invoice #$no',
         showBack: true,
         actions: [
-          if (inv != null &&
-              inv.shareable &&
-              ref.watch(
-                sessionStore.select(
-                  (x) =>
-                      x.can('invoices.share') ||
-                      x.can('invoices.receipt.share'),
-                ),
-              ))
-            AppButton.negative(
-              label: 'Share',
-              icon: LucideIcons.send,
-              size: AppButtonSize.small,
-              onPressed: () => _openShare(context, inv),
-            ),
+          // One Preview: the PDF, with Save, Print and Share to Client.
           if (inv != null)
-            HeaderIconButton(
-              icon: LucideIcons.printer,
-              tooltip: 'Print Invoice',
-              onTap: () =>
-                  openPdf(context, inv.pdf, title: 'Invoice #${inv.number}'),
+            AppButton.negative(
+              label: 'Preview',
+              icon: LucideIcons.eye,
+              size: AppButtonSize.small,
+              onPressed: () => openPdf(
+                context,
+                inv.pdf,
+                title: 'Invoice #${inv.number}',
+                onShare:
+                    inv.shareable &&
+                        ref.read(
+                          sessionStore.select(
+                            (x) =>
+                                x.can('invoices.share') ||
+                                x.can('invoices.receipt.share'),
+                          ),
+                        )
+                    ? (ctx) => _openShare(ctx, inv)
+                    : null,
+              ),
             ),
         ],
       ),

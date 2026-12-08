@@ -145,25 +145,23 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Invoice #INV-70'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
     expect(find.text('Share'), findsOneWidget);
-    expect(find.text('Save Copy'), findsOneWidget);
     expect(find.byType(Image), findsWidgets);
     const navTop = 2412 / 2.8 - 48;
     expect(
-      tester.getRect(find.text('Print')).bottom,
+      tester.getRect(find.text('Share')).bottom,
       lessThanOrEqualTo(navTop),
     );
-    // Share sits in the header; Save Copy and Print share the bottom bar.
-    expect(tester.getRect(find.text('Share')).top, lessThan(120));
-    final save = find.text('Save Copy');
+    // Save sits in the header; Print (left) and Share (right) share the
+    // bottom bar.
+    expect(tester.getRect(find.text('Save')).top, lessThan(120));
+    final print = find.text('Print');
     expect(
-      tester.getCenter(save).dx,
-      lessThan(tester.getCenter(find.text('Print')).dx),
+      tester.getCenter(print).dx,
+      lessThan(tester.getCenter(find.text('Share')).dx),
     );
-    // Room for the whole label: "Save Copy" needs about 70px in the
-    // app's font (the test font draws every letter as a wide block, so
-    // the label is measured by the space it gets, not by overflow).
-    expect(tester.getSize(save).width, greaterThan(100));
+    expect(tester.getSize(print).width, greaterThan(60));
 
     await tester.tap(find.text('Print'));
     await tester.pump();

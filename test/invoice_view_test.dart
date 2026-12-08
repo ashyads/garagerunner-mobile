@@ -433,8 +433,32 @@ void main() {
     expect(tester.getRect(edit).bottom, lessThanOrEqualTo(navTop));
     expect(tester.takeException(), isNull);
 
+    // Share and Print live in the PDF preview now: one Preview button.
+    expect(find.text('Preview'), findsOneWidget);
+    expect(find.byTooltip('Print Invoice'), findsNothing);
+
     // The Share sheet's last channel sits above the navigation bar.
-    await tester.tap(find.text('Share'));
+    // (Opened the way the list's Send does, in a fresh app.)
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          apiClientProvider.overrideWithValue(client(server)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const InvoiceViewScreen(invoiceId: 55, share: true),
+        ),
+      ),
+    );
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.text('Send on FurrCrew App').evaluate().isNotEmpty) break;
+    }
     await tester.pumpAndSettle();
     expect(
       tester.getRect(find.text('Send on FurrCrew App')).bottom,

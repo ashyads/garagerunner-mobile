@@ -11,21 +11,26 @@ import '../../core/widgets/pinned_bar.dart';
 import 'pdf_store.dart';
 
 /// Opens the PDF at [url] inside the app (an invoice, a ledger's invoice
-/// or a receipt): Share on top, Save Copy and Print at the bottom.
+/// or a receipt): Save on top, Print and Share at the bottom. [onShare]
+/// opens the document's own Share to Client sheet; without it, Share
+/// hands the file to another app.
 Future<void> openPdf(
   BuildContext context,
   String url, {
   required String title,
+  void Function(BuildContext context)? onShare,
 }) => Navigator.of(context).push(
   MaterialPageRoute<void>(
-    builder: (_) => PdfViewerScreen(source: (url: url, name: title)),
+    builder: (_) =>
+        PdfViewerScreen(source: (url: url, name: title), onShare: onShare),
   ),
 );
 
 class PdfViewerScreen extends ConsumerWidget {
-  const PdfViewerScreen({super.key, required this.source});
+  const PdfViewerScreen({super.key, required this.source, this.onShare});
 
   final PdfSource source;
+  final void Function(BuildContext context)? onShare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,10 +57,10 @@ class PdfViewerScreen extends ConsumerWidget {
         actions: [
           if (s.ready)
             AppButton.negative(
-              label: 'Share',
-              icon: LucideIcons.send,
+              label: 'Save',
+              icon: LucideIcons.download,
               size: AppButtonSize.small,
-              onPressed: s.busy != null ? null : () => run(store.share),
+              onPressed: s.busy != null ? null : () => run(store.save),
             ),
         ],
       ),
@@ -66,19 +71,23 @@ class PdfViewerScreen extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: AppButton.negative(
-                      label: 'Save Copy',
-                      icon: LucideIcons.download,
+                      label: 'Print',
+                      icon: LucideIcons.printer,
                       expand: true,
-                      onPressed: s.busy != null ? null : () => run(store.save),
+                      onPressed: s.busy != null ? null : () => run(store.print),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: AppButton.positive(
-                      label: 'Print',
-                      icon: LucideIcons.printer,
+                      label: 'Share',
+                      icon: LucideIcons.send,
                       expand: true,
-                      onPressed: s.busy != null ? null : () => run(store.print),
+                      onPressed: s.busy != null
+                          ? null
+                          : onShare != null
+                          ? () => onShare!(context)
+                          : () => run(store.share),
                     ),
                   ),
                 ],
