@@ -57,7 +57,13 @@ Map<String, dynamic> receiptJson({
     'countryCode': '+91',
   },
   'petDetails': [
-    {'id': 9, 'name': 'Bruno', 'species': 'DOG', 'breed': 'labrador retriever'},
+    {
+      'id': 9,
+      'name': 'Bruno',
+      'species': 'DOG',
+      'breed': 'labrador retriever',
+      'sex': 'male',
+    },
   ],
   'sharing': [
     {'channel': 'SMS', 'available': true, 'recipient': '+91 9000000001'},
@@ -97,6 +103,15 @@ void main() {
 
     final client = receiptViewFromJson(receiptJson(context: 'CLIENT'))!;
     expect(client.showPets, isFalse);
+  });
+
+  test('pet age reads like the web', () {
+    final now = DateTime(2026, 12, 8);
+    expect(petAge(DateTime(2024, 9, 1), now: now), '2 yr. 3 mn.');
+    expect(petAge(DateTime(2024, 12, 1), now: now), '2 yr.');
+    expect(petAge(DateTime(2026, 7, 20), now: now), '4 mn.');
+    expect(petAge(DateTime(2026, 12, 1), now: now), '');
+    expect(petAge(null), '');
   });
 
   test('a voided receipt cannot be shared', () {
@@ -175,6 +190,17 @@ void main() {
       'GET /api/auth/me': (_) => ok({'success': true, 'data': user}),
       'GET /api/workspaces/3/pos-receipts/12': (_) =>
           ok({'success': true, 'data': receiptJson()}),
+      'GET /api/workspaces/3/invoices/55': (_) => ok({
+        'success': true,
+        'data': {
+          'id': 55,
+          'appointment': {
+            'startDate': '2026-12-07 10:30:00',
+            'endDate': '2026-12-07 11:00:00',
+          },
+          'pet': {'id': 9, 'name': 'Bruno', 'dob': '2024-01-15'},
+        },
+      }),
     });
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -207,6 +233,13 @@ void main() {
     expect(find.text('Payment Receipt'), findsOneWidget);
     expect(find.text('Share'), findsOneWidget);
     expect(find.text('Bruno'), findsWidgets);
+    expect(find.text('Canine (Dog)'), findsOneWidget);
+    expect(find.text('Labrador Retriever'), findsOneWidget);
+    expect(find.text('Male'), findsOneWidget);
+    // The visit's time range and the age come from the invoice.
+    expect(find.textContaining('07 Dec 2026 | '), findsOneWidget);
+    expect(find.textContaining(' yr.'), findsOneWidget);
+    expect(find.text('View Profile →'), findsNWidgets(2));
 
     await tester.tap(find.text('Share'));
     await tester.pumpAndSettle();

@@ -11,6 +11,7 @@ import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/app_input.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/pinned_bar.dart';
 import '../calendar/calendar_store.dart';
 import '../checkout/checkout_store.dart' show DiscountType;
 import '../checkout/checkout_widgets.dart'
@@ -83,7 +84,13 @@ class InvoiceViewScreen extends ConsumerWidget {
           : AppRefresh(
               onRefresh: store.load,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                // Clear of the phone's navigation bar.
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  pinnedBarInset(context, 32),
+                ),
                 children: [
                   if (s.loading)
                     const Padding(
@@ -99,7 +106,7 @@ class InvoiceViewScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                     const _CombinedEstimate(),
                   ],
-                  for (final e in inv.entities) ...[
+                  for (final e in s.allEntities) ...[
                     const SizedBox(height: 16),
                     _EntityCard(invoice: inv, entity: e),
                   ],

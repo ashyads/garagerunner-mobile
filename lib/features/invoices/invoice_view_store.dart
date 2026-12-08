@@ -195,7 +195,10 @@ class InvoiceView {
         ].firstWhere((s) => s.isNotEmpty, orElse: () => 'Generated');
 
   /// Lines billed to [e]. With a single entity every line belongs to it.
-  List<InvoiceLine> linesOf(InvoiceEntity e) => entities.length <= 1
+  List<InvoiceLine> linesOf(InvoiceEntity e) =>
+      !entities.any((x) => x.id == e.id) && entities.isNotEmpty
+      ? const []
+      : entities.length <= 1
       ? lines
       : [
           for (final l in lines)
@@ -407,11 +410,28 @@ class InvoiceViewState {
     this.error,
     this.invoice,
     this.sources = const {},
+    this.ledgers = const [],
   });
 
   final bool loading;
   final String? error;
   final InvoiceView? invoice;
+
+  /// The workspace's active ledgers, in its order.
+  final List<InvoiceEntity> ledgers;
+
+  /// Every ledger, as the web lists them: the invoice's, and the
+  /// workspace's other active ledgers with nothing billed to them.
+  List<InvoiceEntity> get allEntities {
+    final inv = invoice;
+    if (inv == null) return const [];
+    final billed = {for (final e in inv.entities) e.id: e};
+    return [
+      for (final l in ledgers) billed[l.id] ?? l,
+      for (final e in inv.entities)
+        if (!ledgers.any((l) => l.id == e.id)) e,
+    ];
+  }
 
   /// Active payment sources of each billing entity (for Correct source).
   final Map<int, List<PaymentSource>> sources;
@@ -458,7 +478,11 @@ class InvoiceViewStore extends Notifier<InvoiceViewState> {
     }
     final request = ++_request;
     bool current() => ref.mounted && request == _request;
-    state = InvoiceViewState(invoice: state.invoice, sources: state.sources);
+    state = InvoiceViewState(
+      invoice: state.invoice,
+      sources: state.sources,
+      ledgers: state.ledgers,
+    );
     try {
       final raw = await r.api.invoice(r.ws, invoiceId);
       final invoice = invoiceViewFromJson(raw);
@@ -467,6 +491,7 @@ class InvoiceViewStore extends Notifier<InvoiceViewState> {
         loading: false,
         invoice: invoice,
         sources: state.sources,
+        ledgers: state.ledgers,
       );
     } on ApiException catch (e) {
       if (!current()) return;
@@ -490,6 +515,10 @@ class InvoiceViewStore extends Notifier<InvoiceViewState> {
         loading: false,
         invoice: state.invoice,
         sources: {for (final l in ledgers) l.id: l.sources},
+        ledgers: [
+          for (final l in ledgers)
+            InvoiceEntity(id: l.id, name: l.name, isGst: l.isGst),
+        ],
       );
     } catch (_) {}
   }

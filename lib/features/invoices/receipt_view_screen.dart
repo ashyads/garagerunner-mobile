@@ -10,9 +10,12 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/pinned_bar.dart';
 import '../checkout/checkout_widgets.dart' show formatAmount;
+import '../clients/clients_screen.dart' show openClient;
 import '../clients/clients_widgets.dart'
-    show ClientAvatar, PetChip, showFormSheet;
+    show ClientAvatar, showFormSheet, speciesIcon;
+import '../clients/pet_detail_screen.dart' show PetDetailScreen;
 import 'invoice_view_screen.dart';
 import 'invoices_api.dart';
 import 'invoices_screen.dart' show InvoicePill, receiptKindColors;
@@ -81,7 +84,13 @@ class ReceiptViewScreen extends ConsumerWidget {
           : AppRefresh(
               onRefresh: store.load,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                // Clear of the phone's navigation bar.
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  pinnedBarInset(context, 32),
+                ),
                 children: [
                   if (s.loading)
                     const Padding(
@@ -97,6 +106,10 @@ class ReceiptViewScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                   ],
                   _ReceiptCard(r),
+                  if (r.showPets) ...[
+                    const SizedBox(height: 16),
+                    _PetCard(receipt),
+                  ],
                   const SizedBox(height: 16),
                   _PaymentCard(r),
                   if (r.allocations.isNotEmpty) ...[
@@ -171,7 +184,6 @@ class _ReceiptCard extends StatelessWidget {
     final (bg, fg) = receiptKindColors(row.kind);
     final meta = AppText.xs.copyWith(color: Tone.muted);
     final client = r.hasClient ? row.clientName : 'Anonymous';
-    final pet = r.showPets ? r.pets.first : null;
 
     return Container(
       decoration: raisedSurface(),
@@ -252,24 +264,18 @@ class _ReceiptCard extends StatelessWidget {
                           color: Tone.ink,
                         ),
                       ),
-                      if (r.clientPhone.isNotEmpty)
-                        Text(
-                          r.clientPhone,
-                          maxLines: 1,
-                          style: meta.copyWith(fontFeatures: tabular),
+                      Text(
+                        r.clientPhone.isEmpty ? '—' : r.clientPhone,
+                        maxLines: 1,
+                        style: meta.copyWith(fontFeatures: tabular),
+                      ),
+                      if (r.clientId != null && r.hasClient)
+                        _ProfileLink(
+                          onTap: () => openClient(context, r.clientId!),
                         ),
                     ],
                   ),
                 ),
-                if (pet != null) ...[
-                  const SizedBox(width: 10),
-                  PetChip(
-                    name: pet.name,
-                    breed: pet.breed,
-                    species: pet.species,
-                    maxWidth: 140,
-                  ),
-                ],
               ],
             ),
           ),
@@ -287,6 +293,147 @@ class _ReceiptCard extends StatelessWidget {
               color: r.refund ? _red : Tone.ink,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "View Profile →", as the web's owner and pet cards link it.
+class _ProfileLink extends StatelessWidget {
+  const _ProfileLink({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(6),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Text(
+        'View Profile →',
+        style: AppText.xs.copyWith(
+          fontWeight: FontWeight.w700,
+          color: Tone.accent,
+        ),
+      ),
+    ),
+  );
+}
+
+/// The web's pet-and-owner card for a visit's receipt: the pet, its
+/// owner, the visit's date and time, species, breed, gender and age.
+class _PetCard extends ConsumerWidget {
+  const _PetCard(this.receiptKey);
+
+  final ReceiptKey receiptKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(receiptViewStore(receiptKey));
+    final r = s.receipt!;
+    final p = s.pet!;
+    final start = s.visitStart;
+    final end = s.visitEnd;
+    final time = DateFormat('h:mm a');
+    final when = start == null
+        ? ''
+        : '${DateFormat('dd MMM yyyy').format(start)} | ${time.format(start)}'
+              '${end == null ? '' : ' - ${time.format(end)}'}';
+    final rows = <(IconData, String)>[
+      if (when.isNotEmpty) (LucideIcons.calendar, when),
+      if (p.speciesLabel.isNotEmpty) (speciesIcon(p.species), p.speciesLabel),
+      if (p.breed.isNotEmpty) (LucideIcons.dna, p.breed),
+      if (p.sex.isNotEmpty) (LucideIcons.venusAndMars, p.sex),
+      if (p.age.isNotEmpty) (LucideIcons.cake, p.age),
+    ];
+
+    return Container(
+      decoration: raisedSurface(),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: Tone.selectedWash,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  speciesIcon(p.species),
+                  size: 26,
+                  color: Tone.accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      p.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.base.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: Tone.ink,
+                      ),
+                    ),
+                    if (r.hasClient)
+                      Text(
+                        r.row.clientName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.xs.copyWith(color: Tone.body),
+                      ),
+                    if (r.clientId != null && r.hasClient)
+                      _ProfileLink(
+                        onTap: () => p.id == null
+                            ? openClient(context, r.clientId!)
+                            : Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => PetDetailScreen(
+                                    clientId: r.clientId!,
+                                    petId: p.id!,
+                                  ),
+                                ),
+                              ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (rows.isNotEmpty) ...[
+            const Divider(height: 28, color: Tone.hairline),
+            for (final (i, (icon, text)) in rows.indexed) ...[
+              if (i > 0) const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(icon, size: 16, color: Tone.muted),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.sm.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: Tone.body,
+                        fontFeatures: tabular,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
         ],
       ),
     );

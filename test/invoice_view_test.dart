@@ -164,6 +164,8 @@ Map<String, dynamic> taxAccountsJson() => {
           },
         ],
       },
+      // Nothing on this invoice is billed here; it still shows.
+      {'id': 40, 'legalName': 'Paws Grooming'},
     ],
   },
 };
@@ -311,6 +313,9 @@ void main() {
     await store.load();
     final s = container.read(provider);
     expect(s.error, isNull);
+    expect([for (final e in s.allEntities) e.id], [30, 31, 40]);
+    expect(s.invoice!.linesOf(s.allEntities.last), isEmpty);
+    expect(s.invoice!.totalOf(s.allEntities.last), 0);
     final upi = s.invoice!.payments.first;
     // Only the active sources of the entity the payment went to.
     expect([for (final x in s.sourcesFor(upi)) x.id], [5, 8]);
@@ -393,7 +398,13 @@ void main() {
     final list = find.byType(Scrollable).first;
     Future<void> reach(String text) =>
         tester.scrollUntilVisible(find.text(text), 300, scrollable: list);
-    await reach('General Consultation');
+    await reach('No items on this ledger.');
+    expect(find.text('Paws Grooming'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('General Consultation'),
+      -300,
+      scrollable: list,
+    );
     expect(find.text('998314'), findsOneWidget);
     expect(find.text('GROSS ₹1,200.00'), findsOneWidget);
     await reach('PAYMENT COMMAND CENTER');

@@ -13,11 +13,45 @@ ReceiptKey receiptKeyOf(ReceiptRow r) =>
     (id: r.id, recordType: r.recordType, number: r.number);
 
 class ReceiptPet {
-  const ReceiptPet({required this.name, this.breed = '', this.species = ''});
+  const ReceiptPet({
+    required this.name,
+    this.id,
+    this.breed = '',
+    this.species = '',
+    this.sex = '',
+    this.dob,
+  });
 
+  final int? id;
   final String name;
   final String breed;
   final String species;
+  final String sex;
+  final DateTime? dob;
+
+  /// The web's `formatSpecies`: "Canine (Dog)", "Feline (Cat)", else as is.
+  String get speciesLabel => switch (species.toLowerCase().trim()) {
+    'dog' || 'canine' => 'Canine (Dog)',
+    'cat' || 'feline' => 'Feline (Cat)',
+    _ => species,
+  };
+
+  /// The web's `calculatePetAge`: "2 yr. 3 mn.", "2 yr.", "5 mn." or "".
+  String get age => petAge(dob);
+}
+
+/// "2 yr. 3 mn." from a date of birth, as the receipt page shows it.
+String petAge(DateTime? dob, {DateTime? now}) {
+  if (dob == null) return '';
+  final t = now ?? DateTime.now();
+  var months = (t.year - dob.year) * 12 + t.month - dob.month;
+  if (t.day < dob.day) months--;
+  if (months < 0) return '';
+  final y = months ~/ 12, m = months % 12;
+  if (y > 0 && m > 0) return '$y yr. $m mn.';
+  if (y > 0) return '$y yr.';
+  if (m > 0) return '$m mn.';
+  return '';
 }
 
 /// Money from this receipt applied to one invoice.
@@ -79,7 +113,13 @@ class ReceiptView {
     this.voidedAt,
     this.voidReason = '',
     this.sharing = const {},
+    this.invoiceId,
+    this.generatedOn,
   });
+
+  /// The invoice behind the receipt, for the visit's date and time.
+  final int? invoiceId;
+  final DateTime? generatedOn;
 
   /// The list fields (number, kind, amount, date, method, client, ...).
   final ReceiptRow row;
@@ -140,9 +180,12 @@ ReceiptView? receiptViewFromJson(Map<String, dynamic> d) {
     for (final p in apiPets.isNotEmpty ? apiPets : _maps(receipt['pets']))
       if (_str(p['name']).isNotEmpty)
         ReceiptPet(
+          id: _int(p['id']),
           name: titleName(_str(p['name'])),
           breed: titleName(_named(p['breed'])),
           species: titleName(_named(p['species'] ?? p['type'])),
+          sex: titleName(_named(p['sex'] ?? p['gender'])),
+          dob: parseApiTime(p['dateOfBirth'] ?? p['dob']),
         ),
   ];
 
@@ -186,6 +229,10 @@ ReceiptView? receiptViewFromJson(Map<String, dynamic> d) {
     reissued: receipt['reissuedAt'] != null,
     voidedAt: parseApiTime(receipt['voidedAt']),
     voidReason: _str(receipt['voidReason']),
+    invoiceId:
+        _int(receipt['invoiceId']) ??
+        _int(_maps(d['allocations']).firstOrNull?['invoiceId']),
+    generatedOn: parseApiTime(receipt['generatedOn']),
     sharing: {
       for (final s in _maps(d['sharing']))
         for (final c in ShareChannel.values)
@@ -208,7 +255,34 @@ class ReceiptViewState {
     this.receipt,
     this.sharing,
     this.shared = const {},
+    this.visitStart,
+    this.visitEnd,
+    this.invoicePet,
   });
+
+  /// From the invoice's appointment (else the receipt's date), for the
+  /// pet card's "07 Dec 2026 | 10:30 AM - 11:00 AM".
+  final DateTime? visitStart;
+  final DateTime? visitEnd;
+
+  /// The invoice's pet, filling gaps (sex, birth date) in the receipt's.
+  final ReceiptPet? invoicePet;
+
+  /// The receipt's first pet, completed from the invoice when it's the same.
+  ReceiptPet? get pet {
+    final p = receipt?.pets.firstOrNull;
+    if (p == null) return null;
+    final i = invoicePet;
+    if (i == null || (p.id != null && i.id != null && p.id != i.id)) return p;
+    return ReceiptPet(
+      id: p.id ?? i.id,
+      name: p.name,
+      breed: p.breed.isEmpty ? i.breed : p.breed,
+      species: p.species.isEmpty ? i.species : p.species,
+      sex: p.sex.isEmpty ? i.sex : p.sex,
+      dob: p.dob ?? i.dob,
+    );
+  }
 
   final bool loading;
   final String? error;
@@ -226,12 +300,18 @@ class ReceiptViewState {
     ReceiptView? receipt,
     ShareChannel? Function()? sharing,
     Set<ShareChannel>? shared,
+    DateTime? visitStart,
+    DateTime? visitEnd,
+    ReceiptPet? invoicePet,
   }) => ReceiptViewState(
     loading: loading ?? this.loading,
     error: error == null ? this.error : error(),
     receipt: receipt ?? this.receipt,
     sharing: sharing == null ? this.sharing : sharing(),
     shared: shared ?? this.shared,
+    visitStart: visitStart ?? this.visitStart,
+    visitEnd: visitEnd ?? this.visitEnd,
+    invoicePet: invoicePet ?? this.invoicePet,
   );
 }
 
@@ -281,7 +361,12 @@ class ReceiptViewStore extends Notifier<ReceiptViewState> {
       if (!current()) return;
       state = receipt == null
           ? state.copyWith(loading: false, error: () => 'Receipt not found.')
-          : state.copyWith(loading: false, receipt: receipt);
+          : state.copyWith(
+              loading: false,
+              receipt: receipt,
+              visitStart: receipt.generatedOn,
+            );
+      if (receipt?.invoiceId case final id?) await _enrich(r, id, current);
     } on ApiException catch (e) {
       if (!current()) return;
       state = state.copyWith(loading: false, error: () => e.message);
@@ -292,6 +377,35 @@ class ReceiptViewStore extends Notifier<ReceiptViewState> {
         error: () => 'The receipts request could not be completed.',
       );
     }
+  }
+
+  /// The visit's times and the pet's details from the invoice. Optional:
+  /// a failure keeps the receipt's own date.
+  Future<void> _enrich(
+    ({InvoicesApi api, String ws}) r,
+    int invoiceId,
+    bool Function() current,
+  ) async {
+    try {
+      final d = await r.api.invoice(r.ws, invoiceId);
+      if (!current()) return;
+      final apt = _map(d['appointment']);
+      final pet = _map(d['pet']).isNotEmpty ? _map(d['pet']) : _map(apt['pet']);
+      state = state.copyWith(
+        visitStart: parseApiTime(apt['startDate'] ?? d['appointmentDate']),
+        visitEnd: parseApiTime(apt['endDate']),
+        invoicePet: pet.isEmpty
+            ? null
+            : ReceiptPet(
+                id: _int(pet['id']),
+                name: titleName(_str(pet['name'])),
+                breed: titleName(_named(pet['breed'])),
+                species: titleName(_named(pet['type'] ?? pet['species'])),
+                sex: titleName(_named(pet['gender'] ?? pet['sex'])),
+                dob: parseApiTime(pet['dob'] ?? pet['dateOfBirth']),
+              ),
+      );
+    } catch (_) {}
   }
 
   /// Sends the receipt on [c]. Returns an error message, or null.
