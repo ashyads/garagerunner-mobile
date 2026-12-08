@@ -550,224 +550,233 @@ class InvoiceCard extends ConsumerWidget {
     return Container(
       decoration: raisedSurface(),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ── The invoice ──
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 4, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          splashColor: Tone.wash,
+          highlightColor: Tone.wash,
+          onTap: () =>
+              openInvoiceView(context, r.parentId ?? r.id, number: r.number),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ── The invoice ──
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 4, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Flexible(
-                              child: Text(
-                                '#${r.number}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppText.base.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: Tone.ink,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            InvoiceStatusBadge(r.status),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              const WidgetSpan(
-                                alignment: PlaceholderAlignment.middle,
-                                child: Padding(
-                                  padding: EdgeInsets.only(right: 5),
-                                  child: Icon(
-                                    LucideIcons.clock3,
-                                    size: 12,
-                                    color: Tone.faint,
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    '#${r.number}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.base.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: Tone.ink,
+                                    ),
                                   ),
                                 ),
-                              ),
+                                const SizedBox(width: 8),
+                                InvoiceStatusBadge(r.status),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text.rich(
                               TextSpan(
-                                text: when == null
-                                    ? 'No visit date'
-                                    : DateFormat(
-                                        'dd MMM yyyy • hh:mm a',
-                                      ).format(when),
+                                children: [
+                                  const WidgetSpan(
+                                    alignment: PlaceholderAlignment.middle,
+                                    child: Padding(
+                                      padding: EdgeInsets.only(right: 5),
+                                      child: Icon(
+                                        LucideIcons.clock3,
+                                        size: 12,
+                                        color: Tone.faint,
+                                      ),
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: when == null
+                                        ? 'No visit date'
+                                        : DateFormat(
+                                            'dd MMM yyyy • hh:mm a',
+                                          ).format(when),
+                                  ),
+                                  if (r.bookingId.isNotEmpty)
+                                    TextSpan(
+                                      text: '  ·  Booking #${r.bookingId}',
+                                      style: const TextStyle(color: Tone.faint),
+                                    ),
+                                ],
                               ),
-                              if (r.bookingId.isNotEmpty)
-                                TextSpan(
-                                  text: '  ·  Booking #${r.bookingId}',
-                                  style: const TextStyle(color: Tone.faint),
-                                ),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: meta,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Actions for invoice ${r.number}',
-                  onPressed: () => _invoiceActions(context, ref, r),
-                  icon: const Icon(
-                    LucideIcons.ellipsisVertical,
-                    size: 18,
-                    color: Tone.body,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // ── Who it's for ──
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-            child: Row(
-              children: [
-                ClientAvatar(name: client, size: 40),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        client,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.sm.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: Tone.ink,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: meta,
+                            ),
+                          ],
                         ),
                       ),
-                      if (phone.isNotEmpty) ...[
-                        const SizedBox(height: 1),
-                        Text(phone, style: meta),
-                      ],
-                    ],
-                  ),
+                    ),
+                    IconButton(
+                      tooltip: 'Actions for invoice ${r.number}',
+                      onPressed: () => _invoiceActions(context, ref, r),
+                      icon: const Icon(
+                        LucideIcons.ellipsisVertical,
+                        size: 18,
+                        color: Tone.body,
+                      ),
+                    ),
+                  ],
                 ),
-                if (r.petName.isNotEmpty) ...[
-                  const SizedBox(width: 10),
-                  PetChip(
-                    name: r.petName,
-                    breed: r.petBreed,
-                    species: _species(r.petType),
-                    maxWidth: 140,
-                  ),
-                ],
-              ],
-            ),
-          ),
+              ),
 
-          // ── The money ──
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            decoration: const BoxDecoration(
-              color: Color(0xFFF8F9FB),
-              border: Border(top: BorderSide(color: Tone.hairline)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+              // ── Who it's for ──
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: Row(
                   children: [
+                    ClientAvatar(name: client, size: 40),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'SALE PRICE',
-                            style: AppText.xs.copyWith(
-                              fontSize: 10.5,
+                            client,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.sm.copyWith(
                               fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                              color: Tone.faint,
+                              color: Tone.ink,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              formatAmount(r.amount),
-                              style: AppText.lg.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: Tone.ink,
-                                fontFeatures: tabular,
-                              ),
-                            ),
-                          ),
+                          if (phone.isNotEmpty) ...[
+                            const SizedBox(height: 1),
+                            Text(phone, style: meta),
+                          ],
                         ],
                       ),
                     ),
-                    if (money.isNotEmpty)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          for (final (label, v, c) in money)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text.rich(
-                                TextSpan(
-                                  text: '$label  ',
-                                  style: const TextStyle(color: Tone.muted),
-                                  children: [
-                                    TextSpan(
-                                      text: formatAmount(v),
-                                      style: TextStyle(
-                                        color: c,
-                                        fontWeight: FontWeight.w700,
-                                        fontFeatures: tabular,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                style: AppText.xs,
-                              ),
-                            ),
-                        ],
-                      ),
-                  ],
-                ),
-                if (r.paymentModes != '-') ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(
-                        LucideIcons.wallet,
-                        size: 13,
-                        color: Tone.muted,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          r.paymentModes,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: meta.copyWith(fontWeight: FontWeight.w500),
-                        ),
+                    if (r.petName.isNotEmpty) ...[
+                      const SizedBox(width: 10),
+                      PetChip(
+                        name: r.petName,
+                        breed: r.petBreed,
+                        species: _species(r.petType),
+                        maxWidth: 140,
                       ),
                     ],
-                  ),
-                ],
-              ],
-            ),
+                  ],
+                ),
+              ),
+
+              // ── The money ──
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8F9FB),
+                  border: Border(top: BorderSide(color: Tone.hairline)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'SALE PRICE',
+                                style: AppText.xs.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                  color: Tone.faint,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  formatAmount(r.amount),
+                                  style: AppText.lg.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: Tone.ink,
+                                    fontFeatures: tabular,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (money.isNotEmpty)
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              for (final (label, v, c) in money)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text.rich(
+                                    TextSpan(
+                                      text: '$label  ',
+                                      style: const TextStyle(color: Tone.muted),
+                                      children: [
+                                        TextSpan(
+                                          text: formatAmount(v),
+                                          style: TextStyle(
+                                            color: c,
+                                            fontWeight: FontWeight.w700,
+                                            fontFeatures: tabular,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    style: AppText.xs,
+                                  ),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
+                    if (r.paymentModes != '-') ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            LucideIcons.wallet,
+                            size: 13,
+                            color: Tone.muted,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              r.paymentModes,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: meta.copyWith(fontWeight: FontWeight.w500),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -817,7 +826,7 @@ void _invoiceActions(BuildContext context, WidgetRef ref, InvoiceRow r) {
       MenuAction(
         'View Invoice',
         LucideIcons.eye,
-        () => openInvoiceView(context, r.id, number: r.number),
+        () => openInvoiceView(context, r.parentId ?? r.id, number: r.number),
       ),
       MenuAction(
         r.readOnly ? 'Invoice print preview' : 'Send / Share',
@@ -891,7 +900,7 @@ Future<void> _openNullify(
 
   await showFormSheet<void>(
     context,
-    title: 'Nullify invoice #${r.number}',
+    title: 'Nullify Invoice #${r.number}',
     subtitle: r.customerName.isEmpty ? null : r.customerName,
     icon: LucideIcons.ban,
     primary: 'Confirm Nullify',
@@ -966,8 +975,8 @@ Future<void> _openNullify(
               if (d['products'] == true) ...[
                 _Choice(
                   options: const [
-                    ('NULLIFY', 'Nullify only'),
-                    ('RESTOCK', 'Restock & nullify'),
+                    ('NULLIFY', 'Nullify Only'),
+                    ('RESTOCK', 'Restock & Nullify'),
                   ],
                   value: d['action'] as String?,
                   onChanged: (v) => draft.setAll({'action': v, 'error': null}),
@@ -982,10 +991,10 @@ Future<void> _openNullify(
                 ),
                 child: Column(
                   children: [
-                    _Line('Payment to settle', formatAmount(paid), bold: true),
-                    _Line('Due cleared', formatAmount(p.dueToClear)),
+                    _Line('Payment to Settle', formatAmount(paid), bold: true),
+                    _Line('Due Cleared', formatAmount(p.dueToClear)),
                     _Line(
-                      'Applied advance restored',
+                      'Applied Advance Restored',
                       formatAmount(p.advanceToRestore),
                     ),
                     if (p.entities.length > 1)
@@ -1009,7 +1018,7 @@ Future<void> _openNullify(
                     ('CASH_REFUND', 'Refund'),
                     if (p.canCreateAdvance)
                       ('CLIENT_ADVANCE', 'Client Advance'),
-                    ('NO_REFUND', 'No refund'),
+                    ('NO_REFUND', 'No Refund'),
                   ],
                   value: disp,
                   onChanged: (v) => draft.setAll({

@@ -1,5 +1,6 @@
 import 'package:crew_mobile/features/invoices/invoices_api.dart';
 import 'package:crew_mobile/core/theme/app_theme.dart';
+import 'package:crew_mobile/features/invoices/invoice_view_screen.dart';
 import 'package:crew_mobile/features/invoices/invoices_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -140,4 +141,26 @@ void main() {
       expect(find.text('- ₹12,34,567.50'), findsOneWidget);
     },
   );
+
+  testWidgets('tapping an invoice card opens the invoice', (tester) async {
+    final row = invoiceRowFromJson({
+      'id': 55,
+      'invoiceNumber': 'INV-55',
+      'statusLabel': 'Paid',
+      'customer': {'name': 'Meera Iyer'},
+    })!;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(body: InvoiceCard(row: row)),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Meera Iyer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(InvoiceViewScreen), findsOneWidget);
+    expect(find.text('Invoice #INV-55'), findsOneWidget);
+  });
 }

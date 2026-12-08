@@ -537,14 +537,6 @@ Future<bool> confirmAction(
         Row(
           children: [
             Expanded(
-              child: AppButton.negative(
-                label: 'Cancel',
-                expand: true,
-                onPressed: () => Navigator.of(d).pop(false),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
               child: danger
                   ? _DangerButton(
                       label: confirm,
@@ -555,6 +547,14 @@ Future<bool> confirmAction(
                       expand: true,
                       onPressed: () => Navigator.of(d).pop(true),
                     ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: AppButton.negative(
+                label: 'Cancel',
+                expand: true,
+                onPressed: () => Navigator.of(d).pop(false),
+              ),
             ),
           ],
         ),
@@ -786,19 +786,18 @@ class _FormSheetActions extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        child: AppButton.negative(
-          label: 'Cancel',
-          expand: true,
-          onPressed: () => Navigator.of(sheet).pop(),
-        ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        flex: 2,
         child: _SubmitButton(
           label: primary,
           canSubmit: canSubmit,
           onSubmit: onSubmit,
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: AppButton.negative(
+          label: 'Cancel',
+          expand: true,
+          onPressed: () => Navigator.of(sheet).pop(),
         ),
       ),
     ],
