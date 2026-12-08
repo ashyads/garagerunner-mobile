@@ -276,6 +276,21 @@ class AuthStore extends Notifier<AuthState> {
     await api.logout();
   }
 
+  /// Folds saved calendar preferences into the signed-in user, like the
+  /// web's `setUser({...user, viewMeta})`, so they survive a restart.
+  Future<void> mergeViewMeta(Map<String, Object?> meta) async {
+    final user = state.user;
+    if (user == null) return;
+    final old = user.raw['viewMeta'];
+    final raw = {
+      ...user.raw,
+      'viewMeta': {if (old is Map) ...old, ...meta},
+    };
+    final next = AuthUser.fromJson(raw);
+    state = state.copyWith(user: next);
+    await ref.read(localSession).saveUser(next.raw);
+  }
+
   /// Refreshes the saved user from `/api/auth/me`. A dead session signs
   /// out; being offline keeps the saved copy.
   Future<void> reloadUser() => _reloadUser();

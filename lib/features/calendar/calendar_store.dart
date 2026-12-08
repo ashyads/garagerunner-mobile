@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
@@ -50,6 +52,7 @@ class Booking {
     required this.staffId,
     required this.status,
     required this.price,
+    this.cardColor,
   });
 
   final int id;
@@ -63,6 +66,11 @@ class Booking {
   final BookingStatus status;
   final int price;
 
+  /// Card colour the server picks for the user's Card Color setting
+  /// (appointment, service or category colour); null falls back to the
+  /// status tint.
+  final Color? cardColor;
+
   Booking withStatus(BookingStatus s) => Booking(
     id: id,
     start: start,
@@ -74,6 +82,7 @@ class Booking {
     staffId: staffId,
     status: s,
     price: price,
+    cardColor: cardColor,
   );
 
   DateTime get end => start.add(Duration(minutes: durationMin));
@@ -81,6 +90,79 @@ class Booking {
 
 /// The web calendar shows a time grid or the booking list.
 enum CalendarView { timeline, list }
+
+/// Saved Calendar View (`CalendarViewMode`). On a phone Day and Week both
+/// show the day timeline, as on the web's mobile layout.
+enum CalendarViewMode {
+  day('Day'),
+  week('Week'),
+  list('List');
+
+  const CalendarViewMode(this.api);
+  final String api;
+
+  CalendarView get view =>
+      this == list ? CalendarView.list : CalendarView.timeline;
+
+  static CalendarViewMode of(Object? v) => values.firstWhere(
+    (m) => m.api.toLowerCase() == '${v ?? ''}'.toLowerCase(),
+    orElse: () => week,
+  );
+}
+
+/// Card Color (`CalendarColorMode`); the server applies it to `/events`.
+enum CalendarColorMode {
+  booking('Booking', 'By Appointment Color'),
+  service('Service', 'By Service'),
+  category('Category', 'By Category');
+
+  const CalendarColorMode(this.api, this.label);
+  final String api;
+  final String label;
+
+  static CalendarColorMode of(Object? v) => values.firstWhere(
+    (m) => m.api.toLowerCase() == '${v ?? ''}'.toLowerCase(),
+    orElse: () => booking,
+  );
+}
+
+/// Calendar settings (`UserViewMeta`), kept on the user as `viewMeta`.
+class CalendarPrefs {
+  const CalendarPrefs({
+    this.slotDuration = 15,
+    this.memberId,
+    this.viewMode = CalendarViewMode.week,
+    this.colorMode = CalendarColorMode.booking,
+  });
+
+  factory CalendarPrefs.fromJson(Object? j) {
+    final m = j is Map ? j : const {};
+    final slot = int.tryParse('${m['slotDuration'] ?? ''}');
+    return CalendarPrefs(
+      slotDuration: slotDurations.contains(slot) ? slot! : 15,
+      memberId: int.tryParse('${m['memberId'] ?? ''}'),
+      viewMode: CalendarViewMode.of(m['viewMode']),
+      colorMode: CalendarColorMode.of(m['colorMode']),
+    );
+  }
+
+  /// Calendar Slot Duration choices, in minutes.
+  static const slotDurations = [15, 30, 60];
+
+  final int slotDuration;
+
+  /// null = All Staff.
+  final int? memberId;
+  final CalendarViewMode viewMode;
+  final CalendarColorMode colorMode;
+
+  Map<String, Object?> toJson() => {
+    'slotDuration': slotDuration,
+    'viewMode': viewMode.api,
+    'memberId': memberId,
+    'colorMode': colorMode.api,
+  };
+}
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -98,6 +180,7 @@ class CalendarState {
     this.loading = false,
     this.error,
     this.canView = true,
+    this.prefs = const CalendarPrefs(),
   });
 
   final DateTime selectedDate;
@@ -117,6 +200,9 @@ class CalendarState {
 
   /// False without `calendar.view.all` / `calendar.view.assigned`.
   final bool canView;
+
+  /// Saved Calendar Settings: slot size, card colour and the defaults.
+  final CalendarPrefs prefs;
 
   bool get isToday => sameDay(selectedDate, DateTime.now());
 
@@ -167,6 +253,7 @@ class CalendarState {
     int? notificationCount,
     bool? loading,
     String? Function()? error,
+    CalendarPrefs? prefs,
   }) => CalendarState(
     selectedDate: selectedDate ?? this.selectedDate,
     view: view ?? this.view,
@@ -177,6 +264,7 @@ class CalendarState {
     loading: loading ?? this.loading,
     error: error == null ? this.error : error(),
     canView: canView,
+    prefs: prefs ?? this.prefs,
   );
 }
 
@@ -206,9 +294,16 @@ class CalendarStore extends Notifier<CalendarState> {
     );
     _loaded.clear();
     _generation++;
+    // Read, not watched: saving settings updates the user too, and must
+    // not start the calendar over.
+    final prefs = CalendarPrefs.fromJson(
+      ref.read(authStore).user?.raw['viewMeta'],
+    );
     final first = CalendarState(
       selectedDate: dateOnly(DateTime.now()),
-      view: CalendarView.timeline,
+      view: prefs.viewMode.view,
+      staffFilter: prefs.memberId,
+      prefs: prefs,
       staff: const [],
       bookings: const [],
       notificationCount: 0,
@@ -484,6 +579,37 @@ class CalendarStore extends Notifier<CalendarState> {
 
   void filterStaff(int? staffId) =>
       state = state.copyWith(staffFilter: () => staffId);
+
+  /// Calendar Settings → Save Changes (`handleSaveSettings`): applies the
+  /// view, staff and slot size, saves them on the server and the user,
+  /// and refetches the weeks when the card colouring changed (the server
+  /// picks `cardColor`). Returns the error message, or null.
+  Future<String?> saveSettings(CalendarPrefs p) async {
+    final api = ref.read(calendarApiProvider);
+    if (api != null) {
+      try {
+        await api.saveViewMeta(p);
+      } on ApiException catch (e) {
+        return e.message;
+      }
+      if (!ref.mounted) return null;
+    }
+    final recolour = p.colorMode != state.prefs.colorMode;
+    state = state.copyWith(
+      prefs: p,
+      view: p.viewMode.view,
+      staffFilter: () => p.memberId,
+    );
+    if (api != null) {
+      await ref.read(authStore.notifier).mergeViewMeta(p.toJson());
+      if (!ref.mounted) return null;
+      if (recolour) {
+        _loaded.clear();
+        _loadWeek(state.weekStart, force: true);
+      }
+    }
+    return null;
+  }
 
   /// Local only until the booking status API is wired (next phase): a
   /// refresh brings back the server's status.

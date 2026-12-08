@@ -17,6 +17,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/page_header.dart';
 import '../shell/nav_config.dart';
 import '../shell/navigation.dart';
+import 'calendar_settings_sheet.dart';
 import 'calendar_store.dart';
 import '../clients/clients_screen.dart' show createClient;
 import '../clients/clients_widgets.dart' show ClientAvatar, PetChip;
@@ -132,6 +133,11 @@ class _CalendarHeader extends ConsumerWidget {
       ),
       actions: [
         _ViewToggle(value: s.view, onChanged: store.setView),
+        HeaderIconButton(
+          icon: LucideIcons.settings2,
+          tooltip: 'Calendar Settings',
+          onTap: () => openCalendarSettings(context, ref),
+        ),
         HeaderIconButton(
           icon: LucideIcons.bell,
           tooltip: 'Notifications',
@@ -485,11 +491,18 @@ class _DaySummary extends ConsumerWidget {
 
 const _startHour = 7;
 const _endHour = 22;
-const _hourHeight = 72.0;
 const _gutter = 56.0;
 
-double _offsetOf(DateTime t) =>
-    ((t.hour - _startHour) * 60 + t.minute) / 60 * _hourHeight;
+/// Pixels per hour for the Calendar Slot Duration: finer slots get more
+/// room so each one stays tappable (the web gives every slot 60px).
+double _hourHeightFor(int slotMinutes) => switch (slotMinutes) {
+  15 => 128.0,
+  30 => 96.0,
+  _ => 72.0,
+};
+
+double _offsetOf(DateTime t, double hourHeight) =>
+    ((t.hour - _startHour) * 60 + t.minute) / 60 * hourHeight;
 
 class _Timeline extends ConsumerStatefulWidget {
   const _Timeline();
@@ -501,7 +514,14 @@ class _Timeline extends ConsumerStatefulWidget {
 class _TimelineState extends ConsumerState<_Timeline> {
   // Opens scrolled to the current time, like the web grid.
   late final _scroll = ScrollController(
-    initialScrollOffset: math.max(0, _offsetOf(DateTime.now()) - 120),
+    initialScrollOffset: math.max(
+      0,
+      _offsetOf(
+            DateTime.now(),
+            _hourHeightFor(ref.read(calendarStore).prefs.slotDuration),
+          ) -
+          120,
+    ),
   );
 
   @override
@@ -516,6 +536,9 @@ class _TimelineState extends ConsumerState<_Timeline> {
     final bookings = s.dayBookings;
     final now = DateTime.now();
     const hours = _endHour - _startHour;
+    final slot = s.prefs.slotDuration;
+    final hourHeight = _hourHeightFor(slot);
+    final slotsPerHour = 60 ~/ slot;
 
     return GestureDetector(
       onHorizontalDragEnd: (d) {
@@ -529,7 +552,7 @@ class _TimelineState extends ConsumerState<_Timeline> {
         controller: _scroll,
         padding: const EdgeInsets.only(top: 12, bottom: 96),
         child: SizedBox(
-          height: hours * _hourHeight,
+          height: hours * hourHeight,
           child: LayoutBuilder(
             builder: (context, c) {
               final laneWidth = c.maxWidth - _gutter - 12;
@@ -538,7 +561,7 @@ class _TimelineState extends ConsumerState<_Timeline> {
                 children: [
                   for (var h = 0; h <= hours; h++) ...[
                     Positioned(
-                      top: h * _hourHeight - 7,
+                      top: h * hourHeight - 7,
                       left: 0,
                       width: _gutter - 8,
                       child: Text(
@@ -553,11 +576,23 @@ class _TimelineState extends ConsumerState<_Timeline> {
                       ),
                     ),
                     Positioned(
-                      top: h * _hourHeight,
+                      top: h * hourHeight,
                       left: _gutter,
                       right: 0,
                       child: Container(height: 1, color: AppColors.gray100),
                     ),
+                    // Fainter lines between the slots of this hour.
+                    if (h < hours)
+                      for (var k = 1; k < slotsPerHour; k++)
+                        Positioned(
+                          top: h * hourHeight + k * hourHeight / slotsPerHour,
+                          left: _gutter,
+                          right: 0,
+                          child: Container(
+                            height: 1,
+                            color: AppColors.gray100.withValues(alpha: 0.5),
+                          ),
+                        ),
                   ],
                   // Tap an empty slot to book it.
                   Positioned(
@@ -569,9 +604,9 @@ class _TimelineState extends ConsumerState<_Timeline> {
                       behavior: HitTestBehavior.translucent,
                       onTapUp: (d) {
                         final mins =
-                            (d.localPosition.dy / _hourHeight * 60 / 15)
+                            (d.localPosition.dy / hourHeight * 60 / slot)
                                 .floor() *
-                            15;
+                            slot;
                         final day = s.selectedDate;
                         openNewAppointment(
                           context,
@@ -587,9 +622,9 @@ class _TimelineState extends ConsumerState<_Timeline> {
                   ),
                   for (final p in _layout(bookings))
                     Positioned(
-                      top: _offsetOf(p.booking.start) + 1,
+                      top: _offsetOf(p.booking.start, hourHeight) + 1,
                       height: math.max(
-                        p.booking.durationMin / 60 * _hourHeight - 2,
+                        p.booking.durationMin / 60 * hourHeight - 2,
                         28,
                       ),
                       left: _gutter + 4 + p.lane * laneWidth / p.lanes,
@@ -603,7 +638,7 @@ class _TimelineState extends ConsumerState<_Timeline> {
                       now.hour >= _startHour &&
                       now.hour < _endHour)
                     Positioned(
-                      top: _offsetOf(now) - 9,
+                      top: _offsetOf(now, hourHeight) - 9,
                       left: 0,
                       right: 0,
                       child: IgnorePointer(child: _NowLine(time: now)),
@@ -700,6 +735,18 @@ class _NowLine extends StatelessWidget {
   }
 }
 
+/// The card tint: the server's `cardColor` (from the Card Color setting)
+/// as a soft wash with a strong edge, else the status colours.
+StatusColors cardColors(Booking b) {
+  final c = b.cardColor;
+  if (c == null) return b.status.colors;
+  return StatusColors(
+    Color.alphaBlend(c.withValues(alpha: 0.14), AppColors.white),
+    Color.lerp(c, const Color(0xFF000000), 0.3)!,
+    c.withValues(alpha: 0.4),
+  );
+}
+
 class _EventCard extends StatelessWidget {
   const _EventCard({required this.booking, required this.onTap});
 
@@ -709,7 +756,7 @@ class _EventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = booking;
-    final c = b.status.colors;
+    final c = cardColors(b);
     final cancelled = b.status == BookingStatus.cancelled;
     final strike = cancelled ? TextDecoration.lineThrough : null;
 
@@ -827,167 +874,180 @@ class _AgendaCard extends ConsumerWidget {
       child: Container(
         decoration: raisedSurface(),
         clipBehavior: Clip.antiAlias,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onTap,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // ── The visit ──
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+        child: Stack(
+          children: [
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: onTap,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // ── The visit ──
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Text(
-                              b.service.isEmpty ? 'Appointment' : b.service,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppText.base.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: Tone.ink,
-                                decoration: cancelled
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          StatusBadge(
-                            label: b.status.label,
-                            colors: b.status.colors,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(
-                            LucideIcons.clock3,
-                            size: 12,
-                            color: Tone.faint,
-                          ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              '${time.format(b.start)} – ${time.format(end)}'
-                              '  ·  ${b.durationMin} min',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: meta.copyWith(fontFeatures: tabular),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                // ── Who it's for ──
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                  child: Row(
-                    children: [
-                      ClientAvatar(
-                        name: b.clientName.isEmpty ? '?' : b.clientName,
-                        size: 40,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          b.clientName.isEmpty ? 'Walk-in' : b.clientName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.sm.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: Tone.ink,
-                          ),
-                        ),
-                      ),
-                      if (b.petName.isNotEmpty) ...[
-                        const SizedBox(width: 10),
-                        PetChip(
-                          name: b.petName,
-                          breed: b.petBreed,
-                          maxWidth: 140,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-                // ── Price and staff ──
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFF8F9FB),
-                    border: Border(top: BorderSide(color: Tone.hairline)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'PRICE',
-                              style: AppText.xs.copyWith(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.8,
-                                color: Tone.faint,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _rupees(b.price),
-                              style: AppText.lg.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: Tone.ink,
-                                fontFeatures: tabular,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (staff != null) ...[
-                        const SizedBox(width: 12),
-                        Flexible(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                          Row(
                             children: [
-                              const Icon(
-                                LucideIcons.stethoscope,
-                                size: 13,
-                                color: Tone.muted,
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
+                              Expanded(
                                 child: Text(
-                                  staff.name,
+                                  b.service.isEmpty ? 'Appointment' : b.service,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: AppText.xs.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: Tone.body,
+                                  style: AppText.base.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: Tone.ink,
+                                    decoration: cancelled
+                                        ? TextDecoration.lineThrough
+                                        : null,
                                   ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              StatusBadge(
+                                label: b.status.label,
+                                colors: b.status.colors,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(
+                                LucideIcons.clock3,
+                                size: 12,
+                                color: Tone.faint,
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  '${time.format(b.start)} – ${time.format(end)}'
+                                  '  ·  ${b.durationMin} min',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: meta.copyWith(fontFeatures: tabular),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
+                        ],
+                      ),
+                    ),
+
+                    // ── Who it's for ──
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                      child: Row(
+                        children: [
+                          ClientAvatar(
+                            name: b.clientName.isEmpty ? '?' : b.clientName,
+                            size: 40,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              b.clientName.isEmpty ? 'Walk-in' : b.clientName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.sm.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: Tone.ink,
+                              ),
+                            ),
+                          ),
+                          if (b.petName.isNotEmpty) ...[
+                            const SizedBox(width: 10),
+                            PetChip(
+                              name: b.petName,
+                              breed: b.petBreed,
+                              maxWidth: 140,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    // ── Price and staff ──
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF8F9FB),
+                        border: Border(top: BorderSide(color: Tone.hairline)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'PRICE',
+                                  style: AppText.xs.copyWith(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.8,
+                                    color: Tone.faint,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _rupees(b.price),
+                                  style: AppText.lg.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: Tone.ink,
+                                    fontFeatures: tabular,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (staff != null) ...[
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    LucideIcons.stethoscope,
+                                    size: 13,
+                                    color: Tone.muted,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      staff.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.xs.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        color: Tone.body,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+            // The Card Color setting's colour, as a left edge.
+            if (b.cardColor case final c?)
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 4,
+                child: IgnorePointer(child: ColoredBox(color: c)),
+              ),
+          ],
         ),
       ),
     );

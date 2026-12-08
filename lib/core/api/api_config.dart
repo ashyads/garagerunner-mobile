@@ -39,6 +39,9 @@ abstract final class Endpoints {
   // ── Public ──
   static const masters = '/api/public/masters';
 
+  /// The signed-in user's calendar preferences (`profileApi.updateViewMeta`).
+  static const viewMeta = '/api/profile/view-meta';
+
   // ── Documents ──
   static String document(Object id) => '/api/documents/$id';
   static String documentPreview(Object id) => '/api/documents/$id/preview';

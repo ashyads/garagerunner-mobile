@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_config.dart';
@@ -47,6 +49,11 @@ class CalendarApi {
     return data is num ? data.toInt() : 0;
   }
 
+  /// Saves the calendar settings (`updateViewMeta`). The server colours
+  /// `/events` cards by [CalendarPrefs.colorMode] from then on.
+  Future<void> saveViewMeta(CalendarPrefs p) =>
+      _api.post(Endpoints.viewMeta, data: p.toJson());
+
   /// "2026-12-06T18:30:00", as the web sends it.
   static String _utc(DateTime local) =>
       local.toUtc().toIso8601String().split('.').first;
@@ -84,7 +91,20 @@ Booking? bookingFromJson(Map<String, dynamic> e) {
     staffId: int.tryParse('${e['memberId'] ?? ''}') ?? 0,
     status: bookingStatusOf(e['status']),
     price: total is num ? total.round() : 0,
+    cardColor: hexColor(e['cardColor'] ?? _eventMap(e)['cardColor']),
   );
+}
+
+Map _eventMap(Map<String, dynamic> e) =>
+    e['event'] is Map ? e['event'] as Map : const {};
+
+/// "#0072ED" / "#07E" → a colour; null when missing or not hex.
+Color? hexColor(Object? v) {
+  var h = '${v ?? ''}'.trim().replaceFirst('#', '');
+  if (h.length == 3) h = h.split('').map((c) => '$c$c').join();
+  if (h.length != 6) return null;
+  final n = int.tryParse(h, radix: 16);
+  return n == null ? null : Color(0xFF000000 | n);
 }
 
 /// API status ("Booked", "CheckedIn", "NotVisited", ...) → [BookingStatus].
