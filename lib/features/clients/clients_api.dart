@@ -158,6 +158,10 @@ class ClientsApi {
     ];
   }
 
+  /// `updateCustomer`: saves an existing client.
+  Future<void> updateClient(String ws, int id, Map<String, dynamic> body) =>
+      _api.put(Endpoints.customer(ws, id), data: body).then(_ok);
+
   /// `createCustomer`: a new client. Returns their id.
   Future<int> createClient(String ws, Map<String, dynamic> body) async {
     final data = _ok(

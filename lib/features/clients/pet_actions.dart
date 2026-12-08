@@ -319,11 +319,15 @@ int? _keep(Map<String, dynamic> base, String key, String name) {
   return current == name.trim().toLowerCase() ? (v['id'] as num).toInt() : null;
 }
 
-/// Creates a client on the server (the web's `createCustomer`, without
-/// address or pets) and refreshes the list. Returns the new id, or the
-/// error to show.
-Future<(int?, String?)> createClientRemote(
+/// Creates a client on the server (the web's `createCustomer`), or saves
+/// [existing] (`updateCustomer`), then refreshes the list and the client.
+/// Returns the client's id, or the error to show.
+///
+/// Like the web's form, an edit sends the whole client back: their notes,
+/// primary address and pets as the server has them, with the edited fields.
+Future<(int?, String?)> saveClientRemote(
   WidgetRef ref, {
+  Client? existing,
   required String name,
   required String countryCode,
   required String phone,
@@ -333,30 +337,93 @@ Future<(int?, String?)> createClientRemote(
   Set<int> groupIds = const {},
 }) async {
   final remote = _remote(ref);
-  if (remote == null) return (null, 'Connect to the internet to add a client.');
+  if (remote == null) {
+    return (null, 'Connect to the internet to save a client.');
+  }
+  final store = ref.read(clientsStore.notifier);
   await ref.read(petMastersStore.notifier).ensure();
+  var client = existing;
+  if (client != null && !client.detailLoaded) {
+    final err = await store.loadDetail(client.id);
+    if (err != null) return (null, err);
+    client = ref.read(clientsStore).byId(client.id) ?? client;
+  }
   final genderId = ref.read(petMastersStore).idOf('Gender Type', gender);
   final groups = groupIds.toList();
+  final address = client == null
+      ? null
+      : (client.addresses.where((a) => a.primary).firstOrNull ??
+            client.addresses.firstOrNull);
+  final body = {
+    'name': name,
+    'email': email.isEmpty ? null : email,
+    'phone': phone,
+    'altPhone': altPhone,
+    'countryCode': countryCode,
+    'genderId': genderId,
+    'notes': client?.note ?? '',
+    'clientGroupId': groups.isEmpty ? null : groups.first,
+    'categories': groups,
+    'meta': {
+      'altPhones': [if (altPhone.isNotEmpty) altPhone],
+    },
+    'address': address == null
+        ? null
+        : {
+            'line1': address.line1,
+            'line2': address.line2.isEmpty ? null : address.line2,
+            'city': address.city,
+            'state': address.state,
+            'pincode': address.pincode,
+            'country': address.country,
+            'lat': null,
+            'lng': null,
+          },
+    'pets': [for (final p in client?.pets ?? const <Pet>[]) _petAsSent(p)],
+  };
   try {
-    final id = await remote.api.createClient(remote.ws, {
-      'name': name,
-      'email': email.isEmpty ? null : email,
-      'phone': phone,
-      'altPhone': altPhone,
-      'countryCode': countryCode,
-      'genderId': genderId,
-      'notes': '',
-      'clientGroupId': groups.isEmpty ? null : groups.first,
-      'categories': groups,
-      'meta': {
-        'altPhones': [if (altPhone.isNotEmpty) altPhone],
-      },
-      'address': null,
-      'pets': const [],
-    });
-    ref.read(clientsStore.notifier).reload();
+    final int id;
+    if (client == null) {
+      id = await remote.api.createClient(remote.ws, body);
+    } else {
+      await remote.api.updateClient(remote.ws, client.id, body);
+      id = client.id;
+    }
+    store.reload();
+    if (client != null) await store.loadDetail(client.id);
     return (id, null);
   } on ApiException catch (e) {
     return (null, e.message);
   }
+}
+
+/// A pet as the web's client form sends it back (`pets[]`), from what the
+/// server gave us: ids for the master fields, nothing edited.
+Map<String, dynamic> _petAsSent(Pet p) {
+  final b = p.raw;
+  int? idIn(String key) {
+    final v = b[key];
+    return v is Map && v['id'] is num ? (v['id'] as num).toInt() : null;
+  }
+
+  final species = '${b['type'] ?? p.species}'.trim();
+  final type = species.isEmpty
+      ? 'Dog'
+      : species[0].toUpperCase() + species.substring(1).toLowerCase();
+  final meta = b['meta'] is Map ? b['meta'] as Map : const {};
+  return {
+    'name': '${b['name'] ?? p.name}',
+    'type': type,
+    'dob': b['dob'],
+    'marks': '${b['marks'] ?? ''}',
+    'microchipId': '${b['microchipId'] ?? ''}',
+    'behaviorId': idIn('behavior'),
+    'bloodTypeId': idIn('bloodType'),
+    'breedId': idIn('breed'),
+    'colorId': idIn('color'),
+    'genderId': idIn('gender'),
+    'neuteredId': idIn('neutered'),
+    'meta': {'vaccinated': meta['vaccinated'] == true},
+    'petParents': b['petParents'] is List ? b['petParents'] : const [],
+  };
 }

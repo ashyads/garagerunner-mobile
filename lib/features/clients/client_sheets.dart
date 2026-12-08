@@ -781,7 +781,6 @@ Future<int?> openClientForm(
         error = 'Enter a valid email address.';
       }
       if (error == null &&
-          client == null &&
           ref.read(clientsStore).remote &&
           _s(d, 'gender').isEmpty) {
         error = 'Gender is required.';
@@ -790,11 +789,12 @@ Future<int?> openClientForm(
         draft.set('_error', error);
         return;
       }
-      if (client == null && ref.read(clientsStore).remote) {
+      if (ref.read(clientsStore).remote) {
         if (d['_busy'] == true) return;
         draft.setAll({'_busy': true, '_error': null});
-        final (newId, err) = await createClientRemote(
+        final (newId, err) = await saveClientRemote(
           ref,
+          existing: client,
           name: name,
           countryCode: _s(d, 'cc'),
           phone: phone,
@@ -926,7 +926,7 @@ Future<int?> openClientForm(
               children: [
                 AppDropdown<String>(
                   label: 'Gender',
-                  required: client == null && ref.watch(clientsStore).remote,
+                  required: ref.watch(clientsStore).remote,
                   icon: LucideIcons.user,
                   hint: 'Select gender',
                   value: _s(d, 'gender').isEmpty ? null : _s(d, 'gender'),
