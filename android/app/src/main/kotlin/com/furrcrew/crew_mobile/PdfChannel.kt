@@ -142,7 +142,13 @@ class PdfChannel(private val activity: Activity, messenger: BinaryMessenger) {
                     callback.onWriteFailed(e.message)
                 }
             }
-        }, null)
+        },
+            // Invoices and receipts are A4: start the dialog on A4 rather
+            // than the device's default (often Letter). It can still be changed.
+            PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                .build(),
+        )
     }
 
     private fun save(file: File, name: String, result: MethodChannel.Result) {

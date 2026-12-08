@@ -8,7 +8,6 @@ import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_refresh.dart';
-import '../../core/widgets/common.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/pinned_bar.dart';
 import '../checkout/checkout_widgets.dart' show formatAmount;
@@ -37,8 +36,8 @@ void _toast(BuildContext context, String m) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(m)));
 
-/// The web's receipt page (`/receipts/{id}/print`, mobile view): Share and
-/// Print on top, the receipt (who, amount, how it was paid), the invoices
+/// The web's receipt page (`/receipts/{id}/print`, mobile view): Preview
+/// on top, the receipt (who, amount, how it was paid), the invoices
 /// it settled, and any advance booked or cash returned.
 class ReceiptViewScreen extends ConsumerWidget {
   const ReceiptViewScreen({super.key, required this.receipt});
@@ -58,18 +57,20 @@ class ReceiptViewScreen extends ConsumerWidget {
         title: r?.title ?? 'Receipt',
         showBack: true,
         actions: [
-          if (r != null && r.canShare)
-            AppButton.negative(
-              label: 'Share',
-              icon: LucideIcons.send,
-              size: AppButtonSize.small,
-              onPressed: () => _openShare(context, receipt),
-            ),
+          // One Preview: the PDF, with Save, Print and Share to Client.
           if (r != null)
-            HeaderIconButton(
-              icon: LucideIcons.printer,
-              tooltip: 'Print Receipt',
-              onTap: () => openPdf(context, r.pdf, title: r.title),
+            AppButton.negative(
+              label: 'Preview',
+              icon: LucideIcons.eye,
+              size: AppButtonSize.small,
+              onPressed: () => openPdf(
+                context,
+                r.pdf,
+                title: r.title,
+                onShare: r.canShare
+                    ? (ctx) => openReceiptShare(ctx, receipt)
+                    : null,
+              ),
             ),
         ],
       ),
@@ -584,7 +585,7 @@ class _BalanceCard extends StatelessWidget {
 // ── Share ─────────────────────────────────────────────────
 
 /// "Share to Client": one row per channel, each sent on its own.
-Future<void> _openShare(BuildContext context, ReceiptKey key) =>
+Future<void> openReceiptShare(BuildContext context, ReceiptKey key) =>
     showFormSheet<void>(
       context,
       title: 'Share to Client',

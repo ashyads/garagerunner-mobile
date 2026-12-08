@@ -231,7 +231,9 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('#RCPT-2026-000987654'), findsOneWidget);
     expect(find.text('Payment Receipt'), findsOneWidget);
-    expect(find.text('Share'), findsOneWidget);
+    // Share and Print live in the PDF preview now: one Preview button.
+    expect(find.text('Preview'), findsOneWidget);
+    expect(find.byTooltip('Print Receipt'), findsNothing);
     expect(find.text('Bruno'), findsWidgets);
     expect(find.text('Canine (Dog)'), findsOneWidget);
     expect(find.text('Labrador Retriever'), findsOneWidget);
@@ -241,7 +243,12 @@ void main() {
     expect(find.textContaining(' yr.'), findsOneWidget);
     expect(find.text('View Profile →'), findsNWidgets(2));
 
-    await tester.tap(find.text('Share'));
+    // The preview's Share opens this sheet.
+    openReceiptShare(tester.element(find.text('Preview')), (
+      id: 12,
+      recordType: 'PAYMENT',
+      number: '',
+    ));
     await tester.pumpAndSettle();
     expect(find.text('Share to Client'), findsOneWidget);
     expect(find.text('No email on file'), findsOneWidget);
