@@ -13,6 +13,7 @@ import '../../core/widgets/app_input.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/pinned_bar.dart';
+import '../clients/client_picker.dart';
 import '../clients/clients_screen.dart' show openClient;
 import '../clients/clients_store.dart';
 import '../clients/clients_widgets.dart' show showFormSheet;
@@ -730,18 +731,10 @@ class _ClientCard extends ConsumerWidget {
   }
 
   Future<void> _pickClient(BuildContext context, WidgetRef ref) async {
-    final id = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: AppColors.white,
-      barrierColor: Tone.navy.withValues(alpha: 0.45),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => const _ClientPicker(),
-    );
-    if (id != null) ref.read(newAppointmentStore.notifier).selectClient(id);
+    final pick = await pickClient(context);
+    if (pick?.id case final id?) {
+      ref.read(newAppointmentStore.notifier).selectClient(id);
+    }
   }
 }
 
@@ -1225,127 +1218,6 @@ class _PetAlerts extends ConsumerWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// The web's `ClientPicker`: search the clinic's clients by name or phone.
-class _ClientPicker extends ConsumerWidget {
-  const _ClientPicker();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(clientSearchStore);
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.8,
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.gray300,
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Select Client',
-                      style: AppText.lg.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: Tone.ink,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(LucideIcons.x, size: 20),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: AppSearchField(
-                hint: 'Search by name or phone',
-                onChanged: ref.read(clientSearchStore.notifier).setQuery,
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (s.loading)
-              const LinearProgressIndicator(
-                minHeight: 2,
-                color: AppColors.action,
-                backgroundColor: AppColors.gray100,
-              ),
-            Expanded(
-              child: s.error != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          s.error!,
-                          textAlign: TextAlign.center,
-                          style: AppText.sm.copyWith(color: Tone.negative),
-                        ),
-                      ),
-                    )
-                  : s.results.isEmpty && !s.loading
-                  ? Center(
-                      child: Text(
-                        'No clients found',
-                        style: AppText.sm.copyWith(color: AppColors.gray500),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
-                      itemCount: s.results.length,
-                      separatorBuilder: (_, _) =>
-                          const Divider(height: 1, color: AppColors.gray100),
-                      itemBuilder: (_, i) {
-                        final c = s.results[i];
-                        final pets = [
-                          for (final p in c.pets)
-                            if (!p.deceased) p.name,
-                        ];
-                        return ListTile(
-                          onTap: () => Navigator.of(context).pop(c.id),
-                          leading: InitialsAvatar(
-                            name: c.name,
-                            size: 36,
-                            fontSize: 13,
-                          ),
-                          title: Text(
-                            c.name,
-                            style: AppText.sm.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: Tone.ink,
-                            ),
-                          ),
-                          subtitle: Text(
-                            [
-                              c.phoneDisplay.trim(),
-                              pets.isEmpty ? 'No Pet' : pets.join(', '),
-                            ].where((v) => v.isNotEmpty).join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.xs.copyWith(color: Tone.muted),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

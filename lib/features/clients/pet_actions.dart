@@ -29,6 +29,9 @@ class PetMasters {
   List<String> colors(String species) => _names('$species Coat Color Type');
   List<String> get sexes => _names('Pet Gender Type');
 
+  /// Client genders (`Gender Type`).
+  List<String> get clientGenders => _names('Gender Type');
+
   int? idOf(String type, String name) {
     final n = name.trim().toLowerCase();
     if (n.isEmpty) return null;
@@ -314,4 +317,46 @@ int? _keep(Map<String, dynamic> base, String key, String name) {
   if (v is! Map || v['id'] is! num) return null;
   final current = '${v['name'] ?? ''}'.trim().toLowerCase();
   return current == name.trim().toLowerCase() ? (v['id'] as num).toInt() : null;
+}
+
+/// Creates a client on the server (the web's `createCustomer`, without
+/// address or pets) and refreshes the list. Returns the new id, or the
+/// error to show.
+Future<(int?, String?)> createClientRemote(
+  WidgetRef ref, {
+  required String name,
+  required String countryCode,
+  required String phone,
+  String altPhone = '',
+  String email = '',
+  String gender = '',
+  Set<int> groupIds = const {},
+}) async {
+  final remote = _remote(ref);
+  if (remote == null) return (null, 'Connect to the internet to add a client.');
+  await ref.read(petMastersStore.notifier).ensure();
+  final genderId = ref.read(petMastersStore).idOf('Gender Type', gender);
+  final groups = groupIds.toList();
+  try {
+    final id = await remote.api.createClient(remote.ws, {
+      'name': name,
+      'email': email.isEmpty ? null : email,
+      'phone': phone,
+      'altPhone': altPhone,
+      'countryCode': countryCode,
+      'genderId': genderId,
+      'notes': '',
+      'clientGroupId': groups.isEmpty ? null : groups.first,
+      'categories': groups,
+      'meta': {
+        'altPhones': [if (altPhone.isNotEmpty) altPhone],
+      },
+      'address': null,
+      'pets': const [],
+    });
+    ref.read(clientsStore.notifier).reload();
+    return (id, null);
+  } on ApiException catch (e) {
+    return (null, e.message);
+  }
 }

@@ -9,7 +9,9 @@ import '../../core/widgets/app_refresh.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/page_header.dart';
 import '../session/session_store.dart';
-import 'client_sheets.dart' show openImportSheet;
+import 'client_picker.dart';
+import 'client_sheets.dart' show openClientForm, openImportSheet, openPetForm;
+import 'clients_store.dart' show clientsStore;
 import 'clients_api.dart';
 import 'clients_screen.dart';
 import 'clients_widgets.dart';
@@ -38,12 +40,17 @@ class PetsScreen extends ConsumerWidget {
         showBack: true,
         actions: [
           if (canCreate)
-            AppButton.positive(
-              label: 'Create Client',
-              icon: LucideIcons.plus,
-              size: AppButtonSize.small,
-              onPressed: () => createClient(context, ref),
+            HeaderIconButton(
+              icon: LucideIcons.userPlus,
+              tooltip: 'Create Client',
+              onTap: () => createClient(context, ref),
             ),
+          AppButton.positive(
+            label: 'Create Pet',
+            icon: LucideIcons.plus,
+            size: AppButtonSize.small,
+            onPressed: () => createPet(context, ref),
+          ),
         ],
       ),
       body: AppRefresh(
@@ -109,6 +116,43 @@ class PetsScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Create Pet: one sheet at a time, each closing before the next opens.
+/// Pick the pet parent (or New Client, whose form leads back here once
+/// saved; cancelling it returns to the list), then Add New Pet for them.
+Future<void> createPet(BuildContext context, WidgetRef ref) async {
+  // Let a closing sheet slide away before the next one rises.
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 260));
+  while (true) {
+    if (!context.mounted) return;
+    final pick = await pickClient(
+      context,
+      title: 'Add New Pet',
+      subtitle: 'Who is the pet parent?',
+      allowCreate: true,
+    );
+    if (pick == null || !context.mounted) return;
+    var clientId = pick.id;
+    var name = pick.name;
+    if (clientId == null) {
+      await settle();
+      if (!context.mounted) return;
+      clientId = await openClientForm(context, ref);
+      if (!context.mounted) return;
+      if (clientId == null) {
+        await settle();
+        continue;
+      }
+      name = ref.read(clientsStore).byId(clientId)?.name ?? '';
+    }
+    await settle();
+    if (!context.mounted) return;
+    await openPetForm(context, ref, clientId, ownerName: name);
+    if (context.mounted) ref.read(petsStore.notifier).refresh();
+    return;
   }
 }
 
@@ -299,9 +343,8 @@ class PetCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    InkWell(
-                      borderRadius: BorderRadius.circular(6),
-                      onTap: () => openClient(context, p.clientId),
+                    // Part of the card: a tap anywhere opens the pet.
+                    SizedBox(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: Row(
@@ -319,7 +362,7 @@ class PetCard extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: AppText.sm.copyWith(
                                   fontWeight: FontWeight.w600,
-                                  color: Tone.accent,
+                                  color: Tone.ink,
                                 ),
                               ),
                             ),

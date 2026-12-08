@@ -140,6 +140,7 @@ class ClientsApi {
             ],
             'Pet Gender Type',
             'Boolean Type',
+            'Gender Type',
           ],
         },
       ),
@@ -155,6 +156,16 @@ class ClientsApi {
                 : _text(m['name']),
           ),
     ];
+  }
+
+  /// `createCustomer`: a new client. Returns their id.
+  Future<int> createClient(String ws, Map<String, dynamic> body) async {
+    final data = _ok(
+      await _api.post(Endpoints.customers(ws), data: body),
+    )['data'];
+    final id = data is Map ? _int(data['id']) : null;
+    if (id == null) throw const ApiException('Could not create the client.');
+    return id;
   }
 
   Future<void> createPet(String ws, int clientId, Map<String, dynamic> body) =>

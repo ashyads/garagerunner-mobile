@@ -1371,7 +1371,11 @@ class _PetCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => PetDetailScreen(clientId: clientId, petId: p.id),
+              builder: (_) => PetDetailScreen(
+                clientId: clientId,
+                petId: p.id,
+                fromClient: true,
+              ),
             ),
           ),
           child: Padding(

@@ -1,6 +1,7 @@
 import 'package:crew_mobile/core/api/api_client.dart';
 import 'package:crew_mobile/core/storage/local_session.dart';
 import 'package:crew_mobile/core/theme/app_theme.dart';
+import 'package:crew_mobile/features/clients/client_detail_screen.dart';
 import 'package:crew_mobile/features/clients/clients_api.dart';
 import 'package:crew_mobile/features/clients/pet_detail_screen.dart';
 import 'package:crew_mobile/features/clients/pets_screen.dart';
@@ -30,6 +31,15 @@ Map<String, dynamic> _pet(int id, {bool deceased = false}) => {
   'meta': {'avatarColor': null, 'profileDocumentId': null},
 };
 
+final _client = {
+  'id': 2,
+  'name': 'meera nair',
+  'phone': '98765 00000',
+  'pets': [
+    {'id': 1, 'name': 'bruno 1', 'type': 'Dog'},
+  ],
+};
+
 final _user = userJson(permissions: ['clients.create', 'clients.import']);
 
 Future<(ProviderContainer, FakeServer)> _setUp({int total = 3}) async {
@@ -44,6 +54,19 @@ Future<(ProviderContainer, FakeServer)> _setUp({int total = 3}) async {
         'followUpsScheduled': 5,
         'newClients': 7,
       },
+    }),
+    'GET /api/workspaces/3/customers': (_) => ok({
+      'success': true,
+      'data': [_client],
+      'currentPage': 0,
+      'lastPage': 0,
+      'total': 1,
+    }),
+    'GET /api/workspaces/3/customers/2': (_) =>
+        ok({'success': true, 'data': _client}),
+    'POST /api/workspaces/3/customers': (_) => ok({
+      'success': true,
+      'data': {'id': 2},
     }),
     'GET /api/workspaces/3/customers/pets/listing': (RequestOptions o) {
       final page = int.parse('${o.queryParameters['page']}');
@@ -139,7 +162,8 @@ void main() {
     }
     expect(tester.takeException(), isNull);
     expect(find.text('All Pets'), findsOneWidget);
-    expect(find.text('Create Client'), findsOneWidget);
+    expect(find.byTooltip('Create Client'), findsOneWidget);
+    expect(find.text('Create Pet'), findsOneWidget);
     expect(find.text('Total Pets'), findsOneWidget);
     expect(find.text('42'), findsOneWidget);
     expect(find.text('Top Species'), findsOneWidget);
@@ -180,4 +204,85 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(PetDetailScreen), findsOneWidget);
   });
+
+  Future<ProviderContainer> pumpPets(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1084, 2412);
+    tester.view.devicePixelRatio = 2.8;
+    addTearDown(tester.view.reset);
+    late ProviderContainer container;
+    await tester.runAsync(() async => (container, _) = await _setUp());
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: AppTheme.light, home: const PetsScreen()),
+      ),
+    );
+    await settle(tester);
+    return container;
+  }
+
+  testWidgets('the pet profile loads its client when opened from the list', (
+    tester,
+  ) async {
+    await pumpPets(tester);
+    // The client's name is part of the card: it opens the pet too.
+    await tester.tap(find.text('Meera Nair').first);
+    await tester.pump();
+    await settle(tester);
+    expect(find.byType(PetDetailScreen), findsOneWidget);
+    expect(find.text('Pet not found'), findsNothing);
+    expect(find.text('Bruno 1'), findsWidgets);
+
+    // From All Pets, the pet parent link opens their profile.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PetDetailScreen),
+        matching: find.text('Meera Nair'),
+      ),
+    );
+    await tester.pump();
+    await settle(tester);
+    expect(find.byType(ClientDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('Create Pet shows one sheet at a time', (tester) async {
+    await pumpPets(tester);
+    expect(find.text('Create Pet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Create Pet'));
+    await settle(tester);
+    expect(find.text('Who is the pet parent?'), findsOneWidget);
+    expect(find.text('New Client'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    // New Client swaps the list for the client form.
+    await tester.tap(find.text('New Client'));
+    await settle(tester);
+    expect(find.text('Who is the pet parent?'), findsNothing);
+    expect(find.text('Add a pet parent to your clinic'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    // Cancelling it comes back to the list.
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(find.text('Who is the pet parent?'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    // Picking a client swaps the list for Add New Pet, for them.
+    await tester.tap(find.text('Meera Nair').last);
+    await settle(tester);
+    expect(find.text('Who is the pet parent?'), findsNothing);
+    expect(find.text('For Meera Nair'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+  });
+}
+
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 30; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
 }

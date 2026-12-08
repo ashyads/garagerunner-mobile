@@ -5,7 +5,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
-import 'client_detail_screen.dart' show ActivityCard;
+import '../../core/widgets/page_header.dart';
+import 'client_detail_screen.dart' show ActivityCard, ClientDetailScreen;
 import 'client_sheets.dart';
 import 'clients_store.dart';
 import 'pet_actions.dart';
@@ -21,10 +22,15 @@ class PetDetailScreen extends ConsumerStatefulWidget {
     super.key,
     required this.clientId,
     required this.petId,
+    this.fromClient = false,
   });
 
   final int clientId;
   final int petId;
+
+  /// Opened from the client's own profile: the pet parent link goes back
+  /// to it instead of opening the profile a second time.
+  final bool fromClient;
 
   static const tabs = [
     'Pet Profile',
@@ -43,6 +49,25 @@ class _PetDetailState extends ConsumerState<PetDetailScreen> {
   final _heroKey = GlobalKey();
 
   String get _view => 'pet-view-${widget.petId}';
+
+  @override
+  void initState() {
+    super.initState();
+    // Signed in: load the client (and so this pet) on every open, so the
+    // page works from anywhere, not only from a client already loaded.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDetail());
+  }
+
+  Future<void> _loadDetail() async {
+    if (!mounted || !ref.read(clientsStore).remote) return;
+    final draft = ref.read(draftStore(_view).notifier);
+    draft.setAll({'loading': true, 'error': null});
+    final error = await ref
+        .read(clientsStore.notifier)
+        .loadDetail(widget.clientId);
+    if (!mounted) return;
+    draft.setAll({'loading': false, 'error': error});
+  }
 
   @override
   void dispose() {
@@ -76,16 +101,48 @@ class _PetDetailState extends ConsumerState<PetDetailScreen> {
   Widget build(BuildContext context) {
     final c = ref.watch(clientsStore).byId(widget.clientId);
     final p = c?.pets.where((x) => x.id == widget.petId).firstOrNull;
-    if (c == null || p == null) {
-      return const Scaffold(body: Center(child: Text('Pet not found')));
-    }
     final view = ref.watch(draftStore(_view));
+    if (c == null || p == null) {
+      final loading =
+          view['loading'] == true ||
+          (view['loading'] == null && ref.watch(clientsStore).remote);
+      final error = view['error'] as String?;
+      return Scaffold(
+        backgroundColor: const Color(0xFFF3F5FA),
+        appBar: const PageHeader(title: 'Pet Profile', showBack: true),
+        body: Center(
+          child: loading
+              ? const CircularProgressIndicator()
+              : Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        error ?? 'Pet not found',
+                        textAlign: TextAlign.center,
+                        style: AppText.sm.copyWith(color: Tone.muted),
+                      ),
+                      if (error != null) ...[
+                        const SizedBox(height: 16),
+                        AppButton.negative(
+                          label: 'Try Again',
+                          icon: LucideIcons.refreshCw,
+                          onPressed: _loadDetail,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+        ),
+      );
+    }
     final tab = (view['tab'] as int?) ?? 0;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF3F5FA),
       body: AppRefresh(
-        onRefresh: mockRefresh,
+        onRefresh: ref.watch(clientsStore).remote ? _loadDetail : mockRefresh,
         topInset: MediaQuery.paddingOf(context).top,
         child: CustomScrollView(
           controller: _scroll,
@@ -95,7 +152,11 @@ class _PetDetailState extends ConsumerState<PetDetailScreen> {
                 light: true,
                 child: KeyedSubtree(
                   key: _heroKey,
-                  child: _PetHero(client: c, pet: p),
+                  child: _PetHero(
+                    client: c,
+                    pet: p,
+                    fromClient: widget.fromClient,
+                  ),
                 ),
               ),
             ),
@@ -187,10 +248,15 @@ class _PetTabsDelegate extends SliverPersistentHeaderDelegate {
 }
 
 class _PetHero extends ConsumerWidget {
-  const _PetHero({required this.client, required this.pet});
+  const _PetHero({
+    required this.client,
+    required this.pet,
+    required this.fromClient,
+  });
 
   final Client client;
   final Pet pet;
+  final bool fromClient;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -305,23 +371,17 @@ class _PetHero extends ConsumerWidget {
                       '${titleName(p.species)} · ${titleName(p.breed)}',
                       style: AppText.sm.copyWith(color: Colors.white70),
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        const Icon(
-                          LucideIcons.user,
-                          size: 13,
-                          color: Colors.white60,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            client.name,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.xs.copyWith(color: Colors.white60),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 8),
+                    _ParentLink(
+                      name: client.name,
+                      onTap: fromClient
+                          ? () => Navigator.of(context).maybePop()
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    ClientDetailScreen(clientId: client.id),
+                              ),
+                            ),
                     ),
                   ],
                 ),
@@ -360,6 +420,54 @@ class _PetHero extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The pet parent, on frosted glass: opens their profile (or, when the
+/// pet was opened from it, goes back there).
+class _ParentLink extends StatelessWidget {
+  const _ParentLink({required this.name, required this.onTap});
+
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white.withValues(alpha: 0.16),
+    shape: StadiumBorder(
+      side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 5, 8, 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(LucideIcons.user, size: 13, color: Colors.white),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.xs.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(
+              LucideIcons.chevronRight,
+              size: 14,
+              color: Colors.white70,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Pet ⋮ menu: Edit Pet, Transfer Ownership, Merge Pet, Mark as Deceased / Living,

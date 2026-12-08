@@ -756,6 +756,7 @@ Future<int?> openClientForm(
       'gender': client?.gender ?? '',
       'groups': {...?client?.groupIds},
     });
+  ref.read(petMastersStore.notifier).ensure();
   await showFormSheet<void>(
     context,
     title: client == null ? 'New Client' : 'Edit Client',
@@ -765,7 +766,7 @@ Future<int?> openClientForm(
     icon: client == null ? LucideIcons.userPlus : LucideIcons.userPen,
     canvas: true,
     primary: client == null ? 'Create Client' : 'Save',
-    onSubmit: () {
+    onSubmit: () async {
       final d = ref.read(draftStore(id));
       final name = _s(d, 'name').trim();
       final phone = _s(d, 'phone').replaceAll(' ', '');
@@ -779,8 +780,36 @@ Future<int?> openClientForm(
           !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
         error = 'Enter a valid email address.';
       }
+      if (error == null &&
+          client == null &&
+          ref.read(clientsStore).remote &&
+          _s(d, 'gender').isEmpty) {
+        error = 'Gender is required.';
+      }
       if (error != null) {
         draft.set('_error', error);
+        return;
+      }
+      if (client == null && ref.read(clientsStore).remote) {
+        if (d['_busy'] == true) return;
+        draft.setAll({'_busy': true, '_error': null});
+        final (newId, err) = await createClientRemote(
+          ref,
+          name: name,
+          countryCode: _s(d, 'cc'),
+          phone: phone,
+          altPhone: _s(d, 'alt').replaceAll(' ', ''),
+          email: email,
+          gender: _s(d, 'gender'),
+          groupIds: d['groups'] as Set<int>,
+        );
+        if (!context.mounted) return;
+        if (err != null) {
+          draft.setAll({'_busy': false, '_error': err});
+          return;
+        }
+        saved = newId;
+        Navigator.of(context).pop();
         return;
       }
       saved = ref
@@ -804,12 +833,18 @@ Future<int?> openClientForm(
         final d = ref.watch(draftStore(id));
         final groups = ref.watch(clientsStore).groups;
         final picked = d['groups'] as Set<int>;
+        final served = ref.watch(petMastersStore).clientGenders;
         final name = _s(d, 'name').trim();
         final phone = _s(d, 'phone').trim();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _FormError(d['_error'] as String?),
+            if (d['_busy'] == true)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
             _PreviewCard(
               avatar: name.isEmpty
                   ? const _EmptyAvatar(LucideIcons.user)
@@ -891,10 +926,14 @@ Future<int?> openClientForm(
               children: [
                 AppDropdown<String>(
                   label: 'Gender',
+                  required: client == null && ref.watch(clientsStore).remote,
                   icon: LucideIcons.user,
                   hint: 'Select gender',
                   value: _s(d, 'gender').isEmpty ? null : _s(d, 'gender'),
-                  options: [for (final g in genders) DropOption(g, g)],
+                  options: [
+                    for (final g in served.isEmpty ? genders : served)
+                      DropOption(g, g),
+                  ],
                   onChanged: (v) => draft.set('gender', v),
                 ),
                 _gap,
@@ -1037,9 +1076,11 @@ Future<void> openPetForm(
   WidgetRef ref,
   int clientId, {
   Pet? pet,
+  String ownerName = '',
 }) {
   final id = pet == null ? 'pet-new' : 'pet-edit-${pet.id}';
   final owner = ref.read(clientsStore).byId(clientId);
+  final ownerLabel = owner?.name ?? ownerName;
   String num(double v) =>
       v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1);
   final draft = ref.read(draftStore(id).notifier)
@@ -1068,7 +1109,7 @@ Future<void> openPetForm(
   return showFormSheet<void>(
     context,
     title: pet == null ? 'Add New Pet' : 'Edit ${pet.name}',
-    subtitle: owner == null ? null : 'For ${owner.name}',
+    subtitle: ownerLabel.isEmpty ? null : 'For $ownerLabel',
     icon: pet == null ? LucideIcons.pawPrint : LucideIcons.squarePen,
     canvas: true,
     primary: pet == null ? 'Add Pet' : 'Save Changes',
