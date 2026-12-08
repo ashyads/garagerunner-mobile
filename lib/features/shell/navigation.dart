@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../clients/pets_screen.dart';
 import '../invoices/invoices_screen.dart';
 import '../placeholder/placeholder_screen.dart';
 import '../settings/settings_screen.dart';
@@ -43,6 +44,7 @@ void openDestination(
     MaterialPageRoute<void>(
       builder: (_) => switch (destination) {
         AppDestination.settings => const SettingsScreen(),
+        AppDestination.pets => const PetsScreen(),
         _ => PlaceholderScreen(destination: destination, pushed: true),
       },
     ),

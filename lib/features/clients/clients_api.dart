@@ -90,6 +90,43 @@ class ClientsApi {
 
   // ── Pets (the web's `customersApi` pet calls) ──────────
 
+  /// `fetchPetListing`: one page of every pet in the workspace.
+  Future<PetPage> petListing(
+    String ws, {
+    required int page,
+    required int size,
+    String search = '',
+  }) async {
+    final res = _ok(
+      await _api.get(
+        Endpoints.petListing(ws),
+        query: {
+          'page': page,
+          'size': size,
+          if (search.trim().isNotEmpty) 'search': search.trim(),
+        },
+      ),
+    );
+    return PetPage(
+      pets: [for (final p in _maps(res['data'])) ?petRowFromJson(p)],
+      page: _int(res['currentPage']) ?? page,
+      lastPage: _int(res['lastPage']) ?? page,
+      total: _int(res['total']) ?? 0,
+    );
+  }
+
+  /// `fetchPetStats`: the four tiles over the pet list.
+  Future<PetStats> petStats(String ws) async {
+    final data = _ok(await _api.get(Endpoints.petStats(ws)))['data'];
+    final d = data is Map ? data : const {};
+    return PetStats(
+      totalPets: _int(d['totalPets']) ?? 0,
+      topSpecies: _text(d['topSpecies']),
+      followUps: _int(d['followUpsScheduled']) ?? 0,
+      newClients: _int(d['newClients']) ?? 0,
+    );
+  }
+
   /// Breeds, coat colours, pet sexes and Yes/No (`/api/public/masters`).
   Future<List<MasterType>> petMasters() async {
     final res = _ok(
@@ -418,6 +455,93 @@ Address _address(Map<String, dynamic> a) => Address(
 
 DateTime? _visit(Object? v) =>
     v is Map ? parseApiTime(v['dateTime']) : parseApiTime(v);
+
+// ── All Pets (`PetListingItem`) ───────────────────────────
+
+/// One row of the All Pets list.
+class PetRow {
+  const PetRow({
+    required this.id,
+    required this.name,
+    required this.clientId,
+    this.species = '',
+    this.breed = '',
+    this.clientName = '',
+    this.email = '',
+    this.phone = '',
+    this.totalVisits = 0,
+    this.lastVisit,
+    this.deceased = false,
+    this.linked = false,
+  });
+
+  final int id;
+  final String name;
+  final int clientId;
+  final String species;
+  final String breed;
+  final String clientName;
+  final String email;
+  final String phone;
+  final int totalVisits;
+  final DateTime? lastVisit;
+  final bool deceased;
+
+  /// The client uses the FurrCrew app.
+  final bool linked;
+}
+
+PetRow? petRowFromJson(Map<String, dynamic> p) {
+  final id = _int(p['id']);
+  final clientId = _int(p['clientId']);
+  if (id == null || clientId == null) return null;
+  return PetRow(
+    id: id,
+    name: titleName(_text(p['name'])),
+    clientId: clientId,
+    species: _text(p['type']),
+    breed: _named(p['breed']),
+    clientName: titleName(_text(p['clientName'])),
+    email: _text(p['email']),
+    phone: _text(p['phone']),
+    totalVisits: _int(p['totalVisits']) ?? 0,
+    lastVisit: parseApiTime(p['lastVisit']),
+    deceased:
+        p['isDeceased'] == true ||
+        _text(p['status']).toLowerCase() == 'deceased',
+    linked: p['isLinked'] == true,
+  );
+}
+
+class PetPage {
+  const PetPage({
+    required this.pets,
+    required this.page,
+    required this.lastPage,
+    required this.total,
+  });
+
+  final List<PetRow> pets;
+
+  /// Zero-based, as the API counts.
+  final int page;
+  final int lastPage;
+  final int total;
+}
+
+class PetStats {
+  const PetStats({
+    this.totalPets = 0,
+    this.topSpecies = '',
+    this.followUps = 0,
+    this.newClients = 0,
+  });
+
+  final int totalPets;
+  final String topSpecies;
+  final int followUps;
+  final int newClients;
+}
 
 List<Map<String, dynamic>> _maps(Object? v) => [
   for (final e in (v is List ? v : const []))

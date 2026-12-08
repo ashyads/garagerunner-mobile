@@ -77,6 +77,8 @@ abstract final class Endpoints {
   // ── Clients and pets ──
   static String customers(String ws) => '${workspace(ws)}/customers';
   static String customer(String ws, Object id) => '${customers(ws)}/$id';
+  static String petListing(String ws) => '${customers(ws)}/pets/listing';
+  static String petStats(String ws) => '${customers(ws)}/pets/stats';
   static String customerStats(String ws, String type) =>
       '${customers(ws)}/stats/$type';
   static String customerDueInvoices(String ws, Object id) =>

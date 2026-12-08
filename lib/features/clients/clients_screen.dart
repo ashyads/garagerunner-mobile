@@ -76,7 +76,7 @@ class ClientsScreen extends ConsumerWidget {
                   SliverToBoxAdapter(child: _ResultBar(count: count)),
                   if (s.error != null)
                     SliverToBoxAdapter(
-                      child: _LoadError(
+                      child: ListLoadError(
                         message: s.error!,
                         onRetry: ref.read(clientsStore.notifier).reload,
                       ),
@@ -115,10 +115,13 @@ class ClientsScreen extends ConsumerWidget {
                     ),
                   ),
                   SliverToBoxAdapter(
-                    child: _Pager(
+                    child: ListPager(
                       shown: visible.length,
                       total: count,
+                      perPage: s.perPage,
                       loading: s.loading && visible.isNotEmpty,
+                      onLoadMore: ref.read(clientsStore.notifier).loadMore,
+                      onPerPage: ref.read(clientsStore.notifier).setPerPage,
                     ),
                   ),
                 ],
@@ -231,7 +234,7 @@ class _SearchRow extends ConsumerWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              _SquareButton(
+              SquareIconButton(
                 icon: LucideIcons.slidersHorizontal,
                 active: filterCount > 0,
                 onTap: () => openFiltersSheet(context, ref),
@@ -261,7 +264,7 @@ class _SearchRow extends ConsumerWidget {
             ],
           ),
           const SizedBox(width: 8),
-          _SquareButton(
+          SquareIconButton(
             icon: LucideIcons.ellipsisVertical,
             onTap: () => showActionMenu(
               context,
@@ -303,8 +306,9 @@ class _SearchRow extends ConsumerWidget {
   }
 }
 
-class _SquareButton extends StatelessWidget {
-  const _SquareButton({
+class SquareIconButton extends StatelessWidget {
+  const SquareIconButton({
+    super.key,
     required this.icon,
     required this.onTap,
     this.active = false,
@@ -363,7 +367,7 @@ class _StatsStrip extends ConsumerWidget {
         itemBuilder: (_, i) {
           final (stat, title, icon) = tiles[i];
           final v = s.stat(stat);
-          return _StatTile(
+          return StatTile(
             title: title,
             icon: icon,
             value: v.value,
@@ -391,15 +395,17 @@ class _StatsStrip extends ConsumerWidget {
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
+class StatTile extends StatelessWidget {
+  const StatTile({
+    super.key,
     required this.title,
     required this.icon,
     required this.value,
     required this.growth,
     required this.hero,
-    required this.period,
-    required this.onPeriod,
+    this.period,
+    this.onPeriod,
+    this.note,
   });
 
   final String title;
@@ -408,7 +414,11 @@ class _StatTile extends StatelessWidget {
   final double? growth;
   final bool hero;
   final StatPeriod? period;
-  final VoidCallback onPeriod;
+  final VoidCallback? onPeriod;
+
+  /// A fixed caption at the top right ("This month") when there's no
+  /// period to pick.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -469,6 +479,16 @@ class _StatTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
+              if (period == null && note != null)
+                Expanded(
+                  child: Text(
+                    note!,
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.xs.copyWith(fontSize: 11, color: sub),
+                  ),
+                ),
               if (period != null)
                 Expanded(
                   child: Align(
@@ -858,7 +878,7 @@ class ClientCard extends ConsumerWidget {
                                 ],
                                 if (c.isAppUser) ...[
                                   const SizedBox(width: 6),
-                                  const _AppBadge(),
+                                  const AppUserBadge(),
                                 ],
                               ],
                             ),
@@ -963,17 +983,20 @@ class ClientCard extends ConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    _Stat(label: 'Visits', value: '${c.totalVisits}'),
-                    const _Divider(),
-                    _Stat(label: 'Last seen', value: relativeDay(c.lastVisit)),
-                    const _Divider(),
+                    CardStat(label: 'Visits', value: '${c.totalVisits}'),
+                    const CardStatDivider(),
+                    CardStat(
+                      label: 'Last seen',
+                      value: relativeDay(c.lastVisit),
+                    ),
+                    const CardStatDivider(),
                     c.due > 0
-                        ? _Stat(
+                        ? CardStat(
                             label: 'Due',
                             value: rupees(c.due),
                             color: Tone.negative,
                           )
-                        : _Stat(
+                        : CardStat(
                             label: 'Next visit',
                             value: c.nextVisit == null
                                 ? '—'
@@ -992,8 +1015,8 @@ class ClientCard extends ConsumerWidget {
 }
 
 /// Small "App" marker for FurrCrew app users.
-class _AppBadge extends StatelessWidget {
-  const _AppBadge();
+class AppUserBadge extends StatelessWidget {
+  const AppUserBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -1020,8 +1043,8 @@ class _AppBadge extends StatelessWidget {
   }
 }
 
-class _Divider extends StatelessWidget {
-  const _Divider();
+class CardStatDivider extends StatelessWidget {
+  const CardStatDivider({super.key});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1032,8 +1055,13 @@ class _Divider extends StatelessWidget {
   );
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value, this.color});
+class CardStat extends StatelessWidget {
+  const CardStat({
+    super.key,
+    required this.label,
+    required this.value,
+    this.color,
+  });
 
   final String label;
   final String value;
@@ -1114,23 +1142,29 @@ void clientActions(BuildContext context, WidgetRef ref, Client c) {
 
 /// "Showing 20 of 24" with Load more and a page-size picker
 /// (`AppPagination` on mobile).
-class _Pager extends ConsumerWidget {
-  const _Pager({
+/// "Load N more", "Showing x of y" and rows per page, under a paged list.
+class ListPager extends StatelessWidget {
+  const ListPager({
+    super.key,
     required this.shown,
     required this.total,
+    required this.perPage,
+    required this.onLoadMore,
+    required this.onPerPage,
     this.loading = false,
   });
 
   final int shown;
   final int total;
+  final int perPage;
+  final VoidCallback onLoadMore;
+  final ValueChanged<int> onPerPage;
 
   /// The next page is on its way.
   final bool loading;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final perPage = ref.watch(clientsStore.select((s) => s.perPage));
-    final store = ref.read(clientsStore.notifier);
+  Widget build(BuildContext context) {
     if (total == 0) return const SizedBox(height: 24);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
@@ -1140,10 +1174,10 @@ class _Pager extends ConsumerWidget {
             AppButton.negative(
               label: loading
                   ? 'Loading...'
-                  : 'Load ${(total - shown).clamp(0, perPage)} more',
+                  : 'Load ${(total - shown).clamp(0, perPage)} More',
               icon: LucideIcons.chevronsDown,
               expand: true,
-              onPressed: loading ? null : store.loadMore,
+              onPressed: loading ? null : onLoadMore,
             ),
           const SizedBox(height: 10),
           Row(
@@ -1158,15 +1192,15 @@ class _Pager extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(6),
                 onTap: () => showActionMenu(
                   context,
-                  title: 'Rows per page',
+                  title: 'Rows per Page',
                   actions: [
                     for (final n in [10, 20, 50, 100])
                       MenuAction(
-                        '$n per page',
+                        '$n per Page',
                         n == perPage
                             ? LucideIcons.circleCheck
                             : LucideIcons.circle,
-                        () => store.setPerPage(n),
+                        () => onPerPage(n),
                       ),
                   ],
                 ),
@@ -1190,8 +1224,12 @@ class _Pager extends ConsumerWidget {
 }
 
 /// A failed page load, with Retry.
-class _LoadError extends StatelessWidget {
-  const _LoadError({required this.message, required this.onRetry});
+class ListLoadError extends StatelessWidget {
+  const ListLoadError({
+    super.key,
+    required this.message,
+    required this.onRetry,
+  });
 
   final String message;
   final VoidCallback onRetry;

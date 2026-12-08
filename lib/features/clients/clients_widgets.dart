@@ -174,14 +174,21 @@ class PetChip extends StatelessWidget {
 
 /// Round pet avatar: neutral well with the species glyph (`PetAvatar`).
 class PetAvatar extends StatelessWidget {
-  const PetAvatar({
+  PetAvatar({super.key, required Pet pet, this.size = 40, this.ring = false})
+    : species = pet.species,
+      deceased = pet.deceased;
+
+  /// For a pet known only by its species (list rows).
+  const PetAvatar.of({
     super.key,
-    required this.pet,
+    required this.species,
+    this.deceased = false,
     this.size = 40,
     this.ring = false,
   });
 
-  final Pet pet;
+  final String species;
+  final bool deceased;
   final double size;
 
   /// White ring, for overlapping stacks.
@@ -202,9 +209,9 @@ class PetAvatar extends StatelessWidget {
         ),
       ),
       child: Icon(
-        speciesIcon(pet.species),
+        speciesIcon(species),
         size: size * 0.48,
-        color: pet.deceased ? Tone.faint : Tone.body,
+        color: deceased ? Tone.faint : Tone.body,
       ),
     );
   }
