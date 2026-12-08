@@ -56,6 +56,9 @@ abstract final class Endpoints {
   static String services(String ws) => '${workspace(ws)}/services';
   static String consentForms(String ws) => '${workspace(ws)}/consent-forms';
   static String taxAccounts(String ws) => '${workspace(ws)}/tax-accounts';
+  static String products(String ws) => '${workspace(ws)}/products';
+  static String productServices(String ws) =>
+      '${workspace(ws)}/product-services';
 
   // ── Calendar and appointments ──
   static String events(String ws) => '${workspace(ws)}/events';
@@ -74,6 +77,8 @@ abstract final class Endpoints {
       '${appointment(ws, id)}/notes';
   static String appointmentEdit(String ws, Object id) =>
       '${appointment(ws, id)}/edit';
+  static String quickCheckout(String ws) =>
+      '${appointments(ws)}/quick-checkout';
   static String appointmentCheckout(String ws, Object id) =>
       '${appointment(ws, id)}/checkout';
 

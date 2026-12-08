@@ -7,6 +7,8 @@ import '../../core/api/api_client.dart';
 import '../appointments/appointments_api.dart'
     show AppointmentChannel, AppointmentDetail, appointmentsApiProvider;
 import '../auth/auth_store.dart';
+import '../calendar/calendar_api.dart' show calendarApiProvider;
+import '../calendar/calendar_store.dart' show StaffMember;
 import '../invoices/invoice_view_store.dart' show invoiceViewFromJson;
 import '../invoices/invoices_api.dart'
     show
@@ -195,10 +197,33 @@ class CatalogItem {
     this.unit = 'unit',
     this.unitsPerPack = 1,
     this.packUnit = 'pack',
+    this.price,
+    this.itemId,
+    this.batchId,
+    this.product = '',
+    this.batchCount = 0,
   });
 
   final String name;
   final ItemType type;
+
+  /// The selling price, when it differs from [mrp] (`sale.price`).
+  final double? price;
+
+  /// What the line is billed at.
+  double get rate => price ?? mrp;
+
+  /// The server's product or service id; null for the offline samples.
+  final int? itemId;
+
+  /// The batch picked, for products sold by batch.
+  final int? batchId;
+
+  /// For a batch: its product's name, to group batches under it.
+  final String product;
+
+  /// For a batch: how many batches its product has.
+  final int batchCount;
 
   /// Per dispense unit.
   final double mrp;
@@ -553,6 +578,8 @@ class CheckoutState {
     this.generating = false,
     this.breakdownOpen = false,
     this.customerQuery = '',
+    this.setupLoading = false,
+    this.setupError,
     this.catalogQuery = '',
     this.appointment,
     this.editing,
@@ -611,6 +638,11 @@ class CheckoutState {
   final bool breakdownOpen;
   final String customerQuery;
   final String catalogQuery;
+
+  /// Signed in, a new checkout loads its billing entities, payment modes
+  /// and team from the server first.
+  final bool setupLoading;
+  final String? setupError;
 
   /// Set when checking out an appointment: its client, pet and items are
   /// filled in and the client can't be swapped.
@@ -954,6 +986,8 @@ class CheckoutState {
       advanceError == null;
 
   CheckoutState copyWith({
+    bool? setupLoading,
+    String? Function()? setupError,
     List<Customer>? customers,
     List<Ledger>? ledgers,
     List<StaffOption>? staff,
@@ -1034,6 +1068,8 @@ class CheckoutState {
     generating: generating ?? this.generating,
     breakdownOpen: breakdownOpen ?? this.breakdownOpen,
     customerQuery: customerQuery ?? this.customerQuery,
+    setupLoading: setupLoading ?? this.setupLoading,
+    setupError: setupError == null ? this.setupError : setupError(),
     catalogQuery: catalogQuery ?? this.catalogQuery,
   );
 }
@@ -1048,7 +1084,107 @@ class CheckoutStore extends Notifier<CheckoutState> {
     return _fresh();
   }
 
+  /// The workspace's billing entities, payment modes and team, once
+  /// loaded (`fetchTaxSetup`, `fetchPaymentModes`, `fetchWorkspaceMembers`).
+  ({
+    String ws,
+    List<Ledger> ledgers,
+    List<PaymentMode> modes,
+    int? furrcrew,
+    List<StaffOption> staff,
+  })?
+  _setup;
+  bool _setupInFlight = false;
+
+  String? get _remoteWs => ref.read(checkoutApiProvider) == null
+      ? null
+      : ref.read(authStore).user?.workspaceId;
+
+  /// An empty checkout. Signed in, nothing in it is sample data: the
+  /// client is searched on the server, and the billing entities, modes and
+  /// team come from [_setup] (loading it the first time).
   CheckoutState _fresh() {
+    final sample = _sample();
+    final ws = _remoteWs;
+    if (ws == null) return sample;
+    final setup = _setup?.ws == ws ? _setup : null;
+    if (setup == null) Future.microtask(loadSetup);
+    return sample.copyWith(
+      customers: const [],
+      ledgers: setup?.ledgers ?? const [],
+      paymentModes: setup?.modes ?? const [],
+      furrcrewModeId: setup?.furrcrew,
+      staff: setup?.staff ?? const [],
+      setupLoading: setup == null,
+    );
+  }
+
+  /// Loads [_setup] and fills it into the checkout on screen.
+  Future<void> loadSetup() async {
+    final ws = _remoteWs;
+    final api = ref.read(checkoutApiProvider);
+    if (ws == null || api == null || _setupInFlight) return;
+    _setupInFlight = true;
+    if (state.setupError != null) {
+      state = state.copyWith(setupLoading: true, setupError: () => null);
+    }
+    try {
+      final calendar = ref.read(calendarApiProvider);
+      final (ledgers, modes, members) = await (
+        api.ledgers(ws),
+        api.paymentModes(),
+        calendar == null
+            ? Future.value(const <StaffMember>[])
+            : calendar.members(ws),
+      ).wait;
+      if (!ref.mounted) return;
+      final setup = (
+        ws: ws,
+        ledgers: ledgers,
+        modes: modes.modes,
+        furrcrew: modes.furrcrew,
+        staff: [for (final m in members) StaffOption(m.id, m.name)],
+      );
+      _setup = setup;
+      if (!state.setupLoading) return;
+      final known = {for (final o in setup.staff) o.id};
+      state = state.copyWith(
+        setupLoading: false,
+        // An appointment that loaded first already has these.
+        ledgers: state.ledgers.isEmpty ? setup.ledgers : null,
+        paymentModes: state.paymentModes.isEmpty ? setup.modes : null,
+        furrcrewModeId: state.paymentModes.isEmpty ? setup.furrcrew : null,
+        staff: [
+          ...setup.staff,
+          for (final o in state.staff)
+            if (!known.contains(o.id)) o,
+        ],
+      );
+    } on ParallelWaitError<dynamic, dynamic> catch (e) {
+      final err = [
+        for (final x in [e.errors.$1, e.errors.$2, e.errors.$3])
+          if (x is AsyncError && x.error is ApiException)
+            (x.error as ApiException).message,
+      ].firstOrNull;
+      if (ref.mounted && state.setupLoading) {
+        state = state.copyWith(
+          setupLoading: false,
+          setupError: () => err ?? 'Could not load checkout settings.',
+        );
+      }
+    } finally {
+      _setupInFlight = false;
+    }
+  }
+
+  /// Pull to refresh on a new checkout: load the settings again.
+  Future<void> reloadSetup() async {
+    _setup = null;
+    state = state.copyWith(setupLoading: true, setupError: () => null);
+    await loadSetup();
+  }
+
+  CheckoutState _sample() {
     final now = DateTime.now();
     DateTime ago(int days) => now.subtract(Duration(days: days));
     return CheckoutState(
@@ -1229,6 +1365,21 @@ class CheckoutStore extends Notifier<CheckoutState> {
     selectCustomer(c.id);
   }
 
+  /// A client picked from the server search: keep it on the form, select
+  /// it, then load its advance and dues.
+  void pickCustomer(Customer c) {
+    state = state.copyWith(
+      customers: [
+        for (final x in state.customers)
+          if (x.id != c.id) x,
+        c,
+      ],
+    );
+    selectCustomer(c.id);
+    final ws = _remoteWs;
+    if (ws != null) unawaited(_loadBalances(ws, c.id, state.formId));
+  }
+
   void selectCustomer(String id) {
     final c = state.customers.where((x) => x.id == id).firstOrNull;
     state = state.copyWith(
@@ -1347,6 +1498,7 @@ class CheckoutStore extends Notifier<CheckoutState> {
         bill,
       );
       _setAppointment((a) => a.copyWith(loading: false));
+      unawaited(_loadStaff(ws, formId));
       if (bill.customer case final c?) await _loadBalances(ws, c.id, formId);
     } on ParallelWaitError<dynamic, dynamic> catch (e) {
       final err = [
@@ -1368,6 +1520,30 @@ class CheckoutStore extends Notifier<CheckoutState> {
           (a) => a.copyWith(loading: false, error: () => e.message),
         );
       }
+    }
+  }
+
+  /// Every team member, for the staff on an added service
+  /// (`fetchWorkspaceMembers`); the appointment only names its own.
+  Future<void> _loadStaff(String ws, int formId) async {
+    final calendar = ref.read(calendarApiProvider);
+    if (calendar == null) return;
+    try {
+      final members = await calendar.members(ws);
+      if (!ref.mounted || state.formId != formId || members.isEmpty) return;
+      final ids = {for (final m in members) m.id};
+      state = state.copyWith(
+        staff: [
+          for (final m in members) StaffOption(m.id, m.name),
+          // Anyone on the bill who has since left the team.
+          for (final o in state.staff)
+            if (!ids.contains(o.id) &&
+                state.items.any((i) => i.staffId == o.id))
+              o,
+        ],
+      );
+    } on Object {
+      // The bill's own staff still work; only the wider list is missing.
     }
   }
 
@@ -1474,6 +1650,7 @@ class CheckoutStore extends Notifier<CheckoutState> {
         editing: () => edit.editing.copyWith(loading: false),
       );
       state = next;
+      unawaited(_loadStaff(ws, state.formId));
     } on ParallelWaitError<dynamic, dynamic> catch (e) {
       final err = [
         for (final x in [e.errors.$1, e.errors.$2, e.errors.$3])
@@ -1589,6 +1766,8 @@ class CheckoutStore extends Notifier<CheckoutState> {
     final ledgers = s.ledgers;
     int ledgerFor(BillLine l) {
       if (ledgers.any((x) => x.id == l.ledgerId)) return l.ledgerId!;
+      // Before the billing entities have loaded, keep the line's own.
+      if (ledgers.isEmpty) return l.ledgerId ?? 0;
       return (ledgers.where((x) => x.isGst == (l.gst > 0)).firstOrNull ??
               ledgers.first)
           .id;
@@ -1653,18 +1832,33 @@ class CheckoutStore extends Notifier<CheckoutState> {
           type: c.type,
           name: c.name,
           unitMrp: c.mrp,
-          rate: c.mrp,
+          rate: c.rate,
           gst: c.gst,
           hsn: c.hsn,
           stock: c.stock,
           unit: c.unit,
           unitsPerPack: c.unitsPerPack,
           packUnit: c.packUnit,
+          itemId: c.itemId,
+          batchId: c.batchId,
+          // A new service gets the first team member, as on the web.
+          staffId: c.type == ItemType.service
+              ? state.staff.firstOrNull?.id
+              : null,
         ),
       ],
     );
     _retarget();
   }
+
+  /// Whether [c] is already on the bill: the web greys it out, so the
+  /// same product batch or service isn't added twice.
+  bool inCart(CatalogItem c) =>
+      c.itemId != null &&
+      state.items.any(
+        (i) =>
+            i.type == c.type && i.itemId == c.itemId && i.batchId == c.batchId,
+      );
 
   void updateItem(String id, CartItem Function(CartItem) change) {
     state = state.copyWith(
@@ -1979,34 +2173,44 @@ class CheckoutStore extends Notifier<CheckoutState> {
     final s = state;
     if (s.generating) return fail('Already generating.');
     final appointmentId = s.appointment?.appointmentId;
-    if (appointmentId == null) {
-      return fail(
-        'In the app, invoices can be generated for appointments only. '
-        'Open the appointment and tap Checkout.',
-      );
+    // No appointment: the web's quick checkout books and bills the visit.
+    final quick = s.appointment == null;
+    if (quick && s.isClinic) {
+      return fail('Clinic dispensing is not available in the app yet.');
+    }
+    if (!quick && appointmentId == null) {
+      return fail('Wait for the appointment to finish loading.');
     }
     final ws = ref.read(authStore).user?.workspaceId;
     final api = ref.read(checkoutApiProvider);
     if (ws == null || api == null) {
       return fail('Connect to the internet to generate the invoice.');
     }
-    if (s.appointment!.loading) {
+    if (s.appointment?.loading ?? false) {
       return fail('Wait for the appointment to finish loading.');
+    }
+    if (s.setupLoading) {
+      return fail('Wait for the billing entities to finish loading.');
     }
     final error = invoiceProblem(s, draft: draft);
     if (error != null) return fail(error);
 
     state = s.copyWith(generating: true);
     try {
-      final id = await api.createInvoice(
-        ws,
-        invoiceBody(
-          s,
-          appointmentId: appointmentId,
-          draft: draft,
-          requestId: _requestId(),
-        ),
-      );
+      final id = quick
+          ? await api.quickCheckout(
+              ws,
+              quickCheckoutBody(s, draft: draft, requestId: _requestId()),
+            )
+          : await api.createInvoice(
+              ws,
+              invoiceBody(
+                s,
+                appointmentId: appointmentId!,
+                draft: draft,
+                requestId: _requestId(),
+              ),
+            );
       if (!ref.mounted) return (invoiceId: id, error: null);
       _furrcrewTimer?.cancel();
       state = _fresh();
@@ -2335,6 +2539,60 @@ Map<String, dynamic> invoiceBody(
             },
           },
     ],
+  };
+}
+
+/// `quickCheckout` body for a bill with no appointment: the client and
+/// pet, the visit, every line, the overall invoice and one child invoice
+/// per billed entity (the invoice body, arranged as the web sends it).
+Map<String, dynamic> quickCheckoutBody(
+  CheckoutState s, {
+  required bool draft,
+  required String requestId,
+}) {
+  final b = invoiceBody(
+    s,
+    appointmentId: 0,
+    draft: draft,
+    requestId: requestId,
+  );
+  final children = [
+    for (final c in b['childInvoices'] as List) c as Map<String, dynamic>,
+  ];
+  final visit = s.visitDate.toUtc();
+  return {
+    'customerId': s.customerId == anonymousId
+        ? null
+        : int.tryParse(s.customerId),
+    'petId': s.petId,
+    'startDate': visit.toIso8601String(),
+    'endDate': visit.add(const Duration(minutes: 30)).toIso8601String(),
+    'channel': b['channel'],
+    'notes': b['notes'],
+    if (b['paymentPlan'] != null) 'paymentPlan': b['paymentPlan'],
+    'services': [
+      for (final c in children)
+        for (final x in c['services'] as List)
+          {...x as Map<String, dynamic>}..remove('appointmentDetailId'),
+    ],
+    'products': [for (final c in children) ...c['products'] as List],
+    'invoice': {
+      'invoiceDate': b['invoiceDate'],
+      'channel': b['channel'],
+      'notes': b['notes'],
+      'paymentModeId': b['paymentModeId'],
+      'subtotal': b['subtotal'],
+      'discountTotal': b['discountTotal'],
+      'taxTotal': b['taxTotal'],
+      'balanceDue': b['balanceDue'],
+      'total': b['total'],
+      'isDraft': draft,
+      'dueInvoices': b['dueInvoices'],
+      if (b['labRequestIds'] != null) 'labRequestIds': b['labRequestIds'],
+      if (b['advancePayment'] != null) 'advancePayment': b['advancePayment'],
+    },
+    'isDraft': draft,
+    'childInvoices': children,
   };
 }
 

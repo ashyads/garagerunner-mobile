@@ -9,6 +9,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/pinned_bar.dart';
+import 'checkout_api.dart' show checkoutApiProvider;
 import 'checkout_sheets.dart';
 import 'checkout_store.dart';
 import 'checkout_widgets.dart';
@@ -73,7 +74,12 @@ class CheckoutScreen extends ConsumerWidget {
               bar: const _PayBar(),
               body: Builder(
                 builder: (inner) => AppRefresh(
-                  onRefresh: mockRefresh,
+                  onRefresh:
+                      s.appointment == null &&
+                          s.editing == null &&
+                          ref.read(checkoutApiProvider) != null
+                      ? ref.read(checkoutStore.notifier).reloadSetup
+                      : mockRefresh,
                   child: ListView(
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
@@ -103,6 +109,11 @@ class CheckoutScreen extends ConsumerWidget {
                       if (!s.isClinic) ...[
                         const CombinedEstimateBanner(),
                         const SizedBox(height: 20),
+                      ],
+                      if (s.ledgers.isEmpty &&
+                          (s.setupLoading || s.setupError != null)) ...[
+                        _SetupNotice(s),
+                        const SizedBox(height: 24),
                       ],
                       for (final l in s.ledgers) ...[
                         LedgerCard(ledger: l),
@@ -1142,6 +1153,57 @@ class _PetCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Where the billing entities go while they load, or why they didn't.
+class _SetupNotice extends ConsumerWidget {
+  const _SetupNotice(this.s);
+
+  final CheckoutState s;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final error = s.setupError;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.slate200),
+      ),
+      child: error == null
+          ? Row(
+              children: [
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  'Loading billing entities…',
+                  style: AppText.sm.copyWith(color: AppColors.slate500),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  error,
+                  style: AppText.sm.copyWith(color: AppColors.red600),
+                ),
+                const SizedBox(height: 12),
+                AppButton.negative(
+                  label: 'Retry',
+                  icon: LucideIcons.refreshCw,
+                  size: AppButtonSize.small,
+                  onPressed: ref.read(checkoutStore.notifier).reloadSetup,
+                ),
+              ],
+            ),
     );
   }
 }

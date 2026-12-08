@@ -24,6 +24,34 @@ class CheckoutApi {
     return Map<String, dynamic>.from(data);
   }
 
+  /// The add-item search (`LedgerItemRow`): products and services
+  /// (`fetchProductServices`), or products only (`fetchProducts`) for
+  /// clinic dispensing and walk-in customers. 20 results, as on the web.
+  Future<List<CatalogItem>> catalog(
+    String ws,
+    String search, {
+    required bool productsOnly,
+  }) async {
+    final res = await _api.get(
+      productsOnly ? Endpoints.products(ws) : Endpoints.productServices(ws),
+      query: {
+        if (search.isNotEmpty) 'search': search,
+        // `fetchProducts` turns page 1 into 0; `fetchProductServices`
+        // sends it as given.
+        'page': productsOnly ? 0 : 1,
+        'size': 20,
+      },
+    );
+    final rows = res is List ? _maps(res) : _maps(_map(res)['data']);
+    return [
+      for (final r in rows)
+        if (productsOnly || _str(r['entityType']) == 'product')
+          ...catalogProduct(productsOnly ? r : _map(r['dto']))
+        else if (_str(r['entityType']) == 'service')
+          ?catalogService(_map(r['dto'])),
+    ];
+  }
+
   /// Billing entities (`fetchTaxSetup`).
   Future<List<Ledger>> ledgers(String ws) async {
     final res = await _api.get(Endpoints.taxAccounts(ws));
@@ -100,8 +128,15 @@ class CheckoutApi {
   }
 
   /// `POST /invoices` for an appointment. Returns the new invoice's id.
-  Future<int?> createInvoice(String ws, Map<String, dynamic> body) async {
-    final res = _ok(await _api.post(Endpoints.invoices(ws), data: body));
+  Future<int?> createInvoice(String ws, Map<String, dynamic> body) async =>
+      _invoiceId(_ok(await _api.post(Endpoints.invoices(ws), data: body)));
+
+  /// `POST /appointments/quick-checkout` (`quickCheckout`): a bill with no
+  /// appointment behind it. The server books the visit and invoices it.
+  Future<int?> quickCheckout(String ws, Map<String, dynamic> body) async =>
+      _invoiceId(_ok(await _api.post(Endpoints.quickCheckout(ws), data: body)));
+
+  int? _invoiceId(Map<String, dynamic> res) {
     final data = res['data'];
     if (data is num) return data.toInt();
     final m = _map(data);
@@ -387,3 +422,105 @@ int? _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 
 double? _num(Object? v) =>
     v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
+
+double _taxRate(Map<String, dynamic> group) {
+  final taxes = _maps(group['taxes']);
+  if (taxes.isNotEmpty) {
+    return taxes.fold(0, (sum, t) => sum + (_num(t['rate']) ?? 0));
+  }
+  return _num(group['rate']) ?? 0;
+}
+
+/// A service as the add-item search lists it (`handleSelect`).
+CatalogItem? catalogService(Map<String, dynamic> s) {
+  final id = _int(s['id']);
+  if (id == null) return null;
+  return CatalogItem(
+    itemId: id,
+    name: titleName(_str(s['name'])).ifEmpty('Unknown Service'),
+    type: ItemType.service,
+    mrp: _num(s['price']) ?? 0,
+    gst: _taxRate(_map(s['taxGroup'])),
+    hsn: _str(s['sacCode']),
+  );
+}
+
+/// A product as the add-item search lists it: one entry per batch when
+/// it has batches (named "Product - Batch"), else the product itself.
+List<CatalogItem> catalogProduct(Map<String, dynamic> p) {
+  final id = _int(p['id']);
+  if (id == null) return const [];
+  final sale = _map(p['sale']);
+  final name = titleName(_str(p['name'])).ifEmpty('Unknown Product');
+  final rate = _pos(sale['price']) ?? 0;
+  final mrp = _pos(sale['mrp']) ?? rate;
+  final gst = _taxRate(_map(sale['taxGroup']));
+  final hsn = _str(p['hsnCode']).ifEmpty(_str(sale['hsnNumber']));
+  final measure = _str(p['measureName']);
+  final unit = _str(
+    _map(p['dispenseUnitDto'])['displayName'],
+  ).ifEmpty(measure).ifEmpty('unit');
+  final pack = _str(
+    _map(p['packUnitDto'])['displayName'],
+  ).ifEmpty(measure).ifEmpty('unit');
+  final perPack = _int(p['unitsPerPack']) ?? 1;
+  int? stockOf(Object? v) => _num(v)?.floor();
+  final batches = _maps(p['batches']);
+  if (batches.isEmpty) {
+    return [
+      CatalogItem(
+        itemId: id,
+        name: name,
+        type: ItemType.product,
+        mrp: mrp,
+        price: rate,
+        gst: gst,
+        hsn: hsn,
+        stock: stockOf(_map(p['stock'])['quantity']) ?? 0,
+        unit: unit,
+        packUnit: pack,
+        unitsPerPack: perPack,
+      ),
+    ];
+  }
+  return [
+    for (final b in batches)
+      if (_int(b['id']) case final batchId?)
+        () {
+          final number = _str(b['batchNumber']);
+          final sell = _pos(b['salePrice']);
+          final configured =
+              _map(b['purchaseUomDto']).isNotEmpty ||
+              _map(b['dispenseUomDto']).isNotEmpty;
+          return CatalogItem(
+            itemId: id,
+            batchId: batchId,
+            product: name,
+            batchCount: batches.length,
+            name: number.isEmpty ? name : '$name - $number',
+            type: ItemType.product,
+            mrp: _pos(b['mrp']) ?? sell ?? mrp,
+            price: sell ?? rate,
+            gst: gst,
+            hsn: hsn,
+            stock:
+                stockOf(b['availableQuantity']) ??
+                stockOf(_map(p['stock'])['quantity']) ??
+                0,
+            unit: _str(_map(b['dispenseUomDto'])['displayName']).ifEmpty(unit),
+            packUnit: _str(
+              _map(b['purchaseUomDto'])['displayName'],
+            ).ifEmpty(pack),
+            unitsPerPack: configured
+                ? _int(b['unitsPerPack']) ?? perPack
+                : perPack,
+          );
+        }(),
+  ];
+}
+
+/// A price as the web reads it with `||`: zero or missing falls through.
+double? _pos(Object? v) {
+  final n = _num(v);
+  return n == null || n == 0 ? null : n;
+}

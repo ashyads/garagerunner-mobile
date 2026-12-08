@@ -10,13 +10,14 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/pinned_bar.dart';
 import '../clients/clients_store.dart' show draftStore;
+import 'checkout_catalog.dart';
 import 'checkout_store.dart';
 import 'checkout_widgets.dart';
 
 /// The client combobox ("Search client by name, phone or email...") as a
 /// bottom sheet, with Walk-in on top.
 void openClientSheet(BuildContext context, WidgetRef ref) {
-  ref.read(checkoutStore.notifier).setCustomerQuery('');
+  final search = ref.read(clientSearchStore.notifier)..open();
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -24,7 +25,7 @@ void openClientSheet(BuildContext context, WidgetRef ref) {
     builder: (sheet) => _SearchSheet(
       title: 'Select client',
       hint: 'Search client by name, phone or email...',
-      onSearch: ref.read(checkoutStore.notifier).setCustomerQuery,
+      onSearch: search.search,
       list: const _ClientList(),
     ),
   );
@@ -99,16 +100,15 @@ class _PetList extends ConsumerWidget {
 
 /// Catalog search (`Search catalog...`); the pick lands in [ledgerId].
 void openCatalogSheet(BuildContext context, WidgetRef ref, int ledgerId) {
-  ref.read(checkoutStore.notifier).setCatalogQuery('');
-  final clinic = ref.read(checkoutStore).isClinic;
+  final search = ref.read(catalogSearchStore.notifier)..open();
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.white,
     builder: (sheet) => _SearchSheet(
-      title: 'Add item',
-      hint: clinic ? 'Search product...' : 'Search catalog...',
-      onSearch: ref.read(checkoutStore.notifier).setCatalogQuery,
+      title: 'Add Item',
+      hint: search.productsOnly ? 'Search product...' : 'Search catalog...',
+      onSearch: search.search,
       list: _CatalogList(ledgerId: ledgerId),
     ),
   );
@@ -157,16 +157,37 @@ class _ClientList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(checkoutStore);
     final store = ref.read(checkoutStore.notifier);
-    final list = s.filteredCustomers;
+    final search = ref.watch(clientSearchStore);
+    final remote = ref.read(clientSearchStore.notifier).remote;
+    // Signed in, clients come from the server search; the one already
+    // picked stays listed while it matches, as on the web.
+    final picked = s.customer;
+    final q = search.query.trim().toLowerCase();
+    final list = !remote
+        ? s.filteredCustomers
+        : [
+            if (picked != null &&
+                !search.clients.any((c) => c.id == picked.id) &&
+                (q.isEmpty || picked.name.toLowerCase().contains(q)))
+              picked,
+            ...search.clients,
+          ];
 
     void pick(String id) {
-      store.selectCustomer(id);
+      if (remote && id != anonymousId) {
+        final c = list.firstWhere((x) => x.id == id);
+        if (c.id != s.customerId) store.pickCustomer(c);
+      } else {
+        store.selectCustomer(id);
+      }
       Navigator.of(context).pop();
     }
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
       children: [
+        if (remote && search.loading && list.isNotEmpty)
+          const LinearProgressIndicator(minHeight: 2),
         if (s.customerQuery.isEmpty)
           _Option(
             selected: s.customerId == anonymousId,
@@ -175,7 +196,38 @@ class _ClientList extends ConsumerWidget {
             title: 'Walk-in Customer',
             subtitle: 'No client record',
           ),
-        if (list.isEmpty)
+        if (remote && search.loading && list.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+            ),
+          )
+        else if (remote && search.error != null)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                Text(
+                  search.error!,
+                  textAlign: TextAlign.center,
+                  style: AppText.sm.copyWith(color: AppColors.slate500),
+                ),
+                const SizedBox(height: 12),
+                AppButton.negative(
+                  label: 'Retry',
+                  icon: LucideIcons.refreshCw,
+                  size: AppButtonSize.small,
+                  onPressed: ref.read(clientSearchStore.notifier).retry,
+                ),
+              ],
+            ),
+          )
+        else if (list.isEmpty)
           Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
@@ -227,51 +279,147 @@ class _CatalogList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(checkoutStore);
-    final list = s.filteredCatalog;
+    final search = ref.watch(catalogSearchStore);
+    final store = ref.read(catalogSearchStore.notifier);
+    final remote = store.remote;
+    // Rebuild when the cart changes, so items already added grey out.
+    ref.watch(checkoutStore.select((s) => s.items));
+    final checkout = ref.read(checkoutStore.notifier);
+    final list = remote
+        ? search.items
+        : ref.watch(checkoutStore).filteredCatalog;
 
-    if (list.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          'No result found',
-          textAlign: TextAlign.center,
-          style: AppText.sm.copyWith(color: AppColors.slate500),
+    Widget message(String text) => Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: AppText.sm.copyWith(color: AppColors.slate500),
+      ),
+    );
+
+    if (remote && search.loading && list.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(32),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
         ),
       );
     }
+    if (remote && search.error != null) {
+      return Column(
+        children: [
+          message(search.error!),
+          AppButton.negative(
+            label: 'Retry',
+            icon: LucideIcons.refreshCw,
+            size: AppButtonSize.small,
+            onPressed: store.retry,
+          ),
+        ],
+      );
+    }
+    if (list.isEmpty) return message('No result found');
+
+    String? lastProduct;
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
       children: [
-        for (final c in list)
-          _Option(
-            selected: false,
-            onTap: () {
-              ref.read(checkoutStore.notifier).addItem(c, ledgerId: ledgerId);
-              Navigator.of(context).pop();
-            },
-            leading: _IconAvatar(
-              c.type == ItemType.service
-                  ? LucideIcons.stethoscope
-                  : LucideIcons.package,
+        if (remote && search.loading)
+          const LinearProgressIndicator(minHeight: 2),
+        for (final c in list) ...[
+          // Batches sit under their product's name, as on the web.
+          if (c.product.isNotEmpty && c.product != lastProduct)
+            _ProductHeader(
+              name: lastProduct = c.product,
+              batches: c.batchCount,
             ),
-            title: c.name,
-            subtitle: [
-              c.type == ItemType.service ? 'Service' : 'Product',
-              if (c.stock != null) '${c.stock} ${c.unit} in stock',
-              if (c.gst > 0) 'GST ${NumberBox.fmt(c.gst)}%',
-            ].join(' · '),
-            trailing: Text(
-              formatAmount(c.mrp),
-              style: AppText.sm.copyWith(
-                fontWeight: FontWeight.w600,
-                color: AppColors.slate900,
-              ),
-            ),
-          ),
+          _catalogOption(context, checkout, c),
+        ],
       ],
     );
   }
+
+  Widget _catalogOption(
+    BuildContext context,
+    CheckoutStore checkout,
+    CatalogItem c,
+  ) {
+    final taken = checkout.inCart(c);
+    final batch = c.product.isNotEmpty && c.name.startsWith('${c.product} - ');
+    return _Option(
+      selected: false,
+      onTap: taken
+          ? null
+          : () {
+              checkout.addItem(c, ledgerId: ledgerId);
+              Navigator.of(context).pop();
+            },
+      leading: _IconAvatar(
+        c.type == ItemType.service
+            ? LucideIcons.stethoscope
+            : batch
+            ? LucideIcons.layers
+            : LucideIcons.package,
+      ),
+      title: batch ? 'Batch ${c.name.substring(c.product.length + 3)}' : c.name,
+      subtitle: [
+        if (taken) 'Already added',
+        if (!batch) c.type == ItemType.service ? 'Service' : 'Product',
+        if (c.stock != null) '${c.stock} ${c.unit} in stock',
+        if (c.gst > 0) 'GST ${NumberBox.fmt(c.gst)}%',
+      ].join(' · '),
+      trailing: Text(
+        formatAmount(c.rate),
+        style: AppText.sm.copyWith(
+          fontWeight: FontWeight.w600,
+          color: AppColors.slate900,
+        ),
+      ),
+    );
+  }
+}
+
+/// A product with batches: its name over the batches to pick from.
+class _ProductHeader extends StatelessWidget {
+  const _ProductHeader({required this.name, required this.batches});
+
+  final String name;
+  final int batches;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+    child: Row(
+      children: [
+        const Icon(LucideIcons.box, size: 15, color: AppColors.emerald700),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.sm.copyWith(
+              fontWeight: FontWeight.w700,
+              color: AppColors.slate900,
+            ),
+          ),
+        ),
+        Text(
+          '$batches ${batches == 1 ? 'Batch' : 'Batches'}',
+          style: AppText.xs.copyWith(
+            fontWeight: FontWeight.w600,
+            color: AppColors.slate500,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Option extends StatelessWidget {
@@ -286,7 +434,9 @@ class _Option extends StatelessWidget {
   });
 
   final bool selected;
-  final VoidCallback onTap;
+
+  /// Null greys the option out (already on the bill).
+  final VoidCallback? onTap;
   final Widget leading;
   final String title;
   final String subtitle;
@@ -295,7 +445,7 @@ class _Option extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
+    final option = Material(
       color: selected ? AppColors.blue50 : Colors.transparent,
       borderRadius: BorderRadius.circular(AppRadius.lg),
       child: InkWell(
@@ -351,6 +501,7 @@ class _Option extends StatelessWidget {
         ),
       ),
     );
+    return onTap == null ? Opacity(opacity: 0.5, child: option) : option;
   }
 }
 
