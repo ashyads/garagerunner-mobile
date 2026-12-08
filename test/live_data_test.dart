@@ -127,6 +127,44 @@ void main() {
       AppDestination.services,
       AppDestination.treatmentPlans,
     ]);
+
+    // The basic inventory plan (1): no Inventory section; its page sits
+    // under Point of Sale instead.
+    final basic = AuthUser.fromJson(
+      userJson(
+        permissions: ['inventory.stock.view'],
+        features: {'inventoryManagement': 1},
+      ),
+    );
+    final basicNav = visibleMainNav(basic);
+    expect(basicNav.any((e) => e.title == 'Inventory'), isFalse);
+    expect(basicNav.firstWhere((e) => e.title == 'Point of Sale').children, [
+      AppDestination.returns,
+      AppDestination.posInventory,
+    ]);
+  });
+
+  test('while pages are being built, the menu lists every entry', () {
+    expect(showEveryMenuEntry, isTrue);
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    expect(
+      [for (final e in c.read(mainNavProvider)) e.title],
+      [
+        'Calendar',
+        'IPD',
+        'Clients',
+        'Point of Sale',
+        'Inventory',
+        'Enquiries',
+        'Workspace',
+        'Labs & Reports',
+      ],
+    );
+    expect(
+      [for (final e in c.read(othersNavProvider)) e.title],
+      ['FurrCrew', 'Settings', 'Help Center'],
+    );
   });
 
   group('signed in against the API', () {

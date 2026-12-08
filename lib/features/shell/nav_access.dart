@@ -8,6 +8,11 @@ import 'nav_config.dart';
 /// IPD is behind a build flag on the web too (`NEXT_PUBLIC_ENABLE_IPD`).
 const _ipdEnabled = bool.fromEnvironment('ENABLE_IPD');
 
+/// While the remaining pages are being built, the menu lists every entry
+/// of the web sidebar, whatever the plan or role. Set to false to filter
+/// it like the web again ([visibleMainNav]).
+const showEveryMenuEntry = true;
+
 /// Who may open each screen: any one of these permissions
 /// (`AppSidebar.tsx`). Screens not listed are open to everyone.
 const destinationPermissions = <AppDestination, List<String>>{
@@ -20,6 +25,12 @@ const destinationPermissions = <AppDestination, List<String>>{
   ],
   AppDestination.invoices: ['invoices.view'],
   AppDestination.returns: ['inventory.stock.view'],
+  AppDestination.posInventory: [
+    'inventory.stock.view',
+    'inventory.category.view',
+    'inventory.productusage.view',
+    'inventory.supplier.view',
+  ],
   AppDestination.masterInventory: ['inventory.stock.view'],
   AppDestination.inventoryReport: ['inventory.stock.view'],
   AppDestination.batchLedger: ['inventory.stock.view'],
@@ -96,6 +107,7 @@ List<NavEntry> visibleMainNav(AuthUser user) {
     if (d == AppDestination.treatmentPlans && !on('treatmentPlans')) {
       return false;
     }
+    if (d == AppDestination.posInventory && inventory == 2) return false;
     if (e.title == 'Point of Sale' &&
         d == AppDestination.returns &&
         inventory != 1 &&
@@ -141,12 +153,20 @@ List<NavEntry> visibleOthersNav(AuthUser user) => [
 /// everything shows.
 final mainNavProvider = Provider<List<NavEntry>>((ref) {
   final user = ref.watch(authStore.select((s) => s.user));
-  if (ref.watch(apiClientProvider) == null || user == null) return mainNav;
+  if (showEveryMenuEntry ||
+      ref.watch(apiClientProvider) == null ||
+      user == null) {
+    return mainNav;
+  }
   return visibleMainNav(user);
 });
 
 final othersNavProvider = Provider<List<NavEntry>>((ref) {
   final user = ref.watch(authStore.select((s) => s.user));
-  if (ref.watch(apiClientProvider) == null || user == null) return othersNav;
+  if (showEveryMenuEntry ||
+      ref.watch(apiClientProvider) == null ||
+      user == null) {
+    return othersNav;
+  }
   return visibleOthersNav(user);
 });

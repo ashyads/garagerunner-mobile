@@ -12,6 +12,7 @@ enum AppDestination {
   checkout('Checkout', '/checkout'),
   invoices('Invoices', '/receipts'),
   returns('Returns', '/inventory-flow/returns'),
+  posInventory('Inventory', '/inventory'),
   masterInventory('Master Inventory', '/inventory-flow/master'),
   inventoryReport('Inventory Report', '/inventory-flow/report'),
   batchLedger('Batch Ledger', '/inventory-flow/batch-ledger'),
@@ -61,7 +62,7 @@ class NavEntry {
 }
 
 /// Sidebar sections, in the order of `components/app/AppSidebar.tsx`.
-/// Permission and subscription filtering is not wired yet.
+/// `nav_access.dart` filters it by permission and plan.
 const mainNav = <NavEntry>[
   NavEntry(
     title: 'Calendar',
@@ -85,6 +86,9 @@ const mainNav = <NavEntry>[
       AppDestination.checkout,
       AppDestination.invoices,
       AppDestination.returns,
+      // The simple inventory; with full inventory management it moves to
+      // its own Inventory section below.
+      AppDestination.posInventory,
     ],
   ),
   NavEntry(
