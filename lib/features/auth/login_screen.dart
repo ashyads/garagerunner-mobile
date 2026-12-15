@@ -247,7 +247,7 @@ class _BrandStory extends StatelessWidget {
                   if (!compact) ...[
                     const SizedBox(height: 12),
                     Text(
-                      'Check cars in, send estimates on WhatsApp, bill with GST and see every rupee that comes in.',
+                      'Check Cars in, Send Estimates on WhatsApp, Bill with GST and see every rupee that comes in.',
                       style: AppText.base.copyWith(color: white70),
                     ),
                     const SizedBox(height: 24),

@@ -58,7 +58,7 @@ Future<bool> openSendEstimate(
       .firstOrNull;
   final digits = (customer?.phone ?? '').replaceAll(RegExp(r'\D'), '');
   final f = _EstimateForm(
-    suggestLines(job.service, data.catalog),
+    suggestLines(job.service, ref.read(workshopCatalogProvider)),
     digits.length > 10 ? digits.substring(digits.length - 10) : digits,
     customer?.email ?? '',
   );
@@ -104,7 +104,7 @@ Future<bool> openSendEstimate(
         job: job,
         no: no,
         phone: customer?.phone ?? '',
-        catalog: data.catalog,
+        catalog: ref.read(workshopCatalogProvider),
         message: message,
         validTill: doc().validTillText,
         onReset: () => f.set(() {

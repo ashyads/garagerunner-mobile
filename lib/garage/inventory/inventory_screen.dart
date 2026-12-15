@@ -388,7 +388,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       ),
                     ),
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+                    // Clear of the phone's own buttons when opened full
+                    // screen from the menu.
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      0,
+                      16,
+                      32 +
+                          (widget.pushed
+                              ? MediaQuery.paddingOf(context).bottom
+                              : 0),
+                    ),
                     sliver: SliverList.separated(
                       itemCount: shown.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 12),

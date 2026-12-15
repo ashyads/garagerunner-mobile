@@ -1041,6 +1041,7 @@ class CheckoutState {
     bool? setupLoading,
     String? Function()? setupError,
     List<Customer>? customers,
+    List<CatalogItem>? catalog,
     List<Ledger>? ledgers,
     List<StaffOption>? staff,
     List<PaymentMode>? paymentModes,
@@ -1084,7 +1085,7 @@ class CheckoutState {
     rev: rev ?? this.rev,
     customers: customers ?? this.customers,
     ledgers: ledgers ?? this.ledgers,
-    catalog: catalog,
+    catalog: catalog ?? this.catalog,
     staff: staff ?? this.staff,
     appointment: appointment == null ? this.appointment : appointment(),
     editing: editing == null ? this.editing : editing(),
@@ -1134,6 +1135,11 @@ class CheckoutStore extends Notifier<CheckoutState> {
   @override
   CheckoutState build() {
     ref.onDispose(() => _furrcrewTimer?.cancel());
+    // A seed's catalog can change under an open form (stock billed, a
+    // product put on sale): the search shows the new one.
+    ref.listen(checkoutSeedProvider, (_, next) {
+      if (next != null) state = state.copyWith(catalog: next.catalog);
+    });
     return _fresh();
   }
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
@@ -178,6 +180,21 @@ class Batch {
   /// Per pack.
   final double purchaseRate;
 
+  /// The same batch with [current] units left.
+  Batch withCurrent(double current) => Batch(
+    id: id,
+    productId: productId,
+    batchNo: batchNo,
+    grnId: grnId,
+    supplier: supplier,
+    mfg: mfg,
+    expiry: expiry,
+    received: received,
+    initial: initial,
+    current: current,
+    purchaseRate: purchaseRate,
+  );
+
   factory Batch.fromJson(Map<String, dynamic> j) => Batch(
     id: _s(j['id']),
     productId: _s(j['productId']),
@@ -293,6 +310,36 @@ class InventoryState {
   List<Batch> batchesOf(String productId) =>
       batches.where((b) => b.productId == productId).toList();
 
+  /// Parts checkout can bill: on sale and not archived.
+  List<Product> get sellable => [
+    for (final p in products)
+      if (p.saleEnabled && !p.archived) p,
+  ];
+
+  /// The product behind a checkout line's [itemId] ([partItemId]).
+  Product? productOfItem(int? itemId) => itemId == null
+      ? null
+      : products.where((p) => partItemId(p) == itemId).firstOrNull;
+
+  /// A product's batches in the order stock leaves them: the earliest
+  /// expiry first (no expiry last), then the oldest received.
+  List<Batch> pickOrder(String productId) => batchesOf(productId)
+    ..sort((a, b) {
+      final e = (a.expiry ?? '9999').compareTo(b.expiry ?? '9999');
+      return e != 0 ? e : a.received.compareTo(b.received);
+    });
+
+  /// Where returned stock of [productId] goes back: the batch it most
+  /// likely left (the first in [pickOrder] with room), else the newest.
+  Batch? restockBatch(String productId) {
+    final order = pickOrder(productId);
+    return order.where((b) => b.current < b.initial).firstOrNull ??
+        (order.isEmpty
+            ? null
+            : (order.toList()..sort((a, b) => a.received.compareTo(b.received)))
+                  .last);
+  }
+
   StockInfo stockOf(Product p) {
     final bs = batchesOf(p.id);
     final qty = bs.fold(0.0, (s, b) => s + b.current);
@@ -338,6 +385,11 @@ class InventoryState {
   }
 }
 
+/// A part's item id in checkout (8000 + the number in `P-07`), which a
+/// bill line carries back to the product.
+int partItemId(Product p) =>
+    8000 + (int.tryParse(p.id.replaceAll(RegExp(r'\D'), '')) ?? 0);
+
 int daysBetween(String a, String b) =>
     DateTime.parse(b).difference(DateTime.parse(a)).inDays;
 
@@ -382,6 +434,37 @@ class InventoryStore extends Notifier<InventoryState> {
   /// Stock batches a posted GRN created.
   void addBatches(List<Batch> bs) =>
       state = _with(batches: [...state.batches, ...bs]);
+
+  /// Takes [units] of [productId] out of stock, earliest expiry first
+  /// (a bill or workshop use). Takes what there is when short.
+  void take(String productId, double units) {
+    var left = units;
+    final take = <String, double>{};
+    for (final b in state.pickOrder(productId)) {
+      if (left <= 0) break;
+      final t = math.min(left, b.current);
+      if (t <= 0) continue;
+      take[b.id] = t;
+      left = _r2(left - t);
+    }
+    _adjust({for (final e in take.entries) e.key: -e.value});
+  }
+
+  /// Puts [units] back on batch [batchId] (a restocked customer return),
+  /// or takes them off it when negative (a return to the supplier).
+  void adjustBatch(String batchId, double units) => _adjust({batchId: units});
+
+  void _adjust(Map<String, double> by) {
+    if (by.isEmpty) return;
+    state = _with(
+      batches: [
+        for (final b in state.batches)
+          by[b.id] == null
+              ? b
+              : b.withCurrent(math.max(0, _r2(b.current + by[b.id]!))),
+      ],
+    );
+  }
 
   /// A supplier's new name, on the batches that show it.
   void renameSupplier(String from, String to) => state = _with(

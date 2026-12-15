@@ -3,13 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/checkout/checkout_store.dart'
-    show CheckoutState, DiscountType, ItemType;
+    show CartItem, CheckoutState, DiscountType, ItemType;
 import '../../features/invoices/invoice_view_store.dart';
 import '../../features/invoices/invoices_api.dart';
 import '../../features/invoices/invoices_store.dart';
 import '../../features/invoices/receipt_view_store.dart';
 import '../data/garage_data.dart';
+import '../checkout/garage_checkout.dart' show labourItemBase;
 import '../data/garage_stores.dart';
+import '../inventory/inventory_data.dart' show inventoryStore;
 import '../payments/garage_payments.dart' show laterBillPayments;
 import 'garage_pdf.dart' show garageInvoicePdfUrl, garageReceiptPdfUrl;
 
@@ -360,11 +362,13 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
           for (final (n, i) in s.items.indexed)
             BillLine(
               lineId: 'ln-${n + 1}',
+              itemId: _itemKey(i),
               name: i.name,
               product: i.type == ItemType.product,
               ledger: i.ledgerId,
-              qty: i.qty,
-              rate: i.qty == 0 ? i.rate : i.gross / i.qty,
+              // Parts sold by the pack are kept in pieces, as stock is.
+              qty: _units(i),
+              rate: _units(i) == 0 ? i.rate : i.gross / _units(i),
               mrp: i.mrp,
               discount: i.discount,
               pct: i.discountType == DiscountType.percentage,
@@ -392,7 +396,35 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
       ),
       ...state,
     ];
+    if (!draft) _takeStock(s);
     return 'CO-$id';
+  }
+
+  /// The catalog id a checkout line came from: the product (`P-07`) or
+  /// the labour item (`L-02`).
+  String _itemKey(CartItem i) {
+    if (i.type == ItemType.product) {
+      return ref.read(inventoryStore).productOfItem(i.itemId)?.id ?? '';
+    }
+    final raw =
+        (ref.read(garageDataProvider).raw['checkout'] as Map?)?['CATALOG']
+            as List? ??
+        const [];
+    final at = (i.itemId ?? 0) - labourItemBase;
+    return at >= 0 && at < raw.length ? '${(raw[at] as Map)['id']}' : '';
+  }
+
+  static double _units(CartItem i) =>
+      i.byPack ? _r2(i.qty * i.unitsPerPack) : i.qty;
+
+  /// A generated bill (or workshop use) takes its parts out of stock,
+  /// earliest expiry first. Drafts take nothing.
+  void _takeStock(CheckoutState s) {
+    final inv = ref.read(inventoryStore.notifier);
+    for (final i in s.items.where((i) => i.type == ItemType.product)) {
+      final p = ref.read(inventoryStore).productOfItem(i.itemId);
+      if (p != null && _units(i) > 0) inv.take(p.id, _units(i));
+    }
   }
 
   /// "Discard Draft" on a bill made here.

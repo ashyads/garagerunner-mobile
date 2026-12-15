@@ -2,6 +2,7 @@ import 'package:garagerunner_mobile/core/api/api_client.dart';
 import 'package:garagerunner_mobile/core/storage/local_session.dart';
 import 'package:garagerunner_mobile/features/auth/auth_store.dart';
 import 'package:garagerunner_mobile/features/shell/nav_access.dart';
+import 'package:garagerunner_mobile/features/shell/shell_store.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +15,28 @@ ProviderContainer _launch(SharedPreferences prefs) =>
     ProviderContainer(overrides: [prefsProvider.overrideWithValue(prefs)]);
 
 void main() {
+  test('logging out and in again starts on the first tab', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final c = _launch(prefs);
+    addTearDown(c.dispose);
+    c.listen(shellStore, (_, _) {});
+    final auth = c.read(authStore.notifier)
+      ..setPhone('9876543210')
+      ..setOtp('1234');
+    await auth.verify();
+    c.read(shellStore.notifier).selectTab(2);
+    expect(c.read(shellStore).tabIndex, 2);
+
+    await auth.signOut();
+    auth
+      ..setPhone('9876543210')
+      ..setOtp('1234');
+    await auth.verify();
+    expect(c.read(authStore).signedIn, isTrue);
+    expect(c.read(shellStore).tabIndex, 0);
+  });
+
   test('sign-in survives a relaunch and logout clears it', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

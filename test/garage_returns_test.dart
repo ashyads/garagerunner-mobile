@@ -47,7 +47,8 @@ void main() {
     expect(coolant.billed, 2);
     expect(coolant.remaining, 1);
     expect(coolant.unitRefund, 459.22);
-    expect(coolant.batches.single.number, 'CLT-2611-G');
+    // It goes back on the batch stock leaves first (earliest expiry).
+    expect(coolant.batches.single.number, 'CLT-2608-G');
     expect(inv.items.firstWhere((i) => i.service).batches, isEmpty);
 
     // Return the other coolant as a cash refund to UPI.

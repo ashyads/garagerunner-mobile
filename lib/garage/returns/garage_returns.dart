@@ -6,6 +6,8 @@ import 'package:intl/intl.dart' show DateFormat;
 import '../../core/api/api_client.dart' show ApiException;
 import '../../features/returns/returns_api.dart';
 import '../data/garage_data.dart';
+import '../inventory/inventory_data.dart' show Batch, Product, inventoryStore;
+import '../inventory/procurement_data.dart' show procurementStore;
 import '../invoices/garage_invoices.dart';
 
 /// Returns on the workshop's own records (`returns.ts` on the dashboard),
@@ -78,32 +80,63 @@ class GarageReturnsApi implements ReturnsApi {
       const {};
   List<GarageBill> get _bills => ref.read(garageBillsProvider);
   GarageReturns get _returns => ref.read(garageReturnsStore);
-  List<ReturnRecord> get _grns => [
-    for (final g in _maps(_data['GRNS']))
-      if (g['draft'] != true) g,
-  ];
+
+  /// Posted GRNs, the ones made on the phone included, with each batch's
+  /// stock on hand now.
+  List<ReturnRecord> get _grns {
+    final inv = ref.read(inventoryStore);
+    return [
+      for (final g in ref.read(procurementStore).grns)
+        if (!g.draft)
+          {
+            'id': g.id,
+            'no': g.no,
+            'supplier': g.supplier,
+            'batches': [
+              for (final b in g.batches)
+                {
+                  'batchId': b.batchId,
+                  'itemId': b.itemId,
+                  'name': b.name,
+                  'batchNo': b.batchNo,
+                  'expiry': b.expiry,
+                  'cost': b.cost,
+                  'onHand':
+                      inv.batches
+                          .where((x) => x.id == 'B-${b.batchId}')
+                          .firstOrNull
+                          ?.current ??
+                      b.onHand,
+                },
+            ],
+          },
+    ];
+  }
+
   List<ReturnRecord> get _sources => _maps(_data['REFUND_SOURCES']);
   List<ReturnRecord> get _catalog =>
       _maps((ref.read(garageDataProvider).raw['checkout'] as Map?)?['CATALOG']);
 
   GarageBill? _bill(int id) => _bills.where((b) => b.id == id).firstOrNull;
 
+  /// The part behind a bill line in Master Inventory (by id, else name).
+  Product? _product(BillLine l) {
+    if (!l.product) return null;
+    final inv = ref.read(inventoryStore);
+    return inv.product(l.itemId) ??
+        inv.products.where((p) => p.name == l.name).firstOrNull;
+  }
+
   /// The catalog item behind a bill line (by id, else by name).
   ReturnRecord? _item(BillLine l) =>
       _catalog.where((c) => c['id'] == l.itemId).firstOrNull ??
       _catalog.where((c) => c['name'] == l.name).firstOrNull;
 
-  /// The batch a part came in on (`batchFor`).
-  ReturnRecord? _batchOf(BillLine l) {
-    if (!l.product) return null;
-    final id = _item(l)?['id'];
-    for (final g in _grns) {
-      for (final b in _maps(g['batches'])) {
-        if (b['itemId'] == id) return b;
-      }
-    }
-    return null;
-  }
+  /// The stock batch a returned part goes back to (`batchFor`).
+  Batch? _batchOf(BillLine l) => switch (_product(l)) {
+    final p? => ref.read(inventoryStore).restockBatch(p.id),
+    null => null,
+  };
 
   /// A unit's refund: its share of the bill after every discount, GST in
   /// (`unitRefundOf`).
@@ -372,8 +405,8 @@ class GarageReturnsApi implements ReturnsApi {
               batches: [
                 if (batch != null)
                   ReturnBatch(
-                    id: _i(batch['batchId']),
-                    number: '${batch['batchNo']}',
+                    id: ref.read(inventoryStore).batches.indexOf(batch) + 1,
+                    number: batch.batchNo,
                     restorable: left,
                   ),
               ],
@@ -441,8 +474,8 @@ class GarageReturnsApi implements ReturnsApi {
             'lineId': l.lineId,
             'name': l.name,
             'kind': l.product ? 'part' : 'labour',
-            'code': '${_item(l)?['code'] ?? ''}',
-            if (_batchOf(l) case final batch?) 'batchNo': batch['batchNo'],
+            'code': _product(l)?.code ?? '${_item(l)?['code'] ?? ''}',
+            if (_batchOf(l) case final batch?) 'batchNo': batch.batchNo,
             'qty': _d(i['quantity']),
             'unitRefund': _d(i['unitRefund']),
           },
@@ -474,17 +507,32 @@ class GarageReturnsApi implements ReturnsApi {
             },
       ],
     };
+    // Restocked parts go back on the batch they most likely left.
+    if (r['restock'] == true) {
+      for (final i in _maps(body['items'])) {
+        final l = b.lines.elementAtOrNull(_i(i['invoiceDetailId']) - 1);
+        final batch = l == null ? null : _batchOf(l);
+        final qty = _d(i['quantity']);
+        if (batch != null && qty > 0) {
+          ref.read(inventoryStore.notifier).adjustBatch(batch.id, qty);
+        }
+      }
+    }
     ref.read(garageReturnsStore.notifier).addClient(r);
     return _client(r);
   }
 
   // ── New return to supplier ──────────────────────────────────────────
 
-  /// Units of a GRN batch that can still go back (`batchReturnable`).
+  /// Units of a GRN batch that can still go back (`batchReturnable`): its
+  /// stock on hand, less the sample's returns (those made here already
+  /// took theirs out of stock).
   double _returnable(ReturnRecord batch, int grnId) {
     final out = [
       for (final r in _returns.supplier)
-        if (_i(r['grnId']) == grnId && r['status'] != 'CANCELLED')
+        if (_i(r['grnId']) == grnId &&
+            r['status'] != 'CANCELLED' &&
+            r['local'] != true)
           for (final i in _maps(r['items']))
             if (_i(i['batchId']) == _i(batch['batchId'])) _d(i['qty']),
     ].fold(0.0, (a, q) => a + q);
@@ -536,6 +584,7 @@ class GarageReturnsApi implements ReturnsApi {
       'reason': body['reason'] ?? '',
       'notes': body['notes'] ?? '',
       'pickupDate': ?body['expectedPickupDate'],
+      'local': true,
       'items': [
         for (final i in _maps(body['items']))
           if (batches[_i(i['batchId'])] case final b?)
@@ -548,6 +597,12 @@ class GarageReturnsApi implements ReturnsApi {
             },
       ],
     };
+    // The parts leave stock now, off the batch they came in on.
+    for (final i in _maps(r['items'])) {
+      ref
+          .read(inventoryStore.notifier)
+          .adjustBatch('B-${_i(i['batchId'])}', -_d(i['qty']));
+    }
     ref.read(garageReturnsStore.notifier).addSupplier(r);
     return _supplier(r);
   }

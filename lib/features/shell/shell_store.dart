@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/auth_store.dart';
 import 'nav_config.dart';
 
 /// App-wide navigation state (the Flutter counterpart of a Zustand store).
@@ -32,7 +33,12 @@ class ShellState {
 
 class ShellStore extends Notifier<ShellState> {
   @override
-  ShellState build() => const ShellState();
+  ShellState build() {
+    // Signing out (or in) starts over on the first tab, so the next login
+    // doesn't land where the last session left off.
+    ref.watch(authStore.select((s) => s.user == null));
+    return const ShellState();
+  }
 
   void selectTab(int index) =>
       state = state.copyWith(tabIndex: index, visit: state.visit + 1);

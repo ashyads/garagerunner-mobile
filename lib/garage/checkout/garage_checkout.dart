@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,6 +9,7 @@ import '../customers/customer_form.dart' show openCustomerForm;
 import '../data/garage_data.dart';
 import '../data/garage_models.dart' show JobCard;
 import '../data/garage_stores.dart';
+import '../inventory/inventory_data.dart' show inventoryStore, partItemId;
 import '../invoices/garage_invoices.dart' show garageBillsStore;
 import '../job_cards/job_card_form.dart' show openQuickVehicle;
 
@@ -20,6 +23,7 @@ import '../job_cards/job_card_form.dart' show openQuickVehicle;
 /// customers or vehicles change, so a new customer can be billed at once.
 final garageCheckoutSeed = Provider<CheckoutSeed>((ref) {
   final people = ref.watch(customersStore);
+  final inv = ref.watch(inventoryStore);
   final raw = ref.watch(garageDataProvider).raw['checkout'] as Map? ?? const {};
   final now = DateTime.now();
   List<Map> list(String k) => [
@@ -68,19 +72,36 @@ final garageCheckoutSeed = Provider<CheckoutSeed>((ref) {
         ),
     ],
     catalog: [
+      // Labour from the workshop's service list.
       for (final (i, x) in list('CATALOG').indexed)
+        if (x['kind'] != 'part' && x['active'] != false)
+          CatalogItem(
+            name: s(x['name']),
+            type: ItemType.service,
+            // The dashboard's prices are before GST; checkout counts them
+            // with it (as the invoice shows them).
+            mrp: _withGst(d(x['mrp'] ?? x['rate']), d(x['gst'])),
+            price: _withGst(d(x['rate']), d(x['gst'])),
+            gst: d(x['gst']),
+            hsn: s(x['code']),
+            unit: 'job',
+            itemId: labourItemBase + i,
+          ),
+      // Parts from Master Inventory: on sale, not archived, with the stock
+      // on hand. Billing them takes them out of stock.
+      for (final p in inv.sellable)
         CatalogItem(
-          name: s(x['name']),
-          type: x['kind'] == 'part' ? ItemType.product : ItemType.service,
-          // The dashboard's prices are before GST; checkout counts them
-          // with it (as the invoice shows them).
-          mrp: _withGst(d(x['mrp'] ?? x['rate']), d(x['gst'])),
-          price: _withGst(d(x['rate']), d(x['gst'])),
-          gst: d(x['gst']),
-          hsn: s(x['code']),
-          stock: (x['stock'] as num?)?.toInt(),
-          unit: x['kind'] == 'part' ? 'pc' : 'job',
-          itemId: 7000 + i,
+          name: p.name,
+          type: ItemType.product,
+          mrp: _withGst(p.mrp, p.gst),
+          price: _withGst(p.selling, p.gst),
+          gst: p.gst,
+          hsn: p.hsn,
+          stock: inv.stockOf(p).qty.floor(),
+          unit: p.dispenseUom,
+          unitsPerPack: math.max(1, p.unitsPerPack.round()),
+          packUnit: p.packUom,
+          itemId: partItemId(p),
         ),
     ],
     staff: [
@@ -106,6 +127,9 @@ final garageCheckoutSeed = Provider<CheckoutSeed>((ref) {
     },
   );
 });
+
+/// Labour lines' item ids in checkout: 7000 + their place in `CATALOG`.
+const labourItemBase = 7000;
 
 /// Checkout for [customerId] (and their [vehicleId]), from a job card, a
 /// customer or a vehicle: the form starts with them picked.
