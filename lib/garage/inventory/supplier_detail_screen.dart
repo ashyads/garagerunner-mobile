@@ -13,8 +13,11 @@ import '../../features/returns/returns_api.dart'
 import '../../features/returns/returns_screen.dart'
     show openSupplierReturn, statusTone;
 import '../data/garage_models.dart';
+import 'grn_detail_screen.dart' show openGrn;
 import 'inventory_data.dart' show fmtIsoDay;
 import 'procurement_data.dart';
+import 'purchase_order_detail_screen.dart' show openPurchaseOrder;
+import 'purchase_order_form.dart' show openPurchaseOrderForm;
 import 'supplier_form.dart';
 import 'suppliers_screen.dart';
 
@@ -108,7 +111,15 @@ class SupplierDetailScreen extends ConsumerWidget {
                 label: 'New PO',
                 icon: LucideIcons.plus,
                 size: AppButtonSize.small,
-                onPressed: () => toast(context, 'New PO is coming soon'),
+                onPressed: () async {
+                  final po = await openPurchaseOrderForm(
+                    context,
+                    supplierId: s.id,
+                  );
+                  if (po != null && context.mounted) {
+                    openPurchaseOrder(context, po.id);
+                  }
+                },
               ),
             ],
           ),
@@ -176,51 +187,41 @@ class SupplierDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
 
                 // ── Metrics ──
-                LayoutBuilder(
-                  builder: (_, box) {
-                    final w = (box.maxWidth - 10) / 2;
-                    final cells = [
-                      _Metric(
-                        icon: LucideIcons.shoppingCart,
-                        label: 'Purchase Orders',
-                        value: '${st.pos.length}',
-                        sub: formatInr(st.poValue),
-                      ),
-                      _Metric(
-                        icon: LucideIcons.packageCheck,
-                        label: 'GRNs',
-                        value: '${st.grns.length}',
-                        sub: '${formatInr(st.billed)} billed',
-                      ),
-                      _Metric(
-                        icon: LucideIcons.truck,
-                        label: 'Pending PO Value',
-                        value: formatInr(st.pending),
-                        sub: 'Still to be received',
-                      ),
-                      _Metric(
-                        icon: LucideIcons.fileText,
-                        label: 'Outstanding',
-                        value: formatInr(st.outstanding),
-                        sub:
-                            '${formatInr(st.paid)} paid'
-                            '${st.debitNotes > 0 ? ' · ${formatInr(st.debitNotes)} debit notes' : ''}',
-                        warn: st.outstanding > 0,
-                      ),
-                    ];
-                    return Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        for (final c in cells) SizedBox(width: w, child: c),
-                      ],
-                    );
-                  },
+                MetricGrid(
+                  cells: [
+                    DetailMetric(
+                      icon: LucideIcons.shoppingCart,
+                      label: 'Purchase Orders',
+                      value: '${st.pos.length}',
+                      sub: formatInr(st.poValue),
+                    ),
+                    DetailMetric(
+                      icon: LucideIcons.packageCheck,
+                      label: 'GRNs',
+                      value: '${st.grns.length}',
+                      sub: '${formatInr(st.billed)} billed',
+                    ),
+                    DetailMetric(
+                      icon: LucideIcons.truck,
+                      label: 'Pending PO Value',
+                      value: formatInr(st.pending),
+                      sub: 'Still to be received',
+                    ),
+                    DetailMetric(
+                      icon: LucideIcons.fileText,
+                      label: 'Outstanding',
+                      value: formatInr(st.outstanding),
+                      sub:
+                          '${formatInr(st.paid)} paid'
+                          '${st.debitNotes > 0 ? ' · ${formatInr(st.debitNotes)} debit notes' : ''}',
+                      warn: st.outstanding > 0,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
 
                 // ── Supplier Profile ──
-                _Section(
+                DetailSection(
                   title: 'Supplier Profile',
                   children: [
                     for (final (label, value) in [
@@ -255,7 +256,7 @@ class SupplierDetailScreen extends ConsumerWidget {
                       ('IFSC', s.ifsc),
                       ('Supplier Since', fmtIsoDay(s.createdOn)),
                     ])
-                      _InfoRow(
+                      DetailInfoRow(
                         label,
                         value == null || value.isEmpty ? '—' : value,
                       ),
@@ -264,13 +265,13 @@ class SupplierDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
 
                 // ── Returns ──
-                _Section(
+                DetailSection(
                   title: 'Returns',
                   count: returns.length,
                   empty: 'No returns sent to this supplier.',
                   children: [
                     for (final r in returns)
-                      _Row(
+                      DetailRow(
                         onTap: () => openSupplierReturn(
                           context,
                           r['id'] as int,
@@ -295,7 +296,7 @@ class SupplierDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
 
                 // ── Purchase Order History ──
-                _Section(
+                DetailSection(
                   title: 'Purchase Order History',
                   count: pos.length,
                   empty: 'No purchase orders for this supplier yet.',
@@ -307,11 +308,8 @@ class SupplierDetailScreen extends ConsumerWidget {
                         final done = po.items
                             .where((i) => proc.receivedPacks(po, i) >= i.qty)
                             .length;
-                        return _Row(
-                          onTap: () => toast(
-                            context,
-                            'Purchase order details are coming soon',
-                          ),
+                        return DetailRow(
+                          onTap: () => openPurchaseOrder(context, po.id),
                           title: po.no,
                           sub:
                               '${fmtIsoDay(po.date)} · $done/'
@@ -325,7 +323,7 @@ class SupplierDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
 
                 // ── GRN & Payment History ──
-                _Section(
+                DetailSection(
                   title: 'GRN & Payment History',
                   count: grns.length,
                   empty: 'No GRNs for this supplier yet.',
@@ -336,12 +334,12 @@ class SupplierDetailScreen extends ConsumerWidget {
                 ),
                 if (payments.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  _Section(
+                  DetailSection(
                     title: 'Payment Transactions',
                     count: payments.length,
                     children: [
                       for (final (p, g) in payments)
-                        _Row(
+                        DetailRow(
                           title: formatInr(p.amount),
                           sub: '${fmtStamp(p.paidAt)} · ${g.no}',
                           note: p.note,
@@ -359,8 +357,77 @@ class SupplierDetailScreen extends ConsumerWidget {
   }
 }
 
-class _Metric extends StatelessWidget {
-  const _Metric({
+/// Two metrics a row.
+class MetricGrid extends StatelessWidget {
+  const MetricGrid({super.key, required this.cells});
+
+  final List<Widget> cells;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) {
+      final w = (box.maxWidth - 10) / 2;
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [for (final c in cells) SizedBox(width: w, child: c)],
+      );
+    },
+  );
+}
+
+/// An amber note: a bold lead-in, then the rest.
+class WarnNote extends StatelessWidget {
+  const WarnNote({super.key, required this.title, required this.text});
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFFBEB),
+      border: Border.all(color: const Color(0xFFFDE68A)),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Icon(
+            LucideIcons.triangleAlert,
+            size: 16,
+            color: Color(0xFF92400E),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$title ',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                TextSpan(text: text),
+              ],
+            ),
+            style: AppText.sm.copyWith(
+              color: const Color(0xFF92400E),
+              height: 1.45,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class DetailMetric extends StatelessWidget {
+  const DetailMetric({
+    super.key,
     required this.icon,
     required this.label,
     required this.value,
@@ -435,18 +502,23 @@ class _Metric extends StatelessWidget {
 }
 
 /// A titled card with a count, its rows split by hairlines.
-class _Section extends StatelessWidget {
-  const _Section({
+class DetailSection extends StatelessWidget {
+  const DetailSection({
+    super.key,
     required this.title,
     required this.children,
     this.count,
     this.empty,
+    this.action,
   });
 
   final String title;
   final int? count;
   final String? empty;
   final List<Widget> children;
+
+  /// A link on the right of the title ("+ Record Payment").
+  final (String, VoidCallback)? action;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -489,6 +561,19 @@ class _Section extends StatelessWidget {
                   ),
                 ),
               ],
+              if (action case (final label, final onTap)) ...[
+                const Spacer(),
+                GestureDetector(
+                  onTap: onTap,
+                  child: Text(
+                    label,
+                    style: AppText.sm.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: Tone.accent,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -511,8 +596,8 @@ class _Section extends StatelessWidget {
   );
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.label, this.value);
+class DetailInfoRow extends StatelessWidget {
+  const DetailInfoRow(this.label, this.value, {super.key});
 
   final String label;
   final String value;
@@ -546,8 +631,9 @@ class _InfoRow extends StatelessWidget {
 
 /// A history row: number (accent when it opens), a detail line and note;
 /// amount and status on the right.
-class _Row extends StatelessWidget {
-  const _Row({
+class DetailRow extends StatelessWidget {
+  const DetailRow({
+    super.key,
     required this.title,
     required this.sub,
     this.amount,
@@ -656,7 +742,7 @@ class _GrnRow extends StatelessWidget {
       ),
     );
     return InkWell(
-      onTap: () => toast(context, 'GRN details are coming soon'),
+      onTap: () => openGrn(context, g.id),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Column(

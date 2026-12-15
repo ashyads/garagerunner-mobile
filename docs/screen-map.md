@@ -30,7 +30,9 @@ on the dashboard's sample data (`assets/data/garage_sample.json`, from
 - [x] Master Inventory (list, item detail, New / Edit Product)
 - [x] Batch Ledger (also opened as Inventory Report, as on the web)
 - [x] Suppliers (list, supplier detail, New / Edit Supplier)
-- [ ] Purchase Orders, GRN; Reports, Staff, Services, Refer & Earn, Settings, Help
+- [x] Purchase Orders (list, PO detail, New / Edit PO, share with supplier, PO PDF)
+- [x] GRN (list, GRN detail, New GRN from a PO or direct, drafts, supplier payments, GRN PDF and labels; Scan GRN not yet)
+- [ ] Reports, Staff, Services, Refer & Earn, Settings, Help
 
 Unbuilt screens open a "being built" placeholder.
 
@@ -47,7 +49,7 @@ Unbuilt screens open a "being built" placeholder.
 | POS → Invoices (`/billing`) | Invoices (`invoices/`) | Keep | Swap pet card on receipts for vehicle + job card. |
 | POS → Returns (`/returns`) | Returns (`returns/`) | Keep | Sales return + return to supplier (RTV) already match. |
 | POS → Payments (`/payments`) | — (client money sheets only) | New | Collections, dues, advances, refunds, cash closing. |
-| **Inventory** (Master, Report, Batch Ledger, Suppliers, POs, GRN) | Master Inventory, Batch Ledger / Inventory Report and Suppliers built; Purchase Orders and GRN are placeholders | New | Spare parts. Same six entries already in the mobile menu. |
+| **Inventory** (Master, Report, Batch Ledger, Suppliers, POs, GRN) | All six built (Scan GRN not yet) | New | Spare parts. Same six entries already in the mobile menu. |
 | **Workspace → Reports** (`/reports`) | Placeholder | New | |
 | Workspace → Staff Management (`/settings/users`) | Staff / roles in Settings | Keep | Roles become Owner / Workshop manager / Mechanic / Service advisor. |
 | Workspace → Service Management (`/services`) | Service sheets | Rework | Labour rate card with SAC codes instead of grooming services. |

@@ -15,6 +15,8 @@ import '../../features/returns/returns_screen.dart'
 import '../data/garage_models.dart';
 import '../invoices/garage_invoices.dart';
 import '../returns/garage_returns.dart';
+import 'grn_detail_screen.dart' show openGrn;
+import 'grn_form.dart' show openGrnForm;
 import 'inventory_data.dart';
 import 'inventory_screen.dart';
 import 'product_form.dart';
@@ -105,7 +107,12 @@ class _ItemDetailState extends ConsumerState<ItemDetailScreen> {
                     MenuAction(
                       'New GRN',
                       LucideIcons.plus,
-                      () => soon('New GRN'),
+                      () async {
+                        final g = await openGrnForm(context, productId: p.id);
+                        if (g != null && context.mounted) {
+                          openGrn(context, g.id);
+                        }
+                      },
                       hint: 'Receive stock for this item',
                     ),
                     MenuAction(

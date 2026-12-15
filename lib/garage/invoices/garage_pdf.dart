@@ -15,7 +15,11 @@ import '../../features/invoices/invoices_api.dart' show ReceiptRow;
 import '../data/garage_data.dart';
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
+import '../inventory/inventory_data.dart' show fmtIsoDay;
+import '../inventory/procurement_data.dart';
 import 'garage_invoices.dart';
+
+part 'procurement_pdf.dart';
 
 /// The workshop's invoices and receipts as PDFs, made on the phone (the
 /// Furcrew app downloads them from its server; GarageRunner's backend
@@ -56,6 +60,18 @@ PdfDownloader garagePdfDownloader(Ref ref, PdfDownloader fallback) =>
       );
       if (id == null) return const [];
       final firm = GarageFirm.of(ref.read(garageDataProvider));
+      if (const {'po', 'grn', 'grn-labels'}.contains(uri.host)) {
+        final proc = ref.read(procurementProvider);
+        if (uri.host == 'po') {
+          final po = proc.po(id);
+          return po == null ? const [] : purchaseOrderPdf(po, proc, firm);
+        }
+        final g = proc.grn(id);
+        if (g == null) return const [];
+        return uri.host == 'grn'
+            ? grnPdf(g, proc, firm)
+            : grnLabelsPdf(g, proc);
+      }
       final people = ref.read(customersStore);
       final bills = ref.read(garageBillsProvider);
       switch (uri.host) {

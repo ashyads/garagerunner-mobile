@@ -7,6 +7,9 @@ import '../returns/returns_screen.dart' show ReturnsScreen;
 import '../../garage/payments/payments_screen.dart' show PaymentsScreen;
 import '../../garage/inventory/batch_ledger_screen.dart' show BatchLedgerScreen;
 import '../../garage/inventory/inventory_screen.dart' show InventoryScreen;
+import '../../garage/inventory/grns_screen.dart' show GrnsScreen;
+import '../../garage/inventory/purchase_orders_screen.dart'
+    show PurchaseOrdersScreen;
 import '../../garage/inventory/suppliers_screen.dart' show SuppliersScreen;
 import '../placeholder/placeholder_screen.dart';
 import 'nav_config.dart';
@@ -59,6 +62,10 @@ void openDestination(
         AppDestination.masterInventory => const InventoryScreen(pushed: true),
         AppDestination.batchLedger => const BatchLedgerScreen(pushed: true),
         AppDestination.suppliers => const SuppliersScreen(pushed: true),
+        AppDestination.purchaseOrders => const PurchaseOrdersScreen(
+          pushed: true,
+        ),
+        AppDestination.grn => const GrnsScreen(pushed: true),
         AppDestination.inventoryReport => const BatchLedgerScreen(
           pushed: true,
           title: 'Inventory Report',

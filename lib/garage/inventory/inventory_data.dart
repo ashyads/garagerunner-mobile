@@ -379,6 +379,10 @@ class InventoryStore extends Notifier<InventoryState> {
     );
   }
 
+  /// Stock batches a posted GRN created.
+  void addBatches(List<Batch> bs) =>
+      state = _with(batches: [...state.batches, ...bs]);
+
   /// A supplier's new name, on the batches that show it.
   void renameSupplier(String from, String to) => state = _with(
     batches: [

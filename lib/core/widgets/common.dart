@@ -113,16 +113,25 @@ class HeaderIconButton extends StatelessWidget {
 /// Search field from the portal (`bg-[#E5E6EE] rounded-lg`, search icon
 /// on the left, "Search..." placeholder).
 class AppSearchField extends StatelessWidget {
-  const AppSearchField({super.key, this.hint = 'Search...', this.onChanged});
+  const AppSearchField({
+    super.key,
+    this.hint = 'Search...',
+    this.onChanged,
+    this.initialValue,
+  });
 
   final String hint;
   final ValueChanged<String>? onChanged;
+
+  /// Text already in the box when it opens.
+  final String? initialValue;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       height: 40,
-      child: TextField(
+      child: TextFormField(
+        initialValue: initialValue,
         onChanged: onChanged,
         style: AppText.input,
         textAlignVertical: TextAlignVertical.center,

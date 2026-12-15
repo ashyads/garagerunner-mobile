@@ -23,12 +23,15 @@ import 'item_detail_screen.dart' show batchColors, openItem;
 /// its status. Status tabs, category / supplier / sort filters; a card
 /// opens the item.
 
-void openBatchLedger(BuildContext context, {String title = 'Batch Ledger'}) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => BatchLedgerScreen(pushed: true, title: title),
-      ),
-    );
+void openBatchLedger(
+  BuildContext context, {
+  String title = 'Batch Ledger',
+  String query = '',
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => BatchLedgerScreen(pushed: true, title: title, query: query),
+  ),
+);
 
 enum LedgerSort {
   expiry('Expiry (Soonest)'),
@@ -139,9 +142,13 @@ class BatchLedgerScreen extends ConsumerStatefulWidget {
     super.key,
     this.pushed = false,
     this.title = 'Batch Ledger',
+    this.query = '',
   });
 
   final bool pushed;
+
+  /// Search to start with (a GRN's batch number).
+  final String query;
 
   /// "Batch Ledger" or "Inventory Report": the same page under either
   /// menu entry, as on the web.
@@ -152,7 +159,7 @@ class BatchLedgerScreen extends ConsumerStatefulWidget {
 }
 
 class _BatchLedgerState extends ConsumerState<BatchLedgerScreen> {
-  String _query = '';
+  late String _query = widget.query;
 
   /// Null is All.
   BatchStatus? _tab;
@@ -262,6 +269,7 @@ class _BatchLedgerState extends ConsumerState<BatchLedgerScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                       child: AppSearchField(
                         hint: 'Search by product, batch, GRN or supplier',
+                        initialValue: widget.query,
                         onChanged: (v) => setState(() => _query = v),
                       ),
                     ),

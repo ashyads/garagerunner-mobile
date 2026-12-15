@@ -26,6 +26,7 @@ class AppInput extends StatelessWidget {
     this.hideLabel = false,
     this.numeric = false,
     this.controller,
+    this.inputFormatters,
   });
 
   final String label;
@@ -48,6 +49,9 @@ class AppInput extends StatelessWidget {
   /// follows the form). Leave [initialValue] null with it.
   final TextEditingController? controller;
 
+  /// Extra filters on what is typed (ignored when [numeric]).
+  final List<TextInputFormatter>? inputFormatters;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -68,7 +72,7 @@ class AppInput extends StatelessWidget {
               : keyboardType,
           inputFormatters: numeric
               ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))]
-              : null,
+              : inputFormatters,
           style: AppText.sm.copyWith(color: AppColors.textDark),
           decoration: InputDecoration(
             hintText: hint,
