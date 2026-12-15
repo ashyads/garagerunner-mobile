@@ -1,9 +1,9 @@
-import 'package:crew_mobile/core/api/api_client.dart';
-import 'package:crew_mobile/core/storage/local_session.dart';
-import 'package:crew_mobile/core/theme/app_theme.dart';
-import 'package:crew_mobile/features/invoices/invoice_edit_history_screen.dart';
-import 'package:crew_mobile/features/invoices/invoice_view_store.dart';
-import 'package:crew_mobile/features/invoices/invoices_api.dart';
+import 'package:garagerunner_mobile/core/api/api_client.dart';
+import 'package:garagerunner_mobile/core/storage/local_session.dart';
+import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/invoices/invoice_edit_history_screen.dart';
+import 'package:garagerunner_mobile/features/invoices/invoice_view_store.dart';
+import 'package:garagerunner_mobile/features/invoices/invoices_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

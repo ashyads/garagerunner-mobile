@@ -55,6 +55,7 @@ class CatalogSearchStore extends Notifier<CatalogSearch> {
   /// Signed in to a workspace with the API: results come from the server.
   /// Otherwise the offline sample catalog is filtered instead.
   bool get remote =>
+      ref.read(checkoutSeedProvider) == null &&
       ref.read(checkoutApiProvider) != null &&
       ref.read(authStore).user?.workspaceId != null;
 
@@ -153,6 +154,7 @@ class ClientSearchStore extends Notifier<ClientSearch> {
   }
 
   bool get remote =>
+      ref.read(checkoutSeedProvider) == null &&
       ref.read(clientsApiProvider) != null &&
       ref.read(authStore).user?.workspaceId != null;
 

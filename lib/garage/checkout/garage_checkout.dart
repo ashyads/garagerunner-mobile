@@ -1,0 +1,148 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/checkout/checkout_entry.dart' show openCheckout;
+import '../../features/checkout/checkout_store.dart';
+import '../customers/customer_form.dart' show openCustomerForm;
+import '../data/garage_data.dart';
+import '../data/garage_models.dart' show JobCard;
+import '../data/garage_stores.dart';
+import '../invoices/garage_invoices.dart' show garageBillsStore;
+import '../job_cards/job_card_form.dart' show openQuickVehicle;
+
+// Checkout on the workshop's records: the app's checkout screens (built
+// for the clinic) fed with the dashboard's customers, vehicles, billing
+// entities, catalog, mechanics and channels (`checkout.ts`). The clinic's
+// "pet" is the vehicle here. Invoices stay on the phone until the
+// GarageRunner backend is in.
+
+/// The checkout's starting records, from the workshop's data. Rebuilt when
+/// customers or vehicles change, so a new customer can be billed at once.
+final garageCheckoutSeed = Provider<CheckoutSeed>((ref) {
+  final people = ref.watch(customersStore);
+  final raw = ref.watch(garageDataProvider).raw['checkout'] as Map? ?? const {};
+  final now = DateTime.now();
+  List<Map> list(String k) => [
+    for (final x in raw[k] as List? ?? const []) x as Map,
+  ];
+  String s(Object? x) => x?.toString() ?? '';
+  double d(Object? x) => (x as num?)?.toDouble() ?? 0;
+
+  final ledgers = <String, int>{};
+  final ledgerList = [
+    for (final (i, l) in list('LEDGERS').indexed)
+      if (l['active'] != false)
+        Ledger(ledgers[s(l['id'])] = i + 1, s(l['name']), l['gst'] == true),
+  ];
+
+  return CheckoutSeed(
+    ledgers: ledgerList,
+    customers: [
+      for (final c in people.customers)
+        Customer(
+          id: '${c.id}',
+          name: c.name,
+          phone: c.phone,
+          email: c.email,
+          advance: c.stats.advance.toDouble(),
+          // One vehicle per "pet": make and model, then plate and fuel.
+          pets: [
+            for (final v in people.vehiclesOf(c.id))
+              Pet(
+                v.id,
+                v.name,
+                formatPlate(v.plate),
+                [v.fuel, v.year].where((x) => x.isNotEmpty).join(' · '),
+              ),
+          ],
+          dueInvoices: [
+            if (c.stats.due > 0)
+              DueInvoice(
+                id: 90000 + c.id,
+                number: 'CO-${900 + c.id}',
+                date: now.subtract(const Duration(days: 18)),
+                balanceDue: c.stats.due.toDouble(),
+                petName: people.vehiclesOf(c.id).firstOrNull?.name,
+              ),
+          ],
+        ),
+    ],
+    catalog: [
+      for (final (i, x) in list('CATALOG').indexed)
+        CatalogItem(
+          name: s(x['name']),
+          type: x['kind'] == 'part' ? ItemType.product : ItemType.service,
+          // The dashboard's prices are before GST; checkout counts them
+          // with it (as the invoice shows them).
+          mrp: _withGst(d(x['mrp'] ?? x['rate']), d(x['gst'])),
+          price: _withGst(d(x['rate']), d(x['gst'])),
+          gst: d(x['gst']),
+          hsn: s(x['code']),
+          stock: (x['stock'] as num?)?.toInt(),
+          unit: x['kind'] == 'part' ? 'pc' : 'job',
+          itemId: 7000 + i,
+        ),
+    ],
+    staff: [
+      for (final (i, m) in (raw['MECHANICS'] as List? ?? const []).indexed)
+        StaffOption(i + 1, '$m'),
+    ],
+    paymentModes: const [
+      PaymentMode(1, 'UPI'),
+      PaymentMode(2, 'Cash'),
+      PaymentMode(3, 'Card'),
+      PaymentMode(4, 'Bank Transfer'),
+    ],
+    channels: [for (final c in raw['CHANNELS'] as List? ?? const []) '$c'],
+    onInvoice: ref.read(garageBillsStore.notifier).record,
+    newCustomer: (context, ref) async {
+      final c = await openCustomerForm(context);
+      return c == null ? null : '${c.id}';
+    },
+    newVehicle: (context, ref, id) async {
+      final owner = ref.read(customersStore).customer(int.tryParse(id) ?? -1);
+      if (owner == null) return null;
+      return (await openQuickVehicle(context, ref, owner))?.id;
+    },
+  );
+});
+
+/// Checkout for [customerId] (and their [vehicleId]), from a job card, a
+/// customer or a vehicle: the form starts with them picked.
+void openGarageCheckout(
+  BuildContext context,
+  WidgetRef ref, {
+  int? customerId,
+  int? vehicleId,
+}) {
+  ref
+      .read(checkoutStore.notifier)
+      .startFor(
+        customerId: customerId == null ? null : '$customerId',
+        vehicleId: vehicleId,
+      );
+  openCheckout(context);
+}
+
+/// Checkout for job card [card]: its customer and vehicle picked.
+void openJobCheckout(BuildContext context, WidgetRef ref, JobCard card) {
+  final people = ref.read(customersStore);
+  final owner = people.customerNamed(card.customer);
+  String key(String p) =>
+      p.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+  final vehicle = owner == null
+      ? null
+      : people
+            .vehiclesOf(owner.id)
+            .where((v) => key(v.plate) == key(card.plate))
+            .firstOrNull;
+  openGarageCheckout(
+    context,
+    ref,
+    customerId: owner?.id,
+    vehicleId: vehicle?.id,
+  );
+}
+
+double _withGst(double rate, double gst) =>
+    (rate * (1 + gst / 100) * 100).roundToDouble() / 100;

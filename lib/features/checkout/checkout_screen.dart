@@ -75,7 +75,8 @@ class CheckoutScreen extends ConsumerWidget {
               body: Builder(
                 builder: (inner) => AppRefresh(
                   onRefresh:
-                      s.appointment == null &&
+                      !s.seeded &&
+                          s.appointment == null &&
                           s.editing == null &&
                           ref.read(checkoutApiProvider) != null
                       ? ref.read(checkoutStore.notifier).reloadSetup
@@ -92,11 +93,9 @@ class CheckoutScreen extends ConsumerWidget {
                     children: [
                       StepHeader(
                         step: 1,
-                        title: s.isClinic
-                            ? 'Dispense details'
-                            : 'Visit & Client',
+                        title: s.isClinic ? 'Workshop Use' : 'Visit & Customer',
                         subtitle: s.isClinic
-                            ? 'Internal use, recorded against the practice'
+                            ? 'Internal use, recorded against the workshop'
                             : 'Who is this bill for?',
                       ),
                       const _BillingContextCard(),
@@ -104,7 +103,7 @@ class CheckoutScreen extends ConsumerWidget {
                       StepHeader(
                         step: 2,
                         title: 'Items',
-                        subtitle: 'Products and services, by billing entity',
+                        subtitle: 'Parts and labour, by billing entity',
                       ),
                       if (!s.isClinic) ...[
                         const CombinedEstimateBanner(),
@@ -124,7 +123,7 @@ class CheckoutScreen extends ConsumerWidget {
                         step: 3,
                         title: s.isClinic ? 'Record' : 'Payment',
                         subtitle: s.isClinic
-                            ? 'Save the dispense to stock'
+                            ? 'Take the items out of stock'
                             : 'Discount, dues, credit and how they pay',
                       ),
                       if (s.isClinic)
@@ -157,8 +156,13 @@ class _PayBar extends ConsumerWidget {
     return AnimatedSize(
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
+      // Hidden, it still holds the phone's navigation-bar space, so the
+      // page's last card ends above the buttons (opened as a page).
       child: !visible
-          ? const SizedBox(width: double.infinity)
+          ? SizedBox(
+              width: double.infinity,
+              height: MediaQuery.paddingOf(context).bottom,
+            )
           : Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               decoration: BoxDecoration(
@@ -187,7 +191,7 @@ class _PayBar extends ConsumerWidget {
                         children: [
                           Text(
                             clinic
-                                ? 'DISPENSE VALUE'
+                                ? 'WORKSHOP USE VALUE'
                                 : s.editingFinalized
                                 ? 'TO COLLECT NOW'
                                 : 'TO COLLECT',
@@ -226,7 +230,7 @@ class _PayBar extends ConsumerWidget {
                       width: 190,
                       child: AppButton.positive(
                         label: clinic
-                            ? 'Record Dispense'
+                            ? 'Record Usage'
                             : (s.generating
                                   ? 'Saving...'
                                   : s.editingFinalized
@@ -287,7 +291,7 @@ class _BillingContextCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    FieldLabel(clinic ? 'Date of Dispense' : 'Visit Date'),
+                    FieldLabel(clinic ? 'Date of Use' : 'Visit Date'),
                     BoxButton(
                       text: DateFormat('dd MMM yyyy').format(s.visitDate),
                       icon: LucideIcons.calendar,
@@ -349,7 +353,11 @@ class _BillingContextCard extends ConsumerWidget {
                   context,
                   title: 'Communication Channel',
                   selected: s.channel,
-                  options: [for (final c in channels) DropOption(c, c)],
+                  options: [
+                    for (final c
+                        in ref.read(checkoutSeedProvider)?.channels ?? channels)
+                      DropOption(c, c),
+                  ],
                 );
                 if (v != null) store.setChannel(v.value);
               },
@@ -383,8 +391,8 @@ class _BillingContextCard extends ConsumerWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Internal clinic dispense — items below are recorded '
-                      'against the practice; no client invoice or payment '
+                      'Workshop use: the items below are taken out of stock '
+                      'for the workshop; no customer invoice or payment '
                       'is generated.',
                       style: AppText.xs.copyWith(color: AppColors.slate600),
                     ),
@@ -409,7 +417,7 @@ class _BillingContextCard extends ConsumerWidget {
             style: AppText.sm.copyWith(color: AppColors.slate700),
             decoration: InputDecoration(
               hintText: clinic
-                  ? 'Add internal notes about this dispense...'
+                  ? 'Add internal notes about this usage...'
                   : 'Add any notes about this visit...',
               hintStyle: AppText.sm.copyWith(color: AppColors.slate400),
               filled: true,
@@ -448,9 +456,9 @@ class _BillingContextCard extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Switch dispense mode?'),
+        title: const Text('Switch bill type?'),
         content: const Text(
-          'Switching between Client and Clinic will clear the products and '
+          'Switching between Customer Bill and Workshop Use will clear the items and '
           'checkout selections already added.',
         ),
         actions: [
@@ -518,7 +526,7 @@ class _AppointmentBanner extends ConsumerWidget {
                   error ??
                       (a.loading
                           ? 'Loading billing details...'
-                          : 'Client, pet and services from the appointment'),
+                          : 'Customer, vehicle and services from the job'),
                   style: AppText.xs.copyWith(
                     color: error != null
                         ? AppColors.red600
@@ -587,6 +595,7 @@ class _ModeToggle extends StatelessWidget {
                     ]
                   : null,
             ),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -596,11 +605,18 @@ class _ModeToggle extends StatelessWidget {
                   color: on ? AppColors.slate900 : AppColors.slate600,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: AppText.xs.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: on ? AppColors.slate900 : AppColors.slate600,
+                // "Customer Bill" / "Workshop Use" shrink a touch on
+                // narrow phones rather than spill out of the pill.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: AppText.xs.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: on ? AppColors.slate900 : AppColors.slate600,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -619,8 +635,8 @@ class _ModeToggle extends StatelessWidget {
       ),
       child: Row(
         children: [
-          seg(BillingMode.client, LucideIcons.user, 'Client'),
-          seg(BillingMode.clinic, LucideIcons.building2, 'Clinic'),
+          seg(BillingMode.client, LucideIcons.user, 'Customer Bill'),
+          seg(BillingMode.clinic, LucideIcons.building2, 'Workshop Use'),
         ],
       ),
     );
@@ -650,11 +666,19 @@ class _ClientSection extends ConsumerWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text('CLIENT', style: label)),
+            Expanded(child: Text('CUSTOMER', style: label)),
             if (!locked)
               GhostAddButton(
-                label: 'New Client',
+                label: 'New Customer',
                 onTap: () async {
+                  if (ref.read(checkoutSeedProvider)?.newCustomer
+                      case final add?) {
+                    final id = await add(context, ref);
+                    if (id != null) {
+                      ref.read(checkoutStore.notifier).adopt(id);
+                    }
+                    return;
+                  }
                   final id = await openClientForm(context, ref);
                   if (id == null) return;
                   final made = ref.read(clientsStore).byId(id);
@@ -866,12 +890,12 @@ class _ClientSection extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  'PATIENT — SELECT THE PET',
+                  'VEHICLE — SELECT THE ONE BEING BILLED',
                   style: label.copyWith(fontSize: 10, letterSpacing: 0.5),
                 ),
               ),
               GhostAddButton(
-                label: 'New Pet',
+                label: 'New Vehicle',
                 onTap: () => _addPet(context, ref, c),
               ),
             ],
@@ -886,7 +910,7 @@ class _ClientSection extends ConsumerWidget {
                 border: Border.all(color: AppColors.slate200),
               ),
               child: Text(
-                'No pets found for this client.',
+                'No vehicles on file for this customer.',
                 style: AppText.sm.copyWith(color: AppColors.slate500),
               ),
             )
@@ -905,14 +929,14 @@ class _ClientSection extends ConsumerWidget {
                 child: Row(
                   children: [
                     const Icon(
-                      LucideIcons.pawPrint,
+                      LucideIcons.car,
                       size: 14,
                       color: AppColors.amber600,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Select the pet this visit is for',
+                        'Select the vehicle this bill is for',
                         style: AppText.xs.copyWith(
                           fontWeight: FontWeight.w600,
                           color: AppColors.amber600,
@@ -955,6 +979,11 @@ class _ClientSection extends ConsumerWidget {
 /// "New Pet": the clients' Add Pet form, then the new pet joins the
 /// gallery, selected.
 Future<void> _addPet(BuildContext context, WidgetRef ref, Customer c) async {
+  if (ref.read(checkoutSeedProvider)?.newVehicle case final add?) {
+    final id = await add(context, ref, c.id);
+    if (id != null) ref.read(checkoutStore.notifier).adopt(c.id, vehicleId: id);
+    return;
+  }
   final clientId = int.tryParse(c.id);
   if (clientId == null) return;
   // Signed in, every checkout client comes from the server, whether or
@@ -1006,15 +1035,11 @@ class _PetSelectRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              const Icon(
-                LucideIcons.pawPrint,
-                size: 18,
-                color: AppColors.slate500,
-              ),
+              const Icon(LucideIcons.car, size: 18, color: AppColors.slate500),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Select Pet',
+                  'Select Vehicle',
                   style: AppText.base.copyWith(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -1023,7 +1048,7 @@ class _PetSelectRow extends StatelessWidget {
                 ),
               ),
               Text(
-                '$count pets',
+                '$count vehicles',
                 style: AppText.sm.copyWith(color: AppColors.slate500),
               ),
               const SizedBox(width: 6),
@@ -1095,7 +1120,7 @@ class _PetCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(
-                    LucideIcons.pawPrint,
+                    LucideIcons.car,
                     size: 22,
                     color: selected ? AppColors.white : AppColors.slate500,
                   ),

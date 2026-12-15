@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/brand_logo.dart';
 import '../../core/widgets/common.dart';
 import '../auth/auth_store.dart';
-import '../calendar/calendar_screen.dart';
-import '../session/session_store.dart';
-import '../session/workspace_api.dart';
+import '../../garage/data/garage_data.dart';
+import '../../garage/customers/customers_screen.dart';
+import '../../garage/job_cards/job_card_form.dart';
 import 'nav_access.dart';
-import 'workspace_switcher.dart';
 import 'nav_config.dart';
 import 'navigation.dart';
 import 'shell_store.dart';
 import '../../core/widgets/status_bar.dart';
-import '../clients/clients_screen.dart' show createClient;
 import '../../core/widgets/action_menu.dart';
 import '../settings/attendance_actions.dart';
 import '../settings/settings_store.dart';
@@ -152,11 +150,7 @@ class _DrawerHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          SvgPicture.asset(
-            'assets/images/logo_mobile.svg',
-            height: 20,
-            colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
-          ),
+          const BrandLogo(size: 32),
           const Spacer(),
           Tooltip(
             message: 'Close menu',
@@ -186,79 +180,80 @@ class _WorkspaceCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(sessionStore);
+    final garage = ref.watch(garageDataProvider).garage;
+    final user = ref.watch(garageUserProvider);
     final white70 = Colors.white.withValues(alpha: 0.72);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => openWorkspaceSwitcher(context),
-        child: Ink(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF2433E0), Color(0xFF0A1597)],
-            ),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF2433E0), Color(0xFF0A1597)],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  WorkspaceBadge(
-                    name: s.workspaceName,
-                    logo: ref.watch(workspaceLogoProvider).value,
-                    onDark: true,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.workspaceName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.sm.copyWith(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                        Text(
-                          s.userName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.xs.copyWith(color: white70),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(LucideIcons.chevronsUpDown, size: 16, color: white70),
-                ],
-              ),
               Container(
-                height: 1,
-                margin: const EdgeInsets.symmetric(vertical: 12),
-                color: Colors.white.withValues(alpha: 0.15),
-              ),
-              Row(
-                children: [
-                  Icon(LucideIcons.phone, size: 14, color: white70),
-                  const SizedBox(width: 6),
-                  Text(
-                    s.displayPhone,
-                    style: AppText.xs.copyWith(color: white70),
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  InitialsAvatar.initials(garage.name),
+                  style: AppText.sm.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
                   ),
-                ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      garage.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.sm.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      '${user.name} · ${user.role.label}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.xs.copyWith(color: white70),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-        ),
+          Container(
+            height: 1,
+            margin: const EdgeInsets.symmetric(vertical: 12),
+            color: Colors.white.withValues(alpha: 0.15),
+          ),
+          Row(
+            children: [
+              Icon(LucideIcons.phone, size: 14, color: white70),
+              const SizedBox(width: 6),
+              Text(garage.phone, style: AppText.xs.copyWith(color: white70)),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -391,7 +386,7 @@ class _CheckIn extends ConsumerWidget {
   }
 }
 
-/// New Booking (solid white) and New Client (glass) shortcuts.
+/// New Job Card (solid white) and New Customer (glass) shortcuts.
 class _QuickActions extends ConsumerWidget {
   const _QuickActions();
 
@@ -447,24 +442,21 @@ class _QuickActions extends ConsumerWidget {
       children: [
         button(
           icon: LucideIcons.plus,
-          label: 'New Booking',
+          label: 'New Job Card',
           solid: true,
           onTap: () {
-            // Close the menu, then open the sheet from the shell's context.
-            final shellContext = shellScaffoldKey.currentContext;
-            Navigator.of(context).pop();
-            if (shellContext != null) openCreateSheet(shellContext, ref);
+            shellScaffoldKey.currentState?.closeDrawer();
+            openJobCardForm(context);
           },
         ),
         const SizedBox(width: 8),
         button(
           icon: LucideIcons.userPlus,
-          label: 'New Client',
+          label: 'New Customer',
           solid: false,
           onTap: () {
-            final shellContext = shellScaffoldKey.currentContext;
-            Navigator.of(context).pop();
-            if (shellContext != null) createClient(shellContext, ref);
+            shellScaffoldKey.currentState?.closeDrawer();
+            createCustomer(context, ref);
           },
         ),
       ],
@@ -608,14 +600,45 @@ class _SubItem extends ConsumerWidget {
                 constraints: const BoxConstraints(minHeight: 44),
                 alignment: Alignment.centerLeft,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  destination.title,
-                  style: AppText.sm.copyWith(
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                    color: active
-                        ? Colors.white
-                        : Colors.white.withValues(alpha: 0.7),
-                  ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        destination.title,
+                        style: AppText.sm.copyWith(
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: active
+                              ? Colors.white
+                              : Colors.white.withValues(
+                                  alpha: destination.comingSoon ? 0.4 : 0.7,
+                                ),
+                        ),
+                      ),
+                    ),
+                    if (destination.comingSoon) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'Soon',
+                          style: AppText.xs.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white.withValues(alpha: 0.55),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -709,7 +732,11 @@ class _Footer extends ConsumerWidget {
           for (final e in ref.watch(othersNavProvider)) ...[
             tile(
               icon: e.icon,
-              label: e.title == 'Help Center' ? 'Help' : e.title,
+              label: switch (e.title) {
+                'Help Center' => 'Help',
+                'Refer & Earn' => 'Refer',
+                _ => e.title,
+              },
               selected: e.destination == active,
               onTap: () => openDestination(context, ref, e.destination!),
             ),
@@ -725,7 +752,7 @@ class _Footer extends ConsumerWidget {
                 context,
                 title: 'Log out?',
                 message:
-                    'You will need to sign in again to use FurrPartner '
+                    'You will need to sign in again to use GarageRunner '
                     'on this device.',
                 icon: LucideIcons.logOut,
               );

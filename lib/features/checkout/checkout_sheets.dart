@@ -23,8 +23,8 @@ void openClientSheet(BuildContext context, WidgetRef ref) {
     isScrollControlled: true,
     backgroundColor: AppColors.white,
     builder: (sheet) => _SearchSheet(
-      title: 'Select client',
-      hint: 'Search client by name, phone or email...',
+      title: 'Select customer',
+      hint: 'Search customer by name, phone or email...',
       onSearch: search.search,
       list: const _ClientList(),
     ),
@@ -42,8 +42,8 @@ void openPetSheet(BuildContext context, WidgetRef ref, List<Pet> pets) {
     isScrollControlled: true,
     backgroundColor: AppColors.white,
     builder: (sheet) => _SearchSheet(
-      title: 'Select pet',
-      hint: 'Search pet by name or breed...',
+      title: 'Select vehicle',
+      hint: 'Search by model or number plate...',
       onSearch: (v) => ref.read(draftStore(_petSearch).notifier).set('q', v),
       list: _PetList(pets: pets),
     ),
@@ -89,7 +89,7 @@ class _PetList extends ConsumerWidget {
               }
               Navigator.of(context).pop();
             },
-            leading: const _IconAvatar(LucideIcons.pawPrint),
+            leading: const _IconAvatar(LucideIcons.car),
             title: p.name,
             subtitle: [p.breed, p.age].where((x) => x.isNotEmpty).join(' · '),
           ),
@@ -194,7 +194,7 @@ class _ClientList extends ConsumerWidget {
             onTap: () => pick(anonymousId),
             leading: const _IconAvatar(LucideIcons.userRound),
             title: 'Walk-in Customer',
-            subtitle: 'No client record',
+            subtitle: 'No customer record',
           ),
         if (remote && search.loading && list.isEmpty)
           const Padding(
@@ -362,7 +362,7 @@ class _CatalogList extends ConsumerWidget {
             },
       leading: _IconAvatar(
         c.type == ItemType.service
-            ? LucideIcons.stethoscope
+            ? LucideIcons.wrench
             : batch
             ? LucideIcons.layers
             : LucideIcons.package,
@@ -705,7 +705,7 @@ class _DueInvoiceTile extends StatelessWidget {
                   if (i.petName != null)
                     Text.rich(
                       TextSpan(
-                        text: 'Pet(s) : ',
+                        text: 'Vehicle(s) : ',
                         style: AppText.sm.copyWith(color: AppColors.gray600),
                         children: [
                           TextSpan(
@@ -1098,7 +1098,10 @@ class _EstimatePreview extends ConsumerWidget {
                           style: AppText.sm.copyWith(color: AppColors.slate700),
                         ),
                         if (pet != null)
-                          Text('Pet: ${pet.name} (${pet.breed})', style: small),
+                          Text(
+                            'Vehicle: ${pet.name} (${pet.breed})',
+                            style: small,
+                          ),
                         const SizedBox(height: 12),
                         for (final l in ledgers) ...[
                           Container(

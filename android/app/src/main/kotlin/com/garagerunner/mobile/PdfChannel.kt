@@ -1,4 +1,4 @@
-package com.furrcrew.crew_mobile
+package com.garagerunner.mobile
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -41,6 +41,10 @@ import java.util.concurrent.Executors
  * - `print(path, name)` → Android's print dialog
  * - `save(path, name)` → the system "save to" picker; true once written
  * - `share(path, name)` → the share sheet, through [PdfShareProvider]
+ * - `openLink(url)` → opens a link in its app (a `wa.me` reminder in
+ *   WhatsApp, a `mailto:` estimate in the mail app, a `tel:` number in the
+ *   dialler); false when nothing on
+ *   the phone can open it
  *
  * Paths must be inside the app's cache folder, where Flutter saved them.
  */
@@ -51,6 +55,10 @@ class PdfChannel(private val activity: Activity, messenger: BinaryMessenger) {
 
     init {
         MethodChannel(messenger, "crew/pdf").setMethodCallHandler { call, result ->
+            if (call.method == "openLink") {
+                result.success(openLink(call.argument<String>("url") ?: ""))
+                return@setMethodCallHandler
+            }
             val file = call.argument<String>("path")?.let { File(it) }
             if (file == null || !file.isFile || !inCache(file)) {
                 result.error("missing", "The PDF is not available.", null)
@@ -198,6 +206,26 @@ class PdfChannel(private val activity: Activity, messenger: BinaryMessenger) {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(name, uri)
         activity.startActivity(Intent.createChooser(send, name))
+    }
+
+    private fun openLink(url: String): Boolean {
+        val mail = url.startsWith("mailto:")
+        val tel = url.startsWith("tel:")
+        if (!mail && !tel && !url.startsWith("https://") && !url.startsWith("upi://")) return false
+        return try {
+            // An email goes to a mail app only; a number opens in the dialler
+            // (nothing is called until the user taps Call); other links open
+            // in their own app.
+            val action = when {
+                mail -> Intent.ACTION_SENDTO
+                tel -> Intent.ACTION_DIAL
+                else -> Intent.ACTION_VIEW
+            }
+            activity.startActivity(Intent(action, Uri.parse(url)))
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
     }
 
     companion object {

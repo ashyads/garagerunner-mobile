@@ -1,4 +1,5 @@
-import 'package:crew_mobile/features/shell/app_shell.dart' show scrollToTop;
+import 'package:garagerunner_mobile/features/shell/app_shell.dart'
+    show scrollToTop;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

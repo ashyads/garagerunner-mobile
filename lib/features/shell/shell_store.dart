@@ -41,7 +41,7 @@ class ShellStore extends Notifier<ShellState> {
 
   /// Back pressed on a tab's first screen: true when it is the second
   /// press within [window] (leave the app), false for the first one (show
-  /// "Press back again to exit").
+  /// "Tap Back Again To Exit").
   bool confirmExit({Duration window = const Duration(seconds: 2)}) {
     final now = DateTime.now();
     final last = _lastBack;

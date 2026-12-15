@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
-import 'package:crew_mobile/core/api/api_client.dart';
+import 'package:garagerunner_mobile/core/api/api_client.dart';
 import 'package:dio/dio.dart';
 
 typedef Reply = ({int status, Object? body, List<String> cookies});

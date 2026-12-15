@@ -1,14 +1,15 @@
-import 'package:crew_mobile/core/location/location_fix.dart';
-import 'package:crew_mobile/core/theme/app_theme.dart';
-import 'package:crew_mobile/features/settings/attendance_actions.dart';
-import 'package:crew_mobile/features/settings/settings_store.dart';
-import 'package:crew_mobile/features/shell/app_shell.dart';
-import 'package:crew_mobile/features/shell/navigation.dart';
+import 'package:garagerunner_mobile/core/location/location_fix.dart';
+import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/settings/attendance_actions.dart';
+import 'package:garagerunner_mobile/features/settings/settings_store.dart';
+import 'package:garagerunner_mobile/features/shell/app_shell.dart';
+import 'package:garagerunner_mobile/features/shell/navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'support/garage_data.dart';
 
 /// The running timer ticks every second, so these tests pump fixed steps
 /// instead of waiting to settle.
@@ -28,6 +29,7 @@ void main() {
     addTearDown(tester.view.reset);
     container = ProviderContainer(
       overrides: [
+        garageDataOverride,
         locationFixProvider.overrideWithValue(
           (_) async => const GeoFix(12.9716, 77.5946, 10),
         ),
@@ -43,10 +45,13 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('home header: check in, timer, check out', (tester) async {
+  testWidgets('Today check-in pill: check in, timer, check out', (
+    tester,
+  ) async {
     await boot(tester);
 
-    await tester.tap(find.byIcon(LucideIcons.logIn).first);
+    // The pill's row opens the attendance sheet.
+    await tester.tap(find.text('Not checked in yet'));
     await settle(tester);
     expect(find.text("You haven't checked in today"), findsOneWidget);
 
@@ -65,8 +70,6 @@ void main() {
       ),
       findsOneWidget,
     );
-    // The header icon now shows the running state.
-    expect(find.byIcon(LucideIcons.timer), findsWidgets);
 
     await tester.tap(find.text('Check-Out'));
     await settle(tester);
@@ -97,12 +100,24 @@ void main() {
 
     await tester.tap(find.text('Check in'));
     await settle(tester);
-    expect(find.textContaining('Checked in · '), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Drawer),
+        matching: find.textContaining('Checked in · '),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Check out'), findsOneWidget);
 
     await tester.tap(find.text('Check out'));
     await settle(tester);
-    expect(find.textContaining('Checked out at '), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Drawer),
+        matching: find.textContaining('Checked out at '),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

@@ -108,8 +108,8 @@ class _ReturnsScreenState extends ConsumerState<ReturnsScreen> {
             title: 'Returns',
             showBack: true,
             subtitle: supplier
-                ? 'Client And Supplier Returns'
-                : 'Returns From Clients',
+                ? 'Customer And Supplier Returns'
+                : 'Returns From Customers',
           ),
           _Tabs(s, supplier: supplier),
           Expanded(
@@ -203,14 +203,14 @@ class _Tabs extends ConsumerWidget {
         children: [
           one(
             ReturnsTab.client,
-            'Client → Clinic',
+            'From Customers',
             LucideIcons.cornerUpLeft,
             s.client.loaded ? s.client.total : null,
           ),
           if (supplier)
             one(
               ReturnsTab.supplier,
-              'Clinic → Supplier',
+              'To Suppliers',
               LucideIcons.cornerUpRight,
               s.supplier.loaded ? s.supplier.total : null,
             )
@@ -394,11 +394,11 @@ class _ClientList extends ConsumerWidget {
       empty: 'No sales returns yet.',
       header: _IntroBox(
         key: const ValueKey('client'),
-        title: 'Client Returning Items To Clinic',
+        title: 'Customer Returning Items To Garage',
         text:
-            'Return products and services from a billing invoice. Product '
-            'returns can be restocked or marked as damaged.',
-        hint: 'Search original invoice, client name or phone...',
+            'Return parts and labour from a billing invoice. Returned parts '
+            'can be restocked or marked as damaged.',
+        hint: 'Search return no., original invoice or customer...',
         action: Align(
           alignment: Alignment.centerLeft,
           child: AppButton.positive(
@@ -426,7 +426,7 @@ class _SupplierList extends ConsumerWidget {
       header: _IntroBox(
         key: const ValueKey('supplier'),
         violet: true,
-        title: 'Clinic Returning To Supplier (RTV — Return To Vendor)',
+        title: 'Garage Returning To Supplier (RTV — Return To Vendor)',
         text:
             'Stock will be deducted from your inventory. Supplier will issue '
             'a debit note or replacement. Typical reasons: damaged on '
@@ -486,7 +486,7 @@ class _ClientReturnCard extends StatelessWidget {
   Widget build(BuildContext context) => _HeroCard(
     number: r.number,
     status: _StatusBadge(r.status),
-    name: r.clientName.isEmpty ? 'Walk-in Client' : r.clientName,
+    name: r.clientName.isEmpty ? 'Walk-in Customer' : r.clientName,
     who: _invoiceLine(context, r),
     facts: [
       ('RETURN DATE', LucideIcons.calendar, _day(r.date)),
@@ -878,13 +878,13 @@ class _ItemCard extends StatelessWidget {
                       service!
                           ? const ViewTag(
                               icon: LucideIcons.stethoscope,
-                              text: 'Service',
+                              text: 'Labour',
                               fg: Color(0xFF4338CA),
                               bg: Color(0xFFE0E7FF),
                             )
                           : const ViewTag(
                               icon: LucideIcons.package,
-                              text: 'Product',
+                              text: 'Part',
                               fg: Color(0xFF047857),
                               bg: Color(0xFFECFDF5),
                             ),
@@ -1030,7 +1030,9 @@ class ClientReturnScreen extends ConsumerWidget {
                 _HeroCard(
                   number: r.number,
                   status: _StatusBadge(r.status),
-                  name: r.clientName.isEmpty ? 'Walk-in Client' : r.clientName,
+                  name: r.clientName.isEmpty
+                      ? 'Walk-in Customer'
+                      : r.clientName,
                   onName: clientId != null && r.clientName.isNotEmpty
                       ? () => openClient(context, clientId)
                       : null,

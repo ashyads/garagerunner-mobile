@@ -27,7 +27,7 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// HTTP client for the FurrCrew API, mirroring the web portal's
+/// HTTP client for the GarageRunner API, mirroring the web portal's
 /// `apiFetch`: cookie session, `X-XSRF-TOKEN` from the `XSRF-TOKEN`
 /// cookie, the user's time zone, and one refresh-and-retry on 401.
 class ApiClient {
@@ -155,7 +155,7 @@ class ApiClient {
         DioExceptionType.sendTimeout ||
         DioExceptionType.receiveTimeout =>
           'The server is taking too long. Please try again.',
-        _ => "Can't reach FurrCrew. Check your internet connection.",
+        _ => "Can't reach GarageRunner. Check your internet connection.",
       });
     }
   }

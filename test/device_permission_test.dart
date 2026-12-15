@@ -1,4 +1,4 @@
-import 'package:crew_mobile/core/permissions/device_permission.dart';
+import 'package:garagerunner_mobile/core/permissions/device_permission.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:crew_mobile/core/api/api_client.dart';
-import 'package:crew_mobile/core/storage/local_session.dart';
-import 'package:crew_mobile/core/theme/app_theme.dart';
-import 'package:crew_mobile/features/checkout/checkout_screen.dart';
-import 'package:crew_mobile/features/checkout/checkout_store.dart';
-import 'package:crew_mobile/features/invoices/invoice_view_store.dart';
-import 'package:crew_mobile/features/invoices/receipt_view_store.dart'
+import 'package:garagerunner_mobile/core/api/api_client.dart';
+import 'package:garagerunner_mobile/core/storage/local_session.dart';
+import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/checkout/checkout_screen.dart';
+import 'package:garagerunner_mobile/features/checkout/checkout_store.dart';
+import 'package:garagerunner_mobile/features/invoices/invoice_view_store.dart';
+import 'package:garagerunner_mobile/features/invoices/receipt_view_store.dart'
     show ShareChannel;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';

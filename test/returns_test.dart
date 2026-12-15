@@ -1,11 +1,11 @@
 import 'dart:convert';
 
-import 'package:crew_mobile/core/api/api_client.dart';
-import 'package:crew_mobile/core/storage/local_session.dart';
-import 'package:crew_mobile/core/theme/app_theme.dart';
-import 'package:crew_mobile/features/clients/client_detail_screen.dart';
-import 'package:crew_mobile/features/returns/returns_screen.dart';
-import 'package:crew_mobile/features/returns/returns_store.dart';
+import 'package:garagerunner_mobile/core/api/api_client.dart';
+import 'package:garagerunner_mobile/core/storage/local_session.dart';
+import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/clients/client_detail_screen.dart';
+import 'package:garagerunner_mobile/features/returns/returns_screen.dart';
+import 'package:garagerunner_mobile/features/returns/returns_store.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -293,6 +293,10 @@ void main() {
 
     store.setQuantity(batch, '2');
     expect(c.read(supplierReturnForm).total, 240);
+    // The reason starts empty and has to be picked.
+    expect(await store.submit(), isNull);
+    expect(c.read(supplierReturnForm).error, 'Return reason is required');
+    store.setReason('Damaged on receipt');
     final created = await store.submit();
     expect(created?.number, 'RTV-9');
     expect(last('GET', '$_r/rtv/returnable-batches').queryParameters, {
@@ -327,9 +331,9 @@ void main() {
     }
 
     await settle();
-    expect(find.text('Returns From Clients'), findsOneWidget);
-    expect(find.text('Client → Clinic'), findsOneWidget);
-    expect(find.text('Client Returning Items To Clinic'), findsOneWidget);
+    expect(find.text('Returns From Customers'), findsOneWidget);
+    expect(find.text('From Customers'), findsOneWidget);
+    expect(find.text('Customer Returning Items To Garage'), findsOneWidget);
     expect(find.text('CR-5'), findsOneWidget);
     expect(find.text('REFUND AMT'), findsOneWidget);
     expect(find.text('#INV-79'), findsOneWidget);
@@ -341,7 +345,7 @@ void main() {
     for (final t in [
       'Original Invoice',
       'Return Date',
-      'Total Refund To Client',
+      'Total Refund To Customer',
       'Reason To Return',
       'Notes',
       'Refund',

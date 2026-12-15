@@ -81,6 +81,12 @@ enum ShareChannel {
   final String label;
 }
 
+/// The channels a "Share to Client" sheet offers (GarageRunner's
+/// customers have no app, so no push).
+final shareChannelsProvider = Provider<List<ShareChannel>>(
+  (_) => ShareChannel.values,
+);
+
 class ShareOption {
   const ShareOption({
     required this.available,
@@ -322,6 +328,11 @@ class ReceiptViewState {
   );
 }
 
+/// Receipts the app keeps itself (see `InvoicesSeed`).
+final receiptViewSeedProvider = Provider<ReceiptView? Function(ReceiptKey)?>(
+  (_) => null,
+);
+
 class ReceiptViewStore extends Notifier<ReceiptViewState> {
   ReceiptViewStore(this.key);
 
@@ -346,6 +357,16 @@ class ReceiptViewStore extends Notifier<ReceiptViewState> {
       _loading ??= _load().whenComplete(() => _loading = null);
 
   Future<void> _load() async {
+    if (ref.read(receiptViewSeedProvider) case final seed?) {
+      final receipt = seed(key);
+      state = ReceiptViewState(
+        loading: false,
+        receipt: receipt,
+        visitStart: receipt?.row.date,
+        error: receipt == null ? 'This receipt is no longer on file.' : null,
+      );
+      return;
+    }
     final r = _remote;
     if (r == null) {
       state = const ReceiptViewState(
@@ -417,6 +438,19 @@ class ReceiptViewStore extends Notifier<ReceiptViewState> {
 
   /// Sends the receipt on [c]. Returns an error message, or null.
   Future<String?> share(ShareChannel c) async {
+    // Kept on the phone: recorded as sent until the backend sends it.
+    if (ref.read(receiptViewSeedProvider) != null) {
+      if (state.receipt == null || state.sharing != null) return null;
+      state = state.copyWith(sharing: () => c);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      if (ref.mounted) {
+        state = state.copyWith(
+          sharing: () => null,
+          shared: {...state.shared, c},
+        );
+      }
+      return null;
+    }
     final r = _remote;
     final receipt = state.receipt;
     if (r == null) return 'Connect to the internet to share this receipt.';

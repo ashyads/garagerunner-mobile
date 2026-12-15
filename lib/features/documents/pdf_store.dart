@@ -33,6 +33,19 @@ class PdfTools {
 
   Future<void> share(String path, String name) =>
       _channel.invokeMethod<void>('share', {'path': path, 'name': name});
+
+  /// Opens [url] in its app (a WhatsApp `wa.me` link); false when the phone
+  /// can't open it, or the app was built before this was added.
+  Future<bool> openLink(String url) async {
+    try {
+      return await _channel.invokeMethod<bool>('openLink', {'url': url}) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }
 
 final pdfToolsProvider = Provider<PdfTools>((_) => const PdfTools());
@@ -40,7 +53,12 @@ final pdfToolsProvider = Provider<PdfTools>((_) => const PdfTools());
 /// Fetches a public document link as bytes.
 typedef PdfDownloader = Future<List<int>> Function(String url);
 
-final pdfDownloaderProvider = Provider<PdfDownloader>((_) {
+final pdfDownloaderProvider = Provider<PdfDownloader>(
+  (_) => httpPdfDownloader(),
+);
+
+/// Downloads over the internet (the default [pdfDownloaderProvider]).
+PdfDownloader httpPdfDownloader() {
   final dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 20),
@@ -54,7 +72,7 @@ final pdfDownloaderProvider = Provider<PdfDownloader>((_) {
     );
     return res.data ?? const [];
   };
-});
+}
 
 /// Where PDFs are kept while open (the provider in `PdfChannel.kt` only
 /// serves this folder).

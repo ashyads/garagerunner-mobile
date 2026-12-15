@@ -8,6 +8,7 @@ import '../../core/widgets/app_button.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/page_header.dart';
 import 'client_detail_screen.dart';
+import 'pet_detail_screen.dart' show PetDetailScreen;
 import 'client_sheets.dart';
 import 'clients_store.dart';
 import 'clients_widgets.dart';
@@ -141,9 +142,38 @@ Future<void> createClient(BuildContext context, WidgetRef ref) async {
   if (id != null && context.mounted) openClient(context, id);
 }
 
-void openClient(BuildContext context, int id) => Navigator.of(context).push(
-  MaterialPageRoute<void>(builder: (_) => ClientDetailScreen(clientId: id)),
-);
+void openClient(BuildContext context, int id) {
+  if (_links(context) case final links?) return links.client(context, id);
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => ClientDetailScreen(clientId: id)),
+  );
+}
+
+/// Opens pet [petId] of client [clientId].
+void openPetProfile(BuildContext context, int clientId, int petId) {
+  if (_links(context) case final links?) {
+    return links.pet(context, clientId, petId);
+  }
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => PetDetailScreen(clientId: clientId, petId: petId),
+    ),
+  );
+}
+
+/// Where client and pet links go when the app keeps its own (GarageRunner:
+/// its customers and vehicles).
+typedef ProfileLinks = ({
+  void Function(BuildContext context, int id) client,
+  void Function(BuildContext context, int clientId, int petId) pet,
+});
+
+final profileLinksProvider = Provider<ProfileLinks?>((_) => null);
+
+ProfileLinks? _links(BuildContext context) => ProviderScope.containerOf(
+  context,
+  listen: false,
+).read(profileLinksProvider);
 
 /// Replaces the header while clients are selected (the web's bulk
 /// "Add to a group" / "Delete Clients" bar).
@@ -527,15 +557,22 @@ class StatTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(
-                value,
-                style: AppText.xxl.copyWith(
-                  fontSize: 26,
-                  height: 1.1,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
-                  color: fg,
-                  fontFeatures: tabular,
+              // Long values ("Maruti Suzuki") shrink to fit the tile.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: AppText.xxl.copyWith(
+                      fontSize: 26,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
+                      color: fg,
+                      fontFeatures: tabular,
+                    ),
+                  ),
                 ),
               ),
               if (growth != null) ...[

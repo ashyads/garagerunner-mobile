@@ -1,4 +1,4 @@
-import 'package:crew_mobile/features/clients/client_money.dart';
+import 'package:garagerunner_mobile/features/clients/client_money.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 DueComponent _part(int id, double due, {int? entity, int parent = 1}) =>

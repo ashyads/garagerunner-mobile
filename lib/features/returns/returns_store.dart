@@ -11,7 +11,9 @@ import 'returns_api.dart';
 /// Returns state (`useReturnsV2Store`): the two lists, a return's detail,
 /// and the New Sales Return / New Return to Supplier forms.
 
-String? _wsOf(Ref ref) => ref.read(authStore).user?.workspaceId;
+String? _wsOf(Ref ref) => ref.read(returnsApiProvider)?.local == true
+    ? 'local'
+    : ref.read(authStore).user?.workspaceId;
 
 String newRequestId() {
   final r = math.Random.secure();
@@ -118,6 +120,7 @@ class ReturnsStore extends Notifier<ReturnsState> {
 
   /// Returns to suppliers need full inventory management (plan 2).
   bool get supplierEnabled =>
+      _api?.local == true ||
       ref.read(authStore).user?.feature('inventoryManagement') == 2;
 
   ReturnsApi? get _api => ref.read(returnsApiProvider);
@@ -343,18 +346,18 @@ enum ReturnAction {
   final String label;
 }
 
+// The dashboard's reasons (`CUSTOMER_RETURN_REASONS`).
 const clientReturnReasons = [
-  'Defective product',
-  'Wrong product dispensed',
-  'Adverse reaction in pet',
-  'Client changed mind',
-  'Expired before use',
+  'Defective part',
+  'Wrong part fitted',
+  'Part not compatible with vehicle',
+  'Customer changed mind',
   'Service not delivered',
-  'Client requested service refund',
-  'Incorrect quantity dispensed',
-  'Duplicate purchase',
-  'Wrong service provided',
-  'Product or service no longer required',
+  'Customer requested service refund',
+  'Incorrect quantity billed',
+  'Duplicate billing',
+  'Wrong service done',
+  'Part or service no longer required',
   'Other',
 ];
 
@@ -644,7 +647,7 @@ class ClientReturnForm {
           (price * 100).round() > (i.unitRefund * 100).round();
     });
     return bad
-        ? 'Enter a service refund price within its original invoice rate.'
+        ? 'Enter a labour refund price within its original invoice rate.'
         : '';
   }
 
@@ -708,7 +711,7 @@ class ClientReturnForm {
       return 'Select Include Applied Advance to refund the remaining advance.';
     }
     if (lines.isEmpty && !advanceOnly) {
-      return 'Tick at least one product or service being returned.';
+      return 'Tick at least one part or labour line being returned.';
     }
     if (servicePriceError.isNotEmpty) return servicePriceError;
     if (quantityError.isNotEmpty) return quantityError;
@@ -989,7 +992,7 @@ class ClientReturnFormStore extends Notifier<ClientReturnForm> {
         page++;
       }
       throw const ApiException(
-        'This billing invoice is no longer eligible for a client return.',
+        'This billing invoice is no longer eligible for a customer return.',
       );
     } on ApiException catch (e) {
       if (ref.mounted && n == _eligibility) {
@@ -1278,10 +1281,11 @@ String reasonLabel(String reason) => reason
     .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
     .join(' ');
 
+// The dashboard's reasons (`SUPPLIER_RETURN_REASONS`).
 const supplierReturnReasons = [
   'Damaged on receipt',
-  "Near expiry — won't sell through",
-  'Wrong item shipped',
+  'Wrong part shipped',
+  'Not compatible with model',
   'Quality concern',
   'Excess delivery',
   'Other',
@@ -1300,7 +1304,7 @@ class SupplierReturnForm {
     this.quantities = const {},
     this.pickupDate,
     this.settlement = 'DEBIT_NOTE',
-    this.reason = 'Damaged on receipt',
+    this.reason = '',
     this.notes = '',
     this.saving = false,
     this.error,

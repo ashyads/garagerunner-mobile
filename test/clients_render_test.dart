@@ -1,15 +1,15 @@
-import 'package:crew_mobile/core/theme/app_theme.dart';
-import 'package:crew_mobile/features/clients/client_detail_screen.dart';
-import 'package:crew_mobile/features/clients/client_sheets.dart';
-import 'package:crew_mobile/features/clients/clients_screen.dart';
-import 'package:crew_mobile/features/clients/clients_store.dart';
-import 'package:crew_mobile/features/clients/pet_detail_screen.dart';
+import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/clients/client_detail_screen.dart';
+import 'package:garagerunner_mobile/features/clients/client_sheets.dart';
+import 'package:garagerunner_mobile/features/clients/clients_screen.dart';
+import 'package:garagerunner_mobile/features/clients/clients_store.dart';
+import 'package:garagerunner_mobile/features/clients/pet_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:crew_mobile/core/names.dart';
+import 'package:garagerunner_mobile/core/names.dart';
 
 Future<ProviderContainer> _pump(WidgetTester tester, Widget home) async {
   await initializeDateFormatting('en_IN');

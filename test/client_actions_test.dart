@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:crew_mobile/core/api/api_client.dart';
-import 'package:crew_mobile/core/storage/local_session.dart';
-import 'package:crew_mobile/features/clients/clients_store.dart';
+import 'package:garagerunner_mobile/core/api/api_client.dart';
+import 'package:garagerunner_mobile/core/storage/local_session.dart';
+import 'package:garagerunner_mobile/features/clients/clients_store.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

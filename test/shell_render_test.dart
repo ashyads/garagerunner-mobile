@@ -1,12 +1,14 @@
-import 'package:crew_mobile/core/theme/app_theme.dart';
-import 'package:crew_mobile/features/shell/app_shell.dart';
-import 'package:crew_mobile/features/shell/navigation.dart';
-import 'package:crew_mobile/features/shell/nav_config.dart';
-import 'package:crew_mobile/features/shell/shell_store.dart';
+import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/shell/app_shell.dart';
+import 'package:garagerunner_mobile/features/shell/navigation.dart';
+import 'package:garagerunner_mobile/features/shell/nav_config.dart';
+import 'package:garagerunner_mobile/features/shell/shell_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+
+import 'support/garage_data.dart';
 
 void main() {
   testWidgets('bottom nav and full menu render without overflow', (
@@ -15,7 +17,7 @@ void main() {
     await initializeDateFormatting('en_IN');
     tester.view.physicalSize = const Size(1084, 2412);
     tester.view.devicePixelRatio = 2.8;
-    final container = ProviderContainer();
+    final container = ProviderContainer(overrides: [garageDataOverride]);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,

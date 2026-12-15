@@ -153,7 +153,7 @@ class LedgerCard extends ConsumerWidget {
                     child: Column(
                       children: [
                         Icon(
-                          isGst ? LucideIcons.pill : LucideIcons.stethoscope,
+                          isGst ? LucideIcons.package : LucideIcons.wrench,
                           size: 28,
                           color: AppColors.slate300,
                         ),

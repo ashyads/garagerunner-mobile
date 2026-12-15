@@ -1,4 +1,4 @@
-package com.furrcrew.crew_mobile
+package com.garagerunner.mobile
 
 import android.Manifest
 import android.annotation.SuppressLint

@@ -351,7 +351,7 @@ class _SearchBarState extends State<_SearchBar> {
             style: AppText.input,
             textAlignVertical: TextAlignVertical.center,
             decoration: InputDecoration(
-              hintText: 'Search invoice, client, pet...',
+              hintText: 'Search invoice, customer, vehicle...',
               prefixIcon: const Icon(
                 LucideIcons.search,
                 size: 18,

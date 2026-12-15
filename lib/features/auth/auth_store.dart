@@ -228,8 +228,8 @@ class AuthStore extends Notifier<AuthState> {
           busy: false,
           otp: '',
           error: () => signIn.stage == SignInStage.onboarding
-              ? 'Finish creating your account on furrcrew.com, then log in here.'
-              : 'Finish setting up your workspace on furrcrew.com, then log in here.',
+              ? 'Finish creating your account on garagerunner.com, then log in here.'
+              : 'Finish setting up your workspace on garagerunner.com, then log in here.',
         );
         return;
       }

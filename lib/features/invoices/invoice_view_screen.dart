@@ -30,7 +30,8 @@ import 'invoice_view_store.dart';
 import 'invoices_screen.dart' show InvoiceStatusBadge;
 import '../documents/pdf_viewer_screen.dart' show openPdf;
 import 'receipt_view_screen.dart' show ShareRow;
-import 'receipt_view_store.dart' show ShareChannel, ShareOption;
+import 'receipt_view_store.dart'
+    show ShareChannel, ShareOption, shareChannelsProvider;
 import '../checkout/invoice_edit.dart' show openInvoiceEdit;
 import 'invoice_edit_history_screen.dart' show openInvoiceEditHistory;
 
@@ -1826,7 +1827,8 @@ Future<void> _openShare(BuildContext context, InvoiceView inv) {
               decoration: raisedSurface(radius: 16),
               child: Column(
                 children: [
-                  for (final (i, c) in ShareChannel.values.indexed) ...[
+                  for (final (i, c)
+                      in ref.watch(shareChannelsProvider).indexed) ...[
                     if (i > 0) const Divider(height: 1, color: Tone.hairline),
                     ShareRow(
                       channel: c,

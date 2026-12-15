@@ -2,13 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/brand_logo.dart';
 import 'auth_store.dart';
 
 /// App-style sign in: brand story on the deep blue at the top, and a white
@@ -87,16 +87,26 @@ class _BrandBackground extends StatelessWidget {
         children: [
           _glow(top: -120, right: -100, size: 320, opacity: 0.55),
           _glow(top: 220, left: -140, size: 280, opacity: 0.35),
-          // Faint paw marks, the FurrCrew motif.
+          // Faint workshop tools, the GarageRunner motif.
           const Positioned(
             top: 96,
             right: 28,
-            child: _Paw(size: 56, angle: 0.35, opacity: 0.10),
+            child: _Motif(
+              LucideIcons.wrench,
+              size: 56,
+              angle: 0.35,
+              opacity: 0.10,
+            ),
           ),
           const Positioned(
             top: 168,
             right: 92,
-            child: _Paw(size: 34, angle: 0.15, opacity: 0.07),
+            child: _Motif(
+              LucideIcons.carFront,
+              size: 34,
+              angle: 0.15,
+              opacity: 0.07,
+            ),
           ),
         ],
       ),
@@ -131,9 +141,15 @@ class _BrandBackground extends StatelessWidget {
   }
 }
 
-class _Paw extends StatelessWidget {
-  const _Paw({required this.size, required this.angle, required this.opacity});
+class _Motif extends StatelessWidget {
+  const _Motif(
+    this.icon, {
+    required this.size,
+    required this.angle,
+    required this.opacity,
+  });
 
+  final IconData icon;
   final double size;
   final double angle;
   final double opacity;
@@ -143,7 +159,7 @@ class _Paw extends StatelessWidget {
     return Transform.rotate(
       angle: angle,
       child: Icon(
-        LucideIcons.pawPrint,
+        icon,
         size: size,
         color: AppColors.white.withValues(alpha: opacity),
       ),
@@ -159,9 +175,9 @@ class _BrandStory extends StatelessWidget {
   final bool compact;
 
   static const _features = [
-    (LucideIcons.stethoscope, 'Practise Manager'),
-    (LucideIcons.calendarCheck, 'Smart Bookings'),
-    (LucideIcons.flaskConical, 'Simplify Lab'),
+    (LucideIcons.clipboardList, 'Job Cards'),
+    (LucideIcons.indianRupee, 'GST Billing'),
+    (LucideIcons.messageCircle, 'WhatsApp Updates'),
   ];
 
   @override
@@ -172,7 +188,7 @@ class _BrandStory extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SvgPicture.asset('assets/images/logo_full.svg', width: 180),
+          const BrandLogo(size: 40),
           // Story sits centred in the space between the logo and the
           // sheet, so there is no big empty band under the logo.
           Expanded(
@@ -204,7 +220,7 @@ class _BrandStory extends StatelessWidget {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'For vets, groomers & pet clinics',
+                            'Built for Indian workshops',
                             style: AppText.xs.copyWith(
                               color: AppColors.white,
                               fontWeight: FontWeight.w500,
@@ -225,13 +241,13 @@ class _BrandStory extends StatelessWidget {
                       letterSpacing: -0.5,
                     ),
                     child: const Text(
-                      'Just a few clicks away to manage your business with ease',
+                      'Run your whole workshop from one screen.',
                     ),
                   ),
                   if (!compact) ...[
                     const SizedBox(height: 12),
                     Text(
-                      'One place to manage everything and everyone',
+                      'Check cars in, send estimates on WhatsApp, bill with GST and see every rupee that comes in.',
                       style: AppText.base.copyWith(color: white70),
                     ),
                     const SizedBox(height: 24),

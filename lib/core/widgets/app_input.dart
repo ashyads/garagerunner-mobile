@@ -25,6 +25,7 @@ class AppInput extends StatelessWidget {
     this.error,
     this.hideLabel = false,
     this.numeric = false,
+    this.controller,
   });
 
   final String label;
@@ -43,6 +44,10 @@ class AppInput extends StatelessWidget {
   /// Decimal number keyboard and filter.
   final bool numeric;
 
+  /// For a field the screen also writes to (a suggested message that
+  /// follows the form). Leave [initialValue] null with it.
+  final TextEditingController? controller;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -51,7 +56,8 @@ class AppInput extends StatelessWidget {
       children: [
         if (!hideLabel) AppFieldLabel(label, required: required),
         TextFormField(
-          initialValue: initialValue,
+          controller: controller,
+          initialValue: controller == null ? initialValue : null,
           onChanged: onChanged,
           enabled: enabled,
           maxLines: maxLines,

@@ -140,12 +140,15 @@ Widget _spinner(String label) => Padding(
 // ── New Sales Return ────────────────────────────────────────────────────
 
 void openClientReturnSheet(BuildContext context, WidgetRef ref) {
+  // Keep the form while the sheet is open: nothing watches it until
+  // the sheet builds, and an unwatched form is cleared.
+  final keep = ref.listenManual(clientReturnForm, (_, _) {});
   ref.read(clientReturnForm.notifier).open();
   final nav = Navigator.of(context);
   final list = ref.read(returnsStore.notifier);
   showFormSheet<void>(
     context,
-    title: 'Client Return',
+    title: 'Customer Return',
     subtitle: 'Select an invoice, then tick what is being returned',
     icon: LucideIcons.cornerUpLeft,
     canvas: true,
@@ -205,7 +208,7 @@ void openClientReturnSheet(BuildContext context, WidgetRef ref) {
         );
       },
     ),
-  );
+  ).whenComplete(keep.close);
 }
 
 bool _canCreate(WidgetRef ref) {
@@ -230,7 +233,7 @@ class _ClientReturnBody extends ConsumerWidget {
         if (!can)
           const _Alert(
             'You need inventory viewing and stock adjustment permissions to '
-            'create a client return.',
+            'create a customer return.',
           ),
         FormCard(
           title: 'Original Invoice',
@@ -273,7 +276,7 @@ class _ClientReturnBody extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             _note(
-              'All products and services on the invoice load automatically. '
+              'All parts and labour on the invoice load automatically. '
               'Already-returned quantities and amounts are excluded.',
             ),
             if (inv != null) ...[_gap, _Facts(f: f)],
@@ -347,10 +350,7 @@ class _ClientReturnBody extends ConsumerWidget {
               hint: 'Select the reason',
               enabled: !f.disabled,
               value: f.reason.isEmpty ? null : f.reason,
-              options: [
-                for (final r in clientReturnReasons)
-                  DropOption(r, reasonLabel(r)),
-              ],
+              options: [for (final r in clientReturnReasons) _reasonOption(r)],
               onChanged: store.setReason,
             ),
             _gap,
@@ -375,7 +375,7 @@ class _ClientReturnBody extends ConsumerWidget {
         if (f.hasProducts) ...[
           _gap,
           FormCard(
-            title: 'Product Stock Handling',
+            title: 'Part Stock Handling',
             icon: LucideIcons.packageCheck,
             children: [
               OptionTile(
@@ -386,7 +386,7 @@ class _ClientReturnBody extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               OptionTile(
-                label: 'Mark Products As Damaged',
+                label: 'Mark Parts As Damaged',
                 icon: LucideIcons.packageX,
                 selected: !f.restockSellable,
                 onTap: () => store.setRestock(false),
@@ -459,7 +459,7 @@ Future<int?> _pickInvoice(
       onQuery: store.setSearch,
       onLoadMore: store.loadMoreInvoices,
       onRetry: store.retrySearch,
-      searchHint: 'Search invoice no., client...',
+      searchHint: 'Search invoice no., customer...',
       emptyText: 'No matching billing invoices',
     );
     return o?.value;
@@ -475,7 +475,7 @@ String _paidVia(ClientReturnForm f) {
     'advance',
     'advance amount',
     'advance payment',
-    'client advance',
+    'customer advance',
     'credit note',
     'credit',
     'advance / credit',
@@ -567,7 +567,7 @@ class _Facts extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               fact(
-                'Client',
+                'Customer',
                 inv.clientName.isNotEmpty
                     ? inv.clientName
                     : f.eligibility?.clientName ?? '',
@@ -579,7 +579,7 @@ class _Facts extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              fact('Pet', pet),
+              fact('Vehicle', pet),
               fact('Billing Entity', f.facts?.entity ?? ''),
             ],
           ),
@@ -607,11 +607,11 @@ class _ItemGroup extends ConsumerWidget {
     final store = ref.read(clientReturnForm.notifier);
     final picked = items.where((i) => f.lineOf(i.detailId) != null).length;
     return FormCard(
-      title: service ? 'Services on This Invoice' : 'Products on This Invoice',
+      title: service ? 'Labour on This Invoice' : 'Parts on This Invoice',
       icon: service ? LucideIcons.stethoscope : LucideIcons.package,
       children: [
         CheckRow(
-          label: service ? 'Select All Services' : 'Select All Products',
+          label: service ? 'Select All Labour' : 'Select All Parts',
           value: picked == items.length,
           onChanged: (v) => store.toggleGroup(items, v),
         ),
@@ -774,7 +774,7 @@ class _TotalCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Total Refund To Client',
+                  'Total Refund To Customer',
                   style: AppText.sm.copyWith(
                     fontWeight: FontWeight.w600,
                     color: Tone.ink,
@@ -794,8 +794,8 @@ class _TotalCard extends StatelessWidget {
           Text(
             f.advanceOnly
                 ? 'Applied advance · ${formatAmount(f.advanceOnlyPaise / 100)}'
-                : 'Product · ${formatAmount(none ? 0 : f.productPaise / 100)}'
-                      '    Service · '
+                : 'Parts · ${formatAmount(none ? 0 : f.productPaise / 100)}'
+                      '    Labour · '
                       '${formatAmount(none ? 0 : f.servicePaise / 100)}',
             style: AppText.sm.copyWith(color: AppColors.slate500),
           ),
@@ -866,9 +866,9 @@ class _RefundMethod extends ConsumerWidget {
         const SizedBox(height: 12),
         _note(switch (f.action) {
           ReturnAction.cashRefund =>
-            'Money goes back to the client. Choose the payment mode below.',
+            'Money goes back to the customer. Choose the payment mode below.',
           ReturnAction.creditNote =>
-            'The return amount is added to the client’s advance balance as '
+            'The return amount is added to the customer’s advance balance as '
                 'credit.',
           ReturnAction.noRefund =>
             'The returned items are recorded with no refund or credit.',
@@ -1122,13 +1122,16 @@ class _RefundRowView extends ConsumerWidget {
 // ── New Return to Supplier ──────────────────────────────────────────────
 
 void openSupplierReturnSheet(BuildContext context, WidgetRef ref) {
+  // Keep the form while the sheet is open: nothing watches it until
+  // the sheet builds, and an unwatched form is cleared.
+  final keep = ref.listenManual(supplierReturnForm, (_, _) {});
   ref.read(supplierReturnForm.notifier).open();
   final nav = Navigator.of(context);
   final list = ref.read(returnsStore.notifier);
   showFormSheet<void>(
     context,
     title: 'Return To Supplier',
-    subtitle: 'Clinic → Supplier · Outward stock return (RTV)',
+    subtitle: 'Garage → Supplier · Outward stock return (RTV)',
     icon: LucideIcons.cornerUpRight,
     canvas: true,
     body: (_) => const _SupplierReturnBody(),
@@ -1198,7 +1201,7 @@ void openSupplierReturnSheet(BuildContext context, WidgetRef ref) {
         );
       },
     ),
-  );
+  ).whenComplete(keep.close);
 }
 
 class _SupplierReturnBody extends ConsumerWidget {
@@ -1296,11 +1299,11 @@ class _SupplierReturnBody extends ConsumerWidget {
             AppDropdown<String>(
               label: 'Reason',
               required: true,
-              value: f.reason,
+              hint: 'Select the reason',
+              value: f.reason.isEmpty ? null : f.reason,
               enabled: !f.saving,
               options: [
-                for (final r in supplierReturnReasons)
-                  DropOption(r, reasonLabel(r)),
+                for (final r in supplierReturnReasons) _reasonOption(r),
               ],
               onChanged: store.setReason,
             ),
@@ -1319,26 +1322,16 @@ class _SupplierReturnBody extends ConsumerWidget {
           title: 'Settlement Method',
           icon: LucideIcons.arrowLeftRight,
           children: [
-            Row(
-              children: [
-                for (final (i, e) in settlementLabels.entries.indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: ChoiceChipX(
-                      label: e.value,
-                      selected: f.settlement == e.key,
-                      onTap: () => store.setSettlement(e.key),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Debit Note: supplier owes you ₹ (most common). Replacement: '
-              'supplier sends fresh stock. Refund: direct money back.',
-              style: AppText.xs.copyWith(color: AppColors.slate500),
-            ),
+            // One card per method, so the full name and what it means fit.
+            for (final (i, e) in settlementLabels.entries.indexed) ...[
+              if (i > 0) const SizedBox(height: 8),
+              _SettlementOption(
+                code: e.key,
+                label: e.value,
+                selected: f.settlement == e.key,
+                onTap: () => store.setSettlement(e.key),
+              ),
+            ],
           ],
         ),
         _gap,
@@ -1445,6 +1438,150 @@ class _BatchRow extends ConsumerWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// A return reason with its icon and a line on when to use it.
+DropOption<String> _reasonOption(String r) {
+  final (icon, hint) = switch (r) {
+    'Defective part' => (
+      LucideIcons.triangleAlert,
+      'Part failed or was faulty',
+    ),
+    'Wrong part fitted' => (LucideIcons.replace, 'A different part went in'),
+    'Part not compatible with vehicle' => (
+      LucideIcons.carFront,
+      'Does not fit this make or model',
+    ),
+    'Customer changed mind' => (
+      LucideIcons.userRoundX,
+      'Customer no longer wants it',
+    ),
+    'Service not delivered' => (
+      LucideIcons.wrench,
+      'Billed, but the work was not done',
+    ),
+    'Customer requested service refund' => (
+      LucideIcons.handCoins,
+      'Customer unhappy with the work',
+    ),
+    'Incorrect quantity billed' => (
+      LucideIcons.hash,
+      'More units billed than used',
+    ),
+    'Duplicate billing' => (LucideIcons.copy, 'Same item billed twice'),
+    'Wrong service done' => (
+      LucideIcons.circleX,
+      'Different work from what was asked',
+    ),
+    'Part or service no longer required' => (
+      LucideIcons.packageMinus,
+      'Not needed for this job any more',
+    ),
+    'Damaged on receipt' => (LucideIcons.packageX, 'Arrived broken or damaged'),
+    'Wrong part shipped' => (
+      LucideIcons.replace,
+      'Supplier sent a different part',
+    ),
+    'Not compatible with model' => (
+      LucideIcons.carFront,
+      'Does not fit the vehicles it was ordered for',
+    ),
+    'Quality concern' => (
+      LucideIcons.shieldAlert,
+      'Looks fake, used or below standard',
+    ),
+    'Excess delivery' => (
+      LucideIcons.packagePlus,
+      'More units came than were ordered',
+    ),
+    _ => (LucideIcons.messageSquareText, 'Explain in the notes'),
+  };
+  return DropOption(r, reasonLabel(r), icon: icon, subtitle: hint);
+}
+
+/// A settlement method as a full-width card: icon, name, what it means,
+/// and a radio.
+class _SettlementOption extends StatelessWidget {
+  const _SettlementOption({
+    required this.code,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String code;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, hint) = switch (code) {
+      'DEBIT_NOTE' => (LucideIcons.fileMinus, 'Supplier owes you · most used'),
+      'REPLACEMENT' => (LucideIcons.repeat, 'Supplier sends fresh stock'),
+      _ => (LucideIcons.banknote, 'Supplier pays the money back'),
+    };
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      decoration: BoxDecoration(
+        color: selected ? Tone.selectedWash : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: selected ? Tone.accent : Tone.hairline,
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: selected ? Colors.white : Tone.wash,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 16,
+                    color: selected ? Tone.accent : Tone.muted,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: AppText.sm.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: selected ? Tone.ink : Tone.body,
+                        ),
+                      ),
+                      Text(hint, style: AppText.xs.copyWith(color: Tone.muted)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  selected ? LucideIcons.circleCheck : LucideIcons.circle,
+                  size: 20,
+                  color: selected ? Tone.accent : Tone.faint,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

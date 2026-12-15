@@ -1,5 +1,5 @@
-name: crew_mobile
-description: "FurrCrew Crew mobile app."
+name: garagerunner_mobile
+description: "GarageRunner mobile app for garages and workshops."
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -35,3 +35,4 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+    - assets/data/

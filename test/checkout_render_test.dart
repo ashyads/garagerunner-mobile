@@ -1,6 +1,6 @@
-import 'package:crew_mobile/core/theme/app_theme.dart';
-import 'package:crew_mobile/features/checkout/checkout_screen.dart';
-import 'package:crew_mobile/features/checkout/checkout_store.dart';
+import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/checkout/checkout_screen.dart';
+import 'package:garagerunner_mobile/features/checkout/checkout_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +26,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // "New Client" creates the client and selects it for this bill.
-    await tester.tap(find.text('New Client'));
+    await tester.tap(find.text('New Customer'));
     await tester.pumpAndSettle();
     final fields = find.descendant(
       of: find.byType(BottomSheet),
@@ -162,7 +162,7 @@ void main() {
     ]);
     await tester.pumpAndSettle();
     expect(find.text('Kiwi'), findsOneWidget);
-    expect(find.text('Select Pet'), findsNothing);
+    expect(find.text('Select Vehicle'), findsNothing);
 
     // Twenty pets: one row that opens the sheet.
     store.syncPets('102', [
@@ -173,10 +173,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(checkoutStore).petId, isNull);
     expect(find.text('Pet 12'), findsNothing);
-    await tester.ensureVisible(find.text('Select Pet'));
-    await tester.tap(find.text('Select Pet'));
+    await tester.ensureVisible(find.text('Select Vehicle'));
+    await tester.tap(find.text('Select Vehicle'));
     await tester.pumpAndSettle();
-    expect(find.text('Select pet'), findsOneWidget);
+    expect(find.text('Select vehicle'), findsOneWidget);
 
     await tester.enterText(
       find.descendant(
@@ -194,7 +194,7 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     // The picked pet shows as its card; tapping it opens the list again.
     expect(find.text('Pet 12'), findsOneWidget);
-    expect(find.text('Select Pet'), findsNothing);
+    expect(find.text('Select Vehicle'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
@@ -24,6 +25,53 @@ import 'checkout_api.dart';
 /// catalog search, due invoices, lab requests, invoice generation).
 
 const anonymousId = 'anonymous';
+
+/// What a checkout starts from when the app brings its own records (the
+/// GarageRunner workshop): customers with their vehicles, billing
+/// entities, catalog, team, payment modes and channels. With a seed the
+/// checkout runs on it alone (no server calls) and invoices are kept on
+/// the phone; without one it is the clinic checkout as before.
+class CheckoutSeed {
+  const CheckoutSeed({
+    required this.customers,
+    required this.ledgers,
+    required this.catalog,
+    required this.staff,
+    required this.paymentModes,
+    required this.channels,
+    this.nextInvoiceNo = 1,
+    this.onInvoice,
+    this.newCustomer,
+    this.newVehicle,
+  });
+
+  /// "New Customer": the app's own form; the new customer's id.
+  final Future<String?> Function(BuildContext context, WidgetRef ref)?
+  newCustomer;
+
+  /// "New Vehicle" for [customerId]: the app's own form; the new id.
+  final Future<int?> Function(
+    BuildContext context,
+    WidgetRef ref,
+    String customerId,
+  )?
+  newVehicle;
+
+  final List<Customer> customers;
+  final List<Ledger> ledgers;
+  final List<CatalogItem> catalog;
+  final List<StaffOption> staff;
+  final List<PaymentMode> paymentModes;
+  final List<String> channels;
+
+  /// The number the next invoice gets (`CO-<n>`).
+  final int nextInvoiceNo;
+
+  /// Records a generated invoice; returns its number.
+  final String Function(CheckoutState s, {required bool draft})? onInvoice;
+}
+
+final checkoutSeedProvider = Provider<CheckoutSeed?>((_) => null);
 
 /// Discount / due targets besides a ledger id (as a string).
 const targetSplit = 'split';
@@ -182,8 +230,8 @@ class Ledger {
 
   String get title => '$name · ${isGst ? 'Taxable Ledger' : 'Exempt Ledger'}';
   String get subtitle => isGst
-      ? 'For taxable products and services'
-      : 'For exempt consultations and services';
+      ? 'For taxable parts and labour'
+      : 'For exempt services and charges';
 }
 
 class CatalogItem {
@@ -551,6 +599,7 @@ class CheckoutState {
     required this.visitDate,
     this.formId = 0,
     this.rev = 0,
+    this.seeded = false,
     this.billingMode = BillingMode.client,
     this.channel = 'Walk In',
     this.customerId = anonymousId,
@@ -598,6 +647,9 @@ class CheckoutState {
 
   /// Bumped when a typed amount gets capped, so its input shows the cap.
   final int rev;
+
+  /// Runs on a [CheckoutSeed] (the app's own records, no server).
+  final bool seeded;
   final BillingMode billingMode;
   final DateTime visitDate;
   final String channel;
@@ -1027,6 +1079,7 @@ class CheckoutState {
     String? catalogQuery,
     int? rev,
   }) => CheckoutState(
+    seeded: seeded,
     formId: formId,
     rev: rev ?? this.rev,
     customers: customers ?? this.customers,
@@ -1096,7 +1149,10 @@ class CheckoutStore extends Notifier<CheckoutState> {
   _setup;
   bool _setupInFlight = false;
 
-  String? get _remoteWs => ref.read(checkoutApiProvider) == null
+  CheckoutSeed? get _seed => ref.read(checkoutSeedProvider);
+
+  String? get _remoteWs =>
+      _seed != null || ref.read(checkoutApiProvider) == null
       ? null
       : ref.read(authStore).user?.workspaceId;
 
@@ -1186,6 +1242,19 @@ class CheckoutStore extends Notifier<CheckoutState> {
 
   CheckoutState _sample() {
     final now = DateTime.now();
+    if (_seed case final seed?) {
+      return CheckoutState(
+        seeded: true,
+        formId: ++_seq,
+        visitDate: now,
+        channel: seed.channels.isEmpty ? 'Walk In' : seed.channels.first,
+        ledgers: seed.ledgers,
+        paymentModes: seed.paymentModes,
+        staff: seed.staff,
+        customers: seed.customers,
+        catalog: seed.catalog,
+      );
+    }
     DateTime ago(int days) => now.subtract(Duration(days: days));
     return CheckoutState(
       formId: ++_seq,
@@ -2175,6 +2244,19 @@ class CheckoutStore extends Notifier<CheckoutState> {
     final appointmentId = s.appointment?.appointmentId;
     // No appointment: the web's quick checkout books and bills the visit.
     final quick = s.appointment == null;
+    if (_seed case final seed?) {
+      if (s.isClinic && s.items.isEmpty) {
+        return fail('Please add at least one item.');
+      }
+      final error = s.isClinic ? null : invoiceProblem(s, draft: draft);
+      if (error != null) return fail(error);
+      state = s.copyWith(generating: true);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      lastInvoiceNo = seed.onInvoice?.call(s, draft: draft);
+      _furrcrewTimer?.cancel();
+      state = _fresh();
+      return (invoiceId: 0, error: null);
+    }
     if (quick && s.isClinic) {
       return fail('Clinic dispensing is not available in the app yet.');
     }
@@ -2343,6 +2425,29 @@ class CheckoutStore extends Notifier<CheckoutState> {
     state = _fresh();
   }
 
+  /// A fresh checkout for [customerId] (and [vehicleId], a pet id here),
+  /// as when Checkout is opened from a job card or a customer.
+  void startFor({String? customerId, int? vehicleId}) {
+    clear();
+    if (customerId == null) return;
+    if (!state.customers.any((c) => c.id == customerId)) return;
+    selectCustomer(customerId);
+    if (vehicleId != null && state.petId != vehicleId) togglePet(vehicleId);
+  }
+
+  /// After a customer or vehicle was added through the seed's forms: take
+  /// the seed's customers again and pick [customerId] (and [vehicleId]).
+  void adopt(String customerId, {int? vehicleId}) {
+    final seed = _seed;
+    if (seed == null) return;
+    state = state.copyWith(customers: seed.customers);
+    selectCustomer(customerId);
+    if (vehicleId != null && state.petId != vehicleId) togglePet(vehicleId);
+  }
+
+  /// The invoice number the last [generate] made, with a seed.
+  String? lastInvoiceNo;
+
   void toggleBreakdown() =>
       state = state.copyWith(breakdownOpen: !state.breakdownOpen);
   void setCustomerQuery(String q) => state = state.copyWith(customerQuery: q);
@@ -2358,7 +2463,7 @@ final checkoutStore = NotifierProvider<CheckoutStore, CheckoutState>(
 /// Why [s] can't be invoiced yet (the web's checks, in its order).
 String? invoiceProblem(CheckoutState s, {required bool draft}) {
   if (s.items.isEmpty) return 'Please add at least one service or product.';
-  if (s.items.any((i) => i.itemId == null)) {
+  if (s.items.any((i) => i.itemId == null) && !s.seeded) {
     return 'Remove the items added from the sample catalog; only the '
         "appointment's own services and products can be billed in the app "
         'for now.';
@@ -2366,7 +2471,7 @@ String? invoiceProblem(CheckoutState s, {required bool draft}) {
   if (s.items.any((i) => i.qty <= 0)) {
     return 'Quantity must be more than 0 for every item.';
   }
-  if (s.needsPet) return 'Select a pet to generate the invoice.';
+  if (s.needsPet) return 'Select the vehicle to generate the invoice.';
   if (!draft && s.advanceError != null) return s.advanceError;
   final billed = {for (final c in s.payments) c.ledger.id};
   if (!draft &&

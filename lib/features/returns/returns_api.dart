@@ -375,6 +375,9 @@ class ReturnsApi {
   const ReturnsApi(this._api);
   final ApiClient _api;
 
+  /// Answers from records kept on the phone (no workspace or plan needed).
+  bool get local => false;
+
   static String _base(String ws) => '/api/workspaces/$ws/inventory/returns';
 
   Future<ReturnPage<ClientReturn>> clientReturns(

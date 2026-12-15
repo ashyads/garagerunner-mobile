@@ -1,13 +1,13 @@
-import 'package:crew_mobile/core/api/api_client.dart';
-import 'package:crew_mobile/core/storage/local_session.dart';
-import 'package:crew_mobile/features/auth/auth_store.dart';
-import 'package:crew_mobile/features/auth/auth_user.dart';
-import 'package:crew_mobile/features/calendar/calendar_api.dart';
-import 'package:crew_mobile/features/calendar/calendar_store.dart';
-import 'package:crew_mobile/features/settings/attendance_actions.dart';
-import 'package:crew_mobile/features/settings/settings_store.dart';
-import 'package:crew_mobile/features/shell/nav_access.dart';
-import 'package:crew_mobile/features/shell/nav_config.dart';
+import 'package:garagerunner_mobile/core/api/api_client.dart';
+import 'package:garagerunner_mobile/core/storage/local_session.dart';
+import 'package:garagerunner_mobile/features/auth/auth_store.dart';
+import 'package:garagerunner_mobile/features/calendar/calendar_api.dart';
+import 'package:garagerunner_mobile/features/calendar/calendar_store.dart';
+import 'package:garagerunner_mobile/features/settings/attendance_actions.dart';
+import 'package:garagerunner_mobile/features/settings/settings_store.dart';
+import 'package:garagerunner_mobile/features/shell/nav_access.dart';
+import 'package:garagerunner_mobile/features/shell/nav_config.dart';
+import 'package:garagerunner_mobile/garage/data/garage_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -78,92 +78,41 @@ void main() {
     expect(bookingStatusOf('CheckedIn'), BookingStatus.checkedIn);
   });
 
-  test('menu follows permissions and plan features like the web', () {
-    final plain = AuthUser.fromJson(userJson());
-    final titles = [for (final e in visibleMainNav(plain)) e.title];
-    // No plan and few permissions (like the dev account without a
-    // subscription): no IPD, Inventory, Labs, Clients or Enquiries.
-    expect(titles, ['Calendar']);
+  test('menu follows the GarageRunner roles like the dashboard', () {
+    List<String> titles(GarageRole r) => [
+      for (final e in visibleMainNav(r)) e.title,
+    ];
+    expect(titles(GarageRole.admin), [
+      'Today',
+      'Workshop',
+      'Customers',
+      'Point of Sale',
+      'Inventory',
+      'Workspace',
+    ]);
+    // Mechanics see Today and the Job Board only.
+    expect(titles(GarageRole.mechanic), ['Today', 'Workshop']);
+    expect(visibleMainNav(GarageRole.mechanic)[1].children, [
+      AppDestination.jobCards,
+    ]);
+    // Service advisors: no Payments, Inventory or Workspace.
+    final desk = visibleMainNav(GarageRole.receptionist);
     expect(
-      [for (final e in visibleOthersNav(plain)) e.title],
-      ['Settings', 'Help Center'],
+      [for (final e in desk) e.title],
+      ['Today', 'Workshop', 'Customers', 'Point of Sale'],
     );
-
-    final full = AuthUser.fromJson(
-      userJson(
-        permissions: [
-          'calendar.view.all',
-          'clients.manage.all',
-          'inventory.stock.view',
-          'enquiries.view',
-          'treatmentplan.view',
-          'service.view.all',
-        ],
-        features: {
-          'inventoryManagement': 2,
-          'treatmentPlans': true,
-          'enquiriesManagement': true,
-        },
-      ),
-    );
-    final nav = visibleMainNav(full);
-    expect(
-      [for (final e in nav) e.title],
-      [
-        'Calendar',
-        'Clients',
-        'Point of Sale',
-        'Inventory',
-        'Enquiries',
-        'Workspace',
-      ],
-    );
-    // Returns needs an inventory plan (1 or 2), like the web.
-    expect(nav.firstWhere((e) => e.title == 'Point of Sale').children, [
+    expect(desk[3].children, [
+      AppDestination.checkout,
+      AppDestination.invoices,
       AppDestination.returns,
     ]);
-    final workspace = nav.firstWhere((e) => e.title == 'Workspace');
-    expect(workspace.children, [
-      AppDestination.services,
-      AppDestination.treatmentPlans,
-    ]);
-
-    // The basic inventory plan (1): no Inventory section; its page sits
-    // under Point of Sale instead.
-    final basic = AuthUser.fromJson(
-      userJson(
-        permissions: ['inventory.stock.view'],
-        features: {'inventoryManagement': 1},
-      ),
-    );
-    final basicNav = visibleMainNav(basic);
-    expect(basicNav.any((e) => e.title == 'Inventory'), isFalse);
-    expect(basicNav.firstWhere((e) => e.title == 'Point of Sale').children, [
-      AppDestination.returns,
-      AppDestination.posInventory,
-    ]);
-  });
-
-  test('while pages are being built, the menu lists every entry', () {
-    expect(showEveryMenuEntry, isTrue);
-    final c = ProviderContainer();
-    addTearDown(c.dispose);
     expect(
-      [for (final e in c.read(mainNavProvider)) e.title],
-      [
-        'Calendar',
-        'IPD',
-        'Clients',
-        'Point of Sale',
-        'Inventory',
-        'Enquiries',
-        'Workspace',
-        'Labs & Reports',
-      ],
+      [for (final e in visibleOthersNav(GarageRole.admin)) e.title],
+      ['Refer & Earn', 'Settings', 'Help Center'],
     );
     expect(
-      [for (final e in c.read(othersNavProvider)) e.title],
-      ['FurrCrew', 'Settings', 'Help Center'],
+      [for (final e in visibleOthersNav(GarageRole.mechanic)) e.title],
+      ['Help Center'],
     );
   });
 

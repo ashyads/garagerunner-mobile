@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>FurrPartner records where you check in and check out for attendance.</string>
+	<string>GarageRunner records where you check in and check out for attendance.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>FurrPartner uses the camera to take your profile and gallery photos.</string>
+	<string>GarageRunner uses the camera to take your profile and gallery photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>FurrPartner uses your photo library to pick profile and gallery photos.</string>
+	<string>GarageRunner uses your photo library to pick profile and gallery photos.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>FurrPartner</string>
+	<string>GarageRunner</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -21,7 +21,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>FurrPartner</string>
+	<string>GarageRunner</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

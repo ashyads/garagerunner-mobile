@@ -11,10 +11,9 @@ import '../../core/widgets/app_refresh.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/pinned_bar.dart';
 import '../checkout/checkout_widgets.dart' show formatAmount;
-import '../clients/clients_screen.dart' show openClient;
+import '../clients/clients_screen.dart' show openClient, openPetProfile;
 import '../clients/clients_widgets.dart'
     show ClientAvatar, showFormSheet, speciesIcon;
-import '../clients/pet_detail_screen.dart' show PetDetailScreen;
 import '../documents/pdf_viewer_screen.dart' show openPdf;
 import 'invoice_view_screen.dart';
 import 'invoices_api.dart';
@@ -342,10 +341,16 @@ class _PetCard extends ConsumerWidget {
         ? ''
         : '${DateFormat('dd MMM yyyy').format(start)} | ${time.format(start)}'
               '${end == null ? '' : ' - ${time.format(end)}'}';
+    final vehicle = speciesIcon(p.species) != LucideIcons.pawPrint;
     final rows = <(IconData, String)>[
       if (when.isNotEmpty) (LucideIcons.calendar, when),
       if (p.speciesLabel.isNotEmpty) (speciesIcon(p.species), p.speciesLabel),
-      if (p.breed.isNotEmpty) (LucideIcons.dna, p.breed),
+      if (p.breed.isNotEmpty)
+        (
+          // A vehicle's "breed" is its number plate.
+          vehicle ? LucideIcons.rectangleHorizontal : LucideIcons.dna,
+          p.breed,
+        ),
       if (p.sex.isNotEmpty) (LucideIcons.venusAndMars, p.sex),
       if (p.age.isNotEmpty) (LucideIcons.cake, p.age),
     ];
@@ -397,14 +402,7 @@ class _PetCard extends ConsumerWidget {
                       _ProfileLink(
                         onTap: () => p.id == null
                             ? openClient(context, r.clientId!)
-                            : Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => PetDetailScreen(
-                                    clientId: r.clientId!,
-                                    petId: p.id!,
-                                  ),
-                                ),
-                              ),
+                            : openPetProfile(context, r.clientId!, p.id!),
                       ),
                   ],
                 ),
@@ -457,7 +455,12 @@ class _PaymentCard extends StatelessWidget {
         (r.refund ? 'Refunded From' : 'Received In', row.receivedIn),
       if (r.reference.isNotEmpty) ('Transaction Reference', r.reference),
       if (r.pets.isNotEmpty)
-        ('Patients', [for (final p in r.pets) p.name].join(', ')),
+        (
+          r.pets.any((p) => speciesIcon(p.species) != LucideIcons.pawPrint)
+              ? 'Vehicles'
+              : 'Patients',
+          [for (final p in r.pets) p.name].join(', '),
+        ),
       if (row.invoices != '—' && r.allocations.isEmpty)
         ('Invoices', row.invoices),
       if (r.replaces.isNotEmpty) ('Replaces Receipt', '#${r.replaces}'),
@@ -600,7 +603,8 @@ Future<void> openReceiptShare(BuildContext context, ReceiptKey key) =>
             decoration: raisedSurface(radius: 16),
             child: Column(
               children: [
-                for (final (i, c) in ShareChannel.values.indexed) ...[
+                for (final (i, c)
+                    in ref.watch(shareChannelsProvider).indexed) ...[
                   if (i > 0) const Divider(height: 1, color: Tone.hairline),
                   ShareRow(
                     channel: c,

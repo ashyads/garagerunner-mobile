@@ -38,7 +38,7 @@ class PlaceholderScreen extends StatelessWidget {
                   Text(destination.title, style: AppText.emptyTitle),
                   const SizedBox(height: 8),
                   Text(
-                    'This screen is coming next.\nWeb route: /pr${destination.webPath}',
+                    'This screen is being built for the app.\nIt works on the GarageRunner web dashboard.',
                     textAlign: TextAlign.center,
                     style: AppText.emptyBody,
                   ),

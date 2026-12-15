@@ -11,21 +11,21 @@ enum DeviceAccess {
     'camera',
     LucideIcons.camera,
     'Allow camera access',
-    'FurrPartner uses the camera to take profile, gallery and record '
+    'GarageRunner uses the camera to take profile, vehicle and job '
         'photos. You only need to allow this once.',
   ),
   photos(
     'photo library',
     LucideIcons.images,
     'Allow photo access',
-    'FurrPartner uses your photos to add profile, gallery and record '
+    'GarageRunner uses your photos to add profile, vehicle and job '
         'images. You only need to allow this once.',
   ),
   location(
     'location',
     LucideIcons.mapPin,
     'Allow location access',
-    'FurrPartner records where you check in and check out for '
+    'GarageRunner records where you check in and check out for '
         'attendance, only at that moment. You only need to allow this once.',
   );
 
@@ -139,7 +139,7 @@ class DevicePermission {
             const SizedBox(height: 6),
             Text(
               blocked
-                  ? 'Turn on ${access.noun} access for FurrPartner in '
+                  ? 'Turn on ${access.noun} access for GarageRunner in '
                         'Settings to continue.'
                   : access.message,
               textAlign: TextAlign.center,

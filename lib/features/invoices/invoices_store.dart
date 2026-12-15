@@ -8,6 +8,34 @@ import 'invoices_api.dart';
 
 enum InvoicesTab { invoices, receipts }
 
+/// Invoices the app keeps itself (the GarageRunner workshop until its
+/// backend is in): the lists are searched and dated on the phone, and a
+/// draft is discarded through [discard]. Without a seed the server is used.
+class InvoicesSeed {
+  const InvoicesSeed({
+    required this.invoices,
+    required this.receipts,
+    this.discard,
+  });
+
+  final List<InvoiceRow> invoices;
+  final List<ReceiptRow> receipts;
+  final void Function(int invoiceId)? discard;
+}
+
+final invoicesSeedProvider = Provider<InvoicesSeed?>((_) => null);
+
+bool _inRange(DateTime? d, DateTime from, DateTime to) =>
+    d == null ||
+    (!DateTime(d.year, d.month, d.day).isBefore(from) &&
+        !DateTime(d.year, d.month, d.day).isAfter(to));
+
+bool _hits(String q, List<String> fields) {
+  final k = q.toLowerCase().replaceAll(RegExp(r'\s'), '');
+  return k.isEmpty ||
+      fields.join('|').toLowerCase().replaceAll(RegExp(r'\s'), '').contains(k);
+}
+
 /// One tab's list: its own search, dates and pages, like the web keeps
 /// `useInvoicesStore` and `useManagedReceiptsStore` apart.
 class PagedList<T> {
@@ -169,6 +197,50 @@ class InvoicesStore extends Notifier<InvoicesState> {
   }
 
   Future<void> _load(InvoicesTab tab, int page) async {
+    if (ref.read(invoicesSeedProvider) case final seed?) {
+      final i = state.invoices;
+      final r = state.receipts;
+      final rows = [
+        for (final x in seed.invoices)
+          if (_inRange(x.createdAt, i.from, i.to) &&
+              _hits(i.query, [
+                x.number,
+                x.customerName,
+                x.customerPhone,
+                x.petName,
+                x.petBreed,
+              ]))
+            x,
+      ];
+      final receipts = [
+        for (final x in seed.receipts)
+          if (_inRange(x.date, r.from, r.to) &&
+              _hits(r.query, [x.number, x.invoices, x.clientName, x.method]))
+            x,
+      ];
+      state = state.copyWith(
+        offline: false,
+        invoices: i.copyWith(
+          rows: rows,
+          page: 1,
+          lastPage: 1,
+          total: rows.length,
+          loading: false,
+          loadingMore: false,
+          error: () => null,
+        ),
+        receipts: r.copyWith(
+          rows: receipts,
+          page: 1,
+          lastPage: 1,
+          total: receipts.length,
+          loading: false,
+          loadingMore: false,
+          error: () => null,
+        ),
+      );
+      return;
+    }
     final api = ref.read(invoicesApiProvider);
     final ws = ref.read(authStore).user?.workspaceId;
     if (api == null || ws == null) {
@@ -275,6 +347,11 @@ class InvoicesStore extends Notifier<InvoicesState> {
 
   /// "Discard Draft". Returns an error message, or null.
   Future<String?> discardDraft(int invoiceId) async {
+    if (ref.read(invoicesSeedProvider) case final seed?) {
+      seed.discard?.call(invoiceId);
+      await reloadAll();
+      return null;
+    }
     final r = _remote;
     if (r == null) return 'Connect to the internet to discard drafts.';
     try {

@@ -94,6 +94,15 @@ class ClientAvatar extends StatelessWidget {
 }
 
 IconData speciesIcon(String species) => switch (titleName(species)) {
+  // GarageRunner: a vehicle in the pet's place.
+  'Bike' || 'Scooter' => LucideIcons.bike,
+  'Car' ||
+  'Suv' ||
+  'Sedan' ||
+  'Hatchback' ||
+  'Muv' ||
+  'Pickup' ||
+  'Van' => LucideIcons.car,
   'Dog' => LucideIcons.dog,
   'Cat' => LucideIcons.cat,
   'Bird' => LucideIcons.bird,
@@ -144,7 +153,9 @@ class PetChip extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    titleName(name),
+                    speciesIcon(species) == LucideIcons.pawPrint
+                        ? titleName(name)
+                        : name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.xs.copyWith(
@@ -623,6 +634,9 @@ Future<T?> showFormSheet<T>(
   Widget? headerAction,
   bool tall = true,
 
+  /// Pinned under the title, above the scrolling body (a search bar).
+  Widget? pinned,
+
   /// Replaces the Cancel / [primary] bar, for sheets whose buttons change
   /// as they step along (Back / Continue / Confirm).
   Widget Function(BuildContext sheet)? footer,
@@ -729,6 +743,13 @@ Future<T?> showFormSheet<T>(
                     ),
                   ],
                 ),
+                if (pinned != null) ...[
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: pinned,
+                  ),
+                ],
               ],
             ),
           ),

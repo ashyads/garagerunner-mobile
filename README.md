@@ -1,8 +1,11 @@
-# FurrCrew Mobile (furrpartner-mobile)
+# GarageRunner Mobile
 
-Flutter mobile app for FurrCrew partners (groomers, sitters, boarding staff).
-It talks to the same backend as the FurrCrew web portal — same phone + OTP
-sign-in, cookie session, and workspaces.
+Flutter mobile app for GarageRunner: garages, workshops and their staff.
+It mirrors the GarageRunner web dashboard (`garagerunner-dashboard`).
+
+> Being converted from the FurrCrew partner app (`furrpartner-mobile`). Branding
+> is GarageRunner; most screens and the backend are still FurrCrew's until each
+> one is moved over (see `docs/screen-map.md`).
 
 ## Features
 
@@ -67,6 +70,15 @@ flutter run --dart-define=API_BASE_URL=https://api.furrcrew.com
 ```
 
 See `lib/core/api/api_config.dart` for the default (`https://devapi.furrcrew.com`).
+
+## App icon
+
+The launcher icons come from `assets/images/logo_mark.svg`:
+
+```sh
+flutter test tool/icons/render_mark_test.dart   # renders build/logo_mark.png
+python tool/icons/make_icons.py                 # writes Android + iOS sizes
+```
 
 ## Getting started
 

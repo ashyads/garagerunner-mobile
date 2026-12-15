@@ -1,4 +1,4 @@
-import 'package:crew_mobile/core/names.dart';
+import 'package:garagerunner_mobile/core/names.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,11 +1,11 @@
 import 'dart:convert';
 
-import 'package:crew_mobile/core/api/api_client.dart';
-import 'package:crew_mobile/core/storage/local_session.dart';
-import 'package:crew_mobile/core/theme/app_theme.dart';
-import 'package:crew_mobile/features/clients/client_sheets.dart';
-import 'package:crew_mobile/features/clients/clients_store.dart';
-import 'package:crew_mobile/features/clients/pet_actions.dart';
+import 'package:garagerunner_mobile/core/api/api_client.dart';
+import 'package:garagerunner_mobile/core/storage/local_session.dart';
+import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/clients/client_sheets.dart';
+import 'package:garagerunner_mobile/features/clients/clients_store.dart';
+import 'package:garagerunner_mobile/features/clients/pet_actions.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

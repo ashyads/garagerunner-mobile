@@ -5,11 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
-import '../calendar/calendar_screen.dart';
+import '../../garage/customers/customers_screen.dart';
 import '../checkout/checkout_screen.dart';
-import '../clients/clients_screen.dart';
-import '../clients/clients_store.dart';
-import '../home/home_screen.dart';
+import '../../garage/job_cards/job_cards_screen.dart';
+import '../../garage/today/today_screen.dart';
 import 'app_menu_drawer.dart';
 import 'nav_config.dart';
 import 'navigation.dart';
@@ -38,11 +37,6 @@ class AppShell extends ConsumerWidget {
           scaffold!.closeDrawer();
           return;
         }
-        final clients = ref.read(clientsStore);
-        if (tab == 2 && clients.selecting) {
-          ref.read(clientsStore.notifier).clearSelection();
-          return;
-        }
         if (ref.read(shellStore.notifier).confirmExit()) {
           SystemNavigator.pop();
           return;
@@ -67,9 +61,9 @@ class AppShell extends ConsumerWidget {
             index: tab,
             children: [
               for (final (i, page) in const [
-                HomeScreen(),
-                CalendarScreen(),
-                ClientsScreen(),
+                TodayScreen(),
+                JobCardsScreen(),
+                CustomersScreen(),
                 CheckoutScreen(),
               ].indexed)
                 _TabPage(active: i == tab, visit: visit, child: page),

@@ -1,40 +1,38 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Every screen the app can show. Ids match the web routes under `/pr`.
+/// Every screen the app can show. Titles and paths match the GarageRunner
+/// dashboard's sidebar (`garagerunner-dashboard/src/config/navigation.ts`).
 enum AppDestination {
-  home('Home', '/home'),
-  calendar('Calendar', '/dashboard'),
-  ipdWard('Ward', '/ipd/ward'),
-  ipdPatients('All Patients', '/ipd/all-patients'),
-  clients('All Clients', '/customers'),
-  pets('All Pets', '/customers/pets'),
+  today('Today', '/'),
+  jobCards('Job Board', '/job-cards'),
+  appointments('Appointments', '/schedule', comingSoon: true),
+  customers('All Customers', '/customers'),
+  vehicles('All Vehicles', '/vehicles'),
   checkout('Checkout', '/checkout'),
-  invoices('Invoices', '/receipts'),
-  returns('Returns', '/inventory-flow/returns'),
-  posInventory('Inventory', '/inventory'),
-  masterInventory('Master Inventory', '/inventory-flow/master'),
-  inventoryReport('Inventory Report', '/inventory-flow/report'),
-  batchLedger('Batch Ledger', '/inventory-flow/batch-ledger'),
-  suppliers('Suppliers', '/inventory-flow/suppliers'),
-  purchaseOrders('Purchase Orders', '/inventory-flow/purchase-orders'),
-  grn('GRN', '/inventory-flow/grn'),
-  enquiries('Enquiries', '/enquiries'),
-  workspaceDashboard('Dashboard', '/workspace-dashboard'),
-  staff('Staff Management', '/staff-management'),
-  services('Service Management', '/service-management'),
-  treatmentPlans('Treatment Plans', '/treatment-plans'),
+  invoices('Invoices', '/billing'),
+  returns('Returns', '/returns'),
+  payments('Payments', '/payments'),
+  masterInventory('Master Inventory', '/inventory'),
+  inventoryReport('Inventory Report', '/inventory/batch-ledger'),
+  batchLedger('Batch Ledger', '/inventory/batch-ledger'),
+  suppliers('Suppliers', '/inventory/suppliers'),
+  purchaseOrders('Purchase Orders', '/inventory/purchase-orders'),
+  grn('GRN', '/inventory/grn'),
   reports('Reports', '/reports'),
-  labRequests('Lab Requests', '/labs-reports/requests'),
-  reportTemplates('Report Templates', '/labs-reports'),
-  furrcrew('FurrCrew', '/furrcrew'),
+  staff('Staff Management', '/settings/users'),
+  services('Service Management', '/services'),
+  refer('Refer & Earn', '/refer'),
   settings('Settings', '/settings'),
-  helpCenter('Help Center', '/help-center'),
+  helpCenter('Help Center', '/help'),
   notifications('Notifications', '/notifications');
 
-  const AppDestination(this.title, this.webPath);
+  const AppDestination(this.title, this.webPath, {this.comingSoon = false});
   final String title;
   final String webPath;
+
+  /// Not built on the web either: shown greyed out with a "Soon" tag.
+  final bool comingSoon;
 }
 
 /// Icon for a nav entry: a Lucide glyph or a tinted SVG asset.
@@ -61,23 +59,22 @@ class NavEntry {
   bool get hasDropdown => children.isNotEmpty;
 }
 
-/// Sidebar sections, in the order of `components/app/AppSidebar.tsx`.
-/// `nav_access.dart` filters it by permission and plan.
+/// Sidebar sections, in the order of the dashboard's `NAV_SECTIONS`.
 const mainNav = <NavEntry>[
   NavEntry(
-    title: 'Calendar',
-    icon: NavIcon.lucide(LucideIcons.calendar),
-    destination: AppDestination.calendar,
+    title: 'Today',
+    icon: NavIcon.lucide(LucideIcons.layoutDashboard),
+    destination: AppDestination.today,
   ),
   NavEntry(
-    title: 'IPD',
-    icon: NavIcon.lucide(LucideIcons.hospital),
-    children: [AppDestination.ipdWard, AppDestination.ipdPatients],
+    title: 'Workshop',
+    icon: NavIcon.lucide(LucideIcons.wrench),
+    children: [AppDestination.jobCards, AppDestination.appointments],
   ),
   NavEntry(
-    title: 'Clients',
+    title: 'Customers',
     icon: NavIcon.lucide(LucideIcons.users),
-    children: [AppDestination.clients, AppDestination.pets],
+    children: [AppDestination.customers, AppDestination.vehicles],
   ),
   NavEntry(
     title: 'Point of Sale',
@@ -86,9 +83,7 @@ const mainNav = <NavEntry>[
       AppDestination.checkout,
       AppDestination.invoices,
       AppDestination.returns,
-      // The simple inventory; with full inventory management it moves to
-      // its own Inventory section below.
-      AppDestination.posInventory,
+      AppDestination.payments,
     ],
   ),
   NavEntry(
@@ -104,33 +99,22 @@ const mainNav = <NavEntry>[
     ],
   ),
   NavEntry(
-    title: 'Enquiries',
-    icon: NavIcon.svg('assets/icons/enquiry.svg'),
-    destination: AppDestination.enquiries,
-  ),
-  NavEntry(
     title: 'Workspace',
     icon: NavIcon.lucide(LucideIcons.building2),
     children: [
-      AppDestination.workspaceDashboard,
+      AppDestination.reports,
       AppDestination.staff,
       AppDestination.services,
-      AppDestination.treatmentPlans,
-      AppDestination.reports,
     ],
-  ),
-  NavEntry(
-    title: 'Labs & Reports',
-    icon: NavIcon.svg('assets/icons/labs.svg'),
-    children: [AppDestination.labRequests, AppDestination.reportTemplates],
   ),
 ];
 
+/// Pinned to the bottom of the menu (`NAV_FOOTER`).
 const othersNav = <NavEntry>[
   NavEntry(
-    title: 'FurrCrew',
-    icon: NavIcon.lucide(LucideIcons.users),
-    destination: AppDestination.furrcrew,
+    title: 'Refer & Earn',
+    icon: NavIcon.lucide(LucideIcons.gift),
+    destination: AppDestination.refer,
   ),
   NavEntry(
     title: 'Settings',
@@ -154,9 +138,9 @@ class BottomTab {
 }
 
 const bottomTabs = <BottomTab>[
-  BottomTab('Home', LucideIcons.house, AppDestination.home),
-  BottomTab('Calendar', LucideIcons.calendar, AppDestination.calendar),
-  BottomTab('Clients', LucideIcons.users, AppDestination.clients),
+  BottomTab('Today', LucideIcons.layoutDashboard, AppDestination.today),
+  BottomTab('Job Board', LucideIcons.clipboardList, AppDestination.jobCards),
+  BottomTab('Customers', LucideIcons.users, AppDestination.customers),
   BottomTab('Checkout', LucideIcons.shoppingCart, AppDestination.checkout),
-  BottomTab('Menu', LucideIcons.layoutGrid, null),
+  BottomTab('Menu', LucideIcons.menu, null),
 ];

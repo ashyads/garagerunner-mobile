@@ -1,3 +1,18 @@
+import 'features/checkout/checkout_store.dart' show checkoutSeedProvider;
+import 'features/invoices/invoice_view_store.dart' show invoiceViewSeedProvider;
+import 'features/invoices/invoices_store.dart' show invoicesSeedProvider;
+import 'features/clients/clients_screen.dart' show profileLinksProvider;
+import 'features/documents/pdf_store.dart'
+    show httpPdfDownloader, pdfDownloaderProvider;
+import 'features/invoices/receipt_view_store.dart'
+    show ShareChannel, receiptViewSeedProvider, shareChannelsProvider;
+import 'garage/customers/customer_detail_screen.dart' show openCustomer;
+import 'features/returns/returns_api.dart' show returnsApiProvider;
+import 'garage/invoices/garage_pdf.dart' show garagePdfDownloader;
+import 'garage/returns/garage_returns.dart' show garageReturnsApi;
+import 'garage/vehicles/vehicle_detail_screen.dart' show openVehicle;
+import 'garage/invoices/garage_invoices.dart';
+import 'garage/checkout/garage_checkout.dart' show garageCheckoutSeed;
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +29,7 @@ import 'core/theme/app_theme.dart';
 import 'features/auth/auth_store.dart';
 import 'features/auth/login_screen.dart';
 import 'features/shell/app_shell.dart';
+import 'garage/data/garage_data.dart';
 import 'core/widgets/status_bar.dart';
 
 Future<void> main() async {
@@ -28,6 +44,7 @@ Future<void> main() async {
   // relaunch opens on Home without flashing the login screen.
   final prefs = await SharedPreferences.getInstance();
   final version = await AppVersion.load();
+  final garage = await GarageData.load();
   // The API session is cookie-based, like the web; keep the cookies
   // across launches in the app's private storage.
   final support = await getApplicationSupportDirectory();
@@ -41,20 +58,52 @@ Future<void> main() async {
         prefsProvider.overrideWithValue(prefs),
         appVersionProvider.overrideWithValue(version),
         apiClientProvider.overrideWithValue(api),
+        garageDataProvider.overrideWithValue(garage),
+        // Checkout runs on the workshop's own records.
+        // Invoices too, until the GarageRunner backend is in.
+        // Invoice and receipt PDFs are made on the phone.
+        pdfDownloaderProvider.overrideWith(
+          (ref) => garagePdfDownloader(ref, httpPdfDownloader()),
+        ),
+        // Customer and vehicle links open GarageRunner's own pages.
+        profileLinksProvider.overrideWithValue((
+          client: openCustomer,
+          pet: (context, _, vehicleId) => openVehicle(context, vehicleId),
+        )),
+        // Customers have no GarageRunner app to send to.
+        shareChannelsProvider.overrideWithValue(const [
+          ShareChannel.sms,
+          ShareChannel.email,
+          ShareChannel.whatsApp,
+        ]),
+        // Returns run on the workshop's records too.
+        returnsApiProvider.overrideWith((ref) => ref.watch(garageReturnsApi)),
+        invoicesSeedProvider.overrideWith(
+          (ref) => ref.watch(garageInvoicesSeed),
+        ),
+        invoiceViewSeedProvider.overrideWith(
+          (ref) => ref.watch(garageInvoiceViewSeed),
+        ),
+        receiptViewSeedProvider.overrideWith(
+          (ref) => ref.watch(garageReceiptViewSeed),
+        ),
+        checkoutSeedProvider.overrideWith(
+          (ref) => ref.watch(garageCheckoutSeed),
+        ),
       ],
-      child: const CrewApp(),
+      child: const GarageRunnerApp(),
     ),
   );
 }
 
-class CrewApp extends ConsumerWidget {
-  const CrewApp({super.key});
+class GarageRunnerApp extends ConsumerWidget {
+  const GarageRunnerApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final signedIn = ref.watch(authStore.select((s) => s.signedIn));
     return MaterialApp(
-      title: 'FurrPartner',
+      title: 'GarageRunner',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       // Default: dark status-bar icons on the white screens.

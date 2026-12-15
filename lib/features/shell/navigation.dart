@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../clients/pets_screen.dart';
-import '../invoices/invoices_screen.dart';
+import '../../garage/vehicles/vehicles_screen.dart';
+import '../invoices/invoices_screen.dart' show InvoicesScreen;
+import '../returns/returns_screen.dart' show ReturnsScreen;
+import '../../garage/payments/payments_screen.dart' show PaymentsScreen;
+import '../../garage/inventory/batch_ledger_screen.dart' show BatchLedgerScreen;
+import '../../garage/inventory/inventory_screen.dart' show InventoryScreen;
+import '../../garage/inventory/suppliers_screen.dart' show SuppliersScreen;
 import '../placeholder/placeholder_screen.dart';
-import '../returns/returns_screen.dart';
-import '../settings/settings_screen.dart';
 import 'nav_config.dart';
 import 'shell_store.dart';
 
@@ -20,6 +23,14 @@ void openDestination(
   WidgetRef ref,
   AppDestination destination,
 ) {
+  if (destination.comingSoon) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('${destination.title} is coming soon')),
+      );
+    return;
+  }
   final store = ref.read(shellStore.notifier);
   final scaffold = shellScaffoldKey.currentState;
   if (scaffold?.isDrawerOpen ?? false) {
@@ -36,17 +47,22 @@ void openDestination(
     store.selectTab(tab);
     return;
   }
-  final nav = Navigator.of(context, rootNavigator: true);
-  if (destination == AppDestination.invoices) {
-    nav.push(invoicesRoute());
-    return;
-  }
-  nav.push(
+  Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       builder: (_) => switch (destination) {
-        AppDestination.settings => const SettingsScreen(),
-        AppDestination.pets => const PetsScreen(),
+        AppDestination.vehicles => const Scaffold(
+          body: VehiclesScreen(pushed: true),
+        ),
+        AppDestination.invoices => const InvoicesScreen(pushed: true),
         AppDestination.returns => const ReturnsScreen(),
+        AppDestination.payments => const PaymentsScreen(pushed: true),
+        AppDestination.masterInventory => const InventoryScreen(pushed: true),
+        AppDestination.batchLedger => const BatchLedgerScreen(pushed: true),
+        AppDestination.suppliers => const SuppliersScreen(pushed: true),
+        AppDestination.inventoryReport => const BatchLedgerScreen(
+          pushed: true,
+          title: 'Inventory Report',
+        ),
         _ => PlaceholderScreen(destination: destination, pushed: true),
       },
     ),

@@ -458,6 +458,11 @@ InvoicePayment _payment(int id, Map<String, dynamic> p) {
 
 // ── Store ────────────────────────────────────────────────
 
+/// Invoices the app keeps itself, by id (see `InvoicesSeed`).
+final invoiceViewSeedProvider = Provider<InvoiceView? Function(int id)?>(
+  (_) => null,
+);
+
 class InvoiceViewState {
   const InvoiceViewState({
     this.loading = true,
@@ -522,6 +527,16 @@ class InvoiceViewStore extends Notifier<InvoiceViewState> {
       _loading ??= _load().whenComplete(() => _loading = null);
 
   Future<void> _load() async {
+    if (ref.read(invoiceViewSeedProvider) case final seed?) {
+      final inv = seed(invoiceId);
+      state = InvoiceViewState(
+        loading: false,
+        invoice: inv,
+        ledgers: inv?.entities ?? const [],
+        error: inv == null ? 'This invoice is no longer on file.' : null,
+      );
+      return;
+    }
     final r = _remote;
     if (r == null) {
       state = const InvoiceViewState(
@@ -583,6 +598,11 @@ class InvoiceViewStore extends Notifier<InvoiceViewState> {
     bool invoice = true,
     bool rx = false,
   }) async {
+    // Kept on the phone: recorded as sent until the backend sends it.
+    if (ref.read(invoiceViewSeedProvider) != null) {
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      return null;
+    }
     final r = _remote;
     if (r == null) return 'Connect to the internet to share this invoice.';
     try {

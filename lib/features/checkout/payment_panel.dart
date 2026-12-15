@@ -270,7 +270,7 @@ class PaymentCommandCenter extends ConsumerWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        'Select a pet to generate the invoice.',
+                        'Select the vehicle to generate the invoice.',
                         textAlign: TextAlign.center,
                         style: AppText.xs.copyWith(color: AppColors.amber600),
                       ),
@@ -280,7 +280,7 @@ class PaymentCommandCenter extends ConsumerWidget {
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
                         'More was paid than the new total. You will choose '
-                        'a refund or client advance on update.',
+                        'a refund or customer advance on update.',
                         textAlign: TextAlign.center,
                         style: AppText.xs.copyWith(color: AppColors.amber600),
                       ),
@@ -383,6 +383,25 @@ Future<void> generateInvoice(
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(err)));
+    return;
+  }
+  // On the app's own records: say so and start a fresh bill.
+  if (ref.read(checkoutSeedProvider) != null) {
+    final no = ref.read(checkoutStore.notifier).lastInvoiceNo;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            draft
+                ? '${no ?? 'Bill'} saved as draft'
+                : 'Invoice ${no ?? ''} generated'.replaceAll('  ', ' '),
+          ),
+        ),
+      );
+    // The new invoice tops the Invoices list, as on the web.
+    ref.invalidate(invoicesStore);
+    if (context.mounted) returnToInvoices(context);
     return;
   }
   // The visit is now checked out; the new invoice tops the list.
@@ -627,7 +646,7 @@ class _OverallDue extends ConsumerWidget {
           onChanged: (v) => showWarning(context, store.setOverallDue(v)),
         ),
         if (!s.hasClient)
-          const _Hint('Select a client to leave part of the bill as due.'),
+          const _Hint('Select a customer to leave part of the bill as due.'),
         if (multi) ...[
           const SizedBox(height: 8),
           BoxButton(
@@ -1839,10 +1858,10 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
             padding: const EdgeInsets.all(22),
             child: _TotalHeader(
               icon: LucideIcons.building2,
-              title: 'Clinic Dispense',
+              title: 'Workshop Use',
               caption: 'INVENTORY VALUE',
               amount: total,
-              note: 'Internal use — no client invoice',
+              note: 'Internal use — no customer invoice',
             ),
           ),
           Padding(
@@ -1863,7 +1882,7 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
                 row('Sub total', net),
                 row('GST (informational)', total - net),
                 const Divider(height: 16, color: AppColors.slate200),
-                row('Total dispense value', total, bold: true),
+                row('Total usage value', total, bold: true),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -1874,7 +1893,7 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
                   ),
                   child: Text(
                     'This record is for internal stock and accounting only. '
-                    'No client invoice or payment will be created.',
+                    'No customer invoice or payment will be created.',
                     style: AppText.xs.copyWith(
                       height: 1.6,
                       color: AppColors.slate500,
@@ -1895,7 +1914,7 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: AppButton.positive(
-                        label: 'Record Dispense',
+                        label: 'Record Usage',
                         icon: LucideIcons.fileInput,
                         expand: true,
                         onPressed: s.generating || s.items.isEmpty
@@ -1918,6 +1937,6 @@ Future<void> recordDispense(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
   await ref.read(checkoutStore.notifier).recordDispense();
   messenger.showSnackBar(
-    const SnackBar(content: Text('Clinic dispense recorded successfully')),
+    const SnackBar(content: Text('Workshop use recorded')),
   );
 }

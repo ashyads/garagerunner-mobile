@@ -1,5 +1,5 @@
-import 'package:crew_mobile/features/clients/clients_api.dart';
-import 'package:crew_mobile/features/clients/pet_actions.dart';
+import 'package:garagerunner_mobile/features/clients/clients_api.dart';
+import 'package:garagerunner_mobile/features/clients/pet_actions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
