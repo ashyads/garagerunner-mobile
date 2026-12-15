@@ -2,6 +2,7 @@
 
 Usage (needs Pillow):
     python tool/icons/make_icons.py mobile .          # Android + iOS icons
+    python tool/icons/make_icons.py splash .          # launch screen marks
     python tool/icons/make_icons.py web <out dir>     # favicon, touch icons
 
 Geometry is in the canvas's 120-unit box: arc centre (60, 60), radius 36,
@@ -98,6 +99,27 @@ def mobile(root: Path):
         opaque(app_icon(round(side), rounded=0)).save(ios / img['filename'])
 
 
+def splash_mark(px):
+    """The white-and-amber mark alone, for the brand-blue launch screen."""
+    return draw_mark(px, tile=None, rounded=0, arc_col=WHITE,
+                     needle_col=AMBER)
+
+
+def splash(root: Path):
+    # Android (before 12): a 120 dp mark centred on the blue window.
+    res = root / 'android/app/src/main/res'
+    dens = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
+    for name, k in dens.items():
+        d = res / f'drawable-{name}'
+        d.mkdir(exist_ok=True)
+        splash_mark(round(120 * k)).save(d / 'splash_mark.png')
+    # iOS: the same mark at 120 pt.
+    ios = root / 'ios/Runner/Assets.xcassets/LaunchImage.imageset'
+    for name, k in (('LaunchImage.png', 1), ('LaunchImage@2x.png', 2),
+                    ('LaunchImage@3x.png', 3)):
+        splash_mark(120 * k).save(ios / name)
+
+
 def web(out: Path):
     out.mkdir(parents=True, exist_ok=True)
     full = opaque(app_icon(180, rounded=0))
@@ -113,5 +135,5 @@ def web(out: Path):
 
 if __name__ == '__main__':
     what, path = sys.argv[1], Path(sys.argv[2])
-    {'mobile': mobile, 'web': web}[what](path)
+    {'mobile': mobile, 'splash': splash, 'web': web}[what](path)
     print('wrote', what, path)
