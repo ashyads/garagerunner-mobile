@@ -79,6 +79,19 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, '');
     await tester.pumpAndSettle();
+
+    // Scrolled to the FAQs, the categories are still on screen at the top.
+    await _scrollTo(tester, find.text('Can I customize invoices?'));
+    expect(find.text('Video Tutorials').hitTestable(), findsNothing);
+    expect(find.text('Features').hitTestable(), findsOneWidget);
+
+    // Switching category from down there brings its first article up.
+    await tester.tap(find.text('Features'));
+    await tester.pumpAndSettle();
+    expect(find.text('Service Scheduling').hitTestable(), findsNothing);
+    expect(find.text('Service scheduling').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Getting Started').first);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Contact Support'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Contact Support'));

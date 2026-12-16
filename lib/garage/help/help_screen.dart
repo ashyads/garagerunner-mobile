@@ -101,6 +101,33 @@ class _HelpState extends State<HelpScreen> {
 
   void _soon(String what) => toast(context, '$what is coming soon');
 
+  final _scroll = ScrollController();
+  final _topKey = GlobalKey();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Picking a category while scrolled down (say, in the FAQs) takes you to
+  /// the top of that category, just under the pinned strip.
+  void _pick(String id) {
+    setState(() => _category = id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final top = _topKey.currentContext?.size?.height;
+      if (top == null || !_scroll.hasClients) return;
+      // The strip pins once the search and quick actions have scrolled away.
+      final pinsAt = 14 + top;
+      if (_scroll.offset <= pinsAt) return;
+      _scroll.animateTo(
+        pinsAt.clamp(0, _scroll.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final q = _query.trim().toLowerCase();
@@ -131,105 +158,119 @@ class _HelpState extends State<HelpScreen> {
           Expanded(
             child: AppRefresh(
               onRefresh: mockRefresh,
-              child: ListView(
+              child: CustomScrollView(
+                controller: _scroll,
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  14,
-                  16,
-                  32 +
-                      (widget.pushed
-                          ? MediaQuery.paddingOf(context).bottom
-                          : 0),
-                ),
-                children: [
-                  AppSearchField(
-                    hint: 'Search for help articles, tutorials, and more...',
-                    onChanged: (v) => setState(() => _query = v),
-                  ),
-                  gap,
-                  if (!searching) ...[
-                    _quick(),
-                    gap,
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        key: _topKey,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final (id, label, icon) in _categories)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChipX(
-                                label: label,
-                                icon: icon,
-                                selected: _category == id,
-                                onTap: () => setState(() => _category = id),
-                              ),
-                            ),
+                          AppSearchField(
+                            hint:
+                                'Search for help articles, tutorials, and more...',
+                            onChanged: (v) => setState(() => _query = v),
+                          ),
+                          gap,
+                          if (!searching) _quick(),
                         ],
                       ),
                     ),
-                    gap,
-                  ],
-                  if (!searching && _category == 'contact')
-                    ..._contact()
-                  else ...[
-                    SectionCard(
-                      title: searching
-                          ? 'Articles'
-                          : _categories.firstWhere((c) => c.$1 == _category).$2,
-                      child: articles.isEmpty
-                          ? EmptyNote(
-                              icon: LucideIcons.fileText,
-                              text: 'No articles match "${_query.trim()}"',
-                            )
-                          : Column(
-                              children: [
-                                for (final (i, a) in articles.indexed) ...[
-                                  if (i > 0) const SizedBox(height: 10),
-                                  _articleRow(a),
-                                ],
-                              ],
-                            ),
+                  ),
+                  // The categories stay pinned under the header once they
+                  // reach the top, so they're one tap away further down.
+                  if (!searching)
+                    SliverPersistentHeader(
+                      pinned: true,
+                      delegate: _CategoryBar(
+                        selected: _category,
+                        onSelect: _pick,
+                      ),
                     ),
-                    gap,
-                    SectionCard(
-                      title: 'Frequently Asked Questions',
-                      child: faqs.isEmpty
-                          ? EmptyNote(
-                              icon: LucideIcons.circleHelp,
-                              text: 'No questions match "${_query.trim()}"',
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final (i, (question, answer))
-                                    in faqs.indexed) ...[
-                                  if (i > 0)
-                                    const Divider(
-                                      height: 28,
-                                      color: Tone.hairline,
-                                    ),
-                                  Text(
-                                    question,
-                                    style: AppText.sm.copyWith(
-                                      color: Tone.ink,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    answer,
-                                    style: AppText.sm.copyWith(
-                                      color: Tone.muted,
-                                      height: 1.45,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      searching ? 0 : 4,
+                      16,
+                      32 +
+                          (widget.pushed
+                              ? MediaQuery.paddingOf(context).bottom
+                              : 0),
                     ),
-                  ],
+                    sliver: SliverList.list(
+                      children: [
+                        if (!searching && _category == 'contact')
+                          ..._contact()
+                        else ...[
+                          SectionCard(
+                            title: searching
+                                ? 'Articles'
+                                : _categories
+                                      .firstWhere((c) => c.$1 == _category)
+                                      .$2,
+                            child: articles.isEmpty
+                                ? EmptyNote(
+                                    icon: LucideIcons.fileText,
+                                    text:
+                                        'No articles match "${_query.trim()}"',
+                                  )
+                                : Column(
+                                    children: [
+                                      for (final (i, a)
+                                          in articles.indexed) ...[
+                                        if (i > 0) const SizedBox(height: 10),
+                                        _articleRow(a),
+                                      ],
+                                    ],
+                                  ),
+                          ),
+                          gap,
+                          SectionCard(
+                            title: 'Frequently Asked Questions',
+                            child: faqs.isEmpty
+                                ? EmptyNote(
+                                    icon: LucideIcons.circleHelp,
+                                    text:
+                                        'No questions match "${_query.trim()}"',
+                                  )
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final (i, (question, answer))
+                                          in faqs.indexed) ...[
+                                        if (i > 0)
+                                          const Divider(
+                                            height: 28,
+                                            color: Tone.hairline,
+                                          ),
+                                        Text(
+                                          question,
+                                          style: AppText.sm.copyWith(
+                                            color: Tone.ink,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          answer,
+                                          style: AppText.sm.copyWith(
+                                            color: Tone.muted,
+                                            height: 1.45,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -479,4 +520,58 @@ class _HelpState extends State<HelpScreen> {
       ),
     ];
   }
+}
+
+/// The category chips, pinned below the header while the page scrolls.
+class _CategoryBar extends SliverPersistentHeaderDelegate {
+  const _CategoryBar({required this.selected, required this.onSelect});
+
+  final String selected;
+  final ValueChanged<String> onSelect;
+
+  static const _height = 64.0;
+
+  @override
+  double get minExtent => _height;
+
+  @override
+  double get maxExtent => _height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: Tone.canvas,
+          boxShadow: overlaps
+              ? const [
+                  BoxShadow(
+                    color: Color(0x14000000),
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          child: Row(
+            children: [
+              for (final (id, label, icon) in _categories)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChipX(
+                    label: label,
+                    icon: icon,
+                    selected: selected == id,
+                    onTap: () => onSelect(id),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+
+  @override
+  bool shouldRebuild(_CategoryBar old) => old.selected != selected;
 }
