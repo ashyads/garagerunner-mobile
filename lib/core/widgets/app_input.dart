@@ -27,6 +27,8 @@ class AppInput extends StatelessWidget {
     this.numeric = false,
     this.controller,
     this.inputFormatters,
+    this.obscure = false,
+    this.suffix,
   });
 
   final String label;
@@ -49,6 +51,12 @@ class AppInput extends StatelessWidget {
   /// follows the form). Leave [initialValue] null with it.
   final TextEditingController? controller;
 
+  /// Hides what is typed (passwords).
+  final bool obscure;
+
+  /// Shown at the end of the box (e.g. a show-password eye).
+  final Widget? suffix;
+
   /// Extra filters on what is typed (ignored when [numeric]).
   final List<TextInputFormatter>? inputFormatters;
 
@@ -64,8 +72,9 @@ class AppInput extends StatelessWidget {
           initialValue: controller == null ? initialValue : null,
           onChanged: onChanged,
           enabled: enabled,
-          maxLines: maxLines,
-          minLines: maxLines > 1 ? 3 : 1,
+          obscureText: obscure,
+          maxLines: obscure ? 1 : maxLines,
+          minLines: maxLines > 1 && !obscure ? 3 : 1,
           maxLength: maxLength,
           keyboardType: numeric
               ? const TextInputType.numberWithOptions(decimal: true)
@@ -78,6 +87,7 @@ class AppInput extends StatelessWidget {
             hintText: hint,
             hintStyle: AppText.sm.copyWith(color: AppColors.gray500),
             prefixText: prefixText,
+            suffixIcon: suffix,
             errorText: error,
             counterText: '',
             contentPadding: const EdgeInsets.symmetric(

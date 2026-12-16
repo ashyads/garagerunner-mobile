@@ -11,8 +11,12 @@ import '../../garage/inventory/grns_screen.dart' show GrnsScreen;
 import '../../garage/inventory/purchase_orders_screen.dart'
     show PurchaseOrdersScreen;
 import '../../garage/inventory/suppliers_screen.dart' show SuppliersScreen;
+import '../../garage/help/help_screen.dart' show HelpScreen;
+import '../../garage/refer/refer_screen.dart' show ReferScreen;
 import '../../garage/reports/reports_screen.dart' show ReportsScreen;
 import '../../garage/services/services_screen.dart' show ServicesScreen;
+import '../../garage/settings/garage_settings_home.dart'
+    show GarageSettingsHome;
 import '../../garage/staff/staff_screen.dart' show StaffScreen;
 import '../placeholder/placeholder_screen.dart';
 import 'nav_config.dart';
@@ -76,6 +80,9 @@ void openDestination(
         AppDestination.reports => const ReportsScreen(pushed: true),
         AppDestination.staff => const StaffScreen(pushed: true),
         AppDestination.services => const ServicesScreen(pushed: true),
+        AppDestination.settings => const GarageSettingsHome(pushed: true),
+        AppDestination.refer => const ReferScreen(pushed: true),
+        AppDestination.helpCenter => const HelpScreen(pushed: true),
         _ => PlaceholderScreen(destination: destination, pushed: true),
       },
     ),

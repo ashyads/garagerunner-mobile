@@ -13,13 +13,13 @@ import '../../features/clients/clients_widgets.dart';
 import '../../features/documents/pdf_store.dart';
 import '../../features/documents/pdf_viewer_screen.dart';
 import '../../features/invoices/invoice_view_screen.dart' show openInvoiceView;
-import '../data/garage_data.dart';
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
 import '../invoices/garage_invoices.dart';
 import '../invoices/garage_pdf.dart';
 import '../widgets/garage_widgets.dart';
 import 'garage_payments.dart';
+import '../settings/business_data.dart' show garageFirmProvider;
 
 /// Payments' sheets (`PaymentDrawers.tsx`): Record Payment (money in
 /// against unpaid bills, the rest kept as an advance), Take Advance,
@@ -719,7 +719,7 @@ class _AdvanceForm extends ChangeNotifier {
 Future<void> openTakeAdvance(BuildContext context, WidgetRef ref) async {
   final f = _AdvanceForm();
   final nav = Navigator.of(context);
-  final firm = GarageFirm.of(ref.read(garageDataProvider));
+  final firm = ref.read(garageFirmProvider);
   final done = await showFormSheet<String>(
     context,
     title: 'Take Advance',
@@ -976,7 +976,7 @@ void openMoneyReceipt(
       row ??
       ref.read(moneyRowsProvider).where((x) => x.no == receiptNo).firstOrNull;
   if (r == null) return;
-  final firm = GarageFirm.of(ref.read(garageDataProvider));
+  final firm = ref.read(garageFirmProvider);
   final ledger = firm.ledger(r.ledger);
   final out = r.kind == MoneyKind.refund;
   final details = <(String, String, VoidCallback?)>[
@@ -1155,7 +1155,7 @@ Future<void> sendOnWhatsApp(
 /// The dues reminder (`remind`): what is pending, bill by bill, and a UPI
 /// link to pay.
 String duesReminder(CustomerDue d, WidgetRef ref) {
-  final firm = GarageFirm.of(ref.read(garageDataProvider));
+  final firm = ref.read(garageFirmProvider);
   final ledger = firm.ledger(1);
   final upi = ledger.bank['upi'] ?? '';
   final bills = d.bills.map((b) => b.bill.no).join(', ');

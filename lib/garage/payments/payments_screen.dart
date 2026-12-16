@@ -22,6 +22,7 @@ import '../invoices/garage_pdf.dart';
 import '../widgets/garage_widgets.dart';
 import 'garage_payments.dart';
 import 'payment_sheets.dart';
+import '../settings/business_data.dart' show garageFirmProvider;
 
 /// Payments (the dashboard's `/payments`, mobile view): one place for the
 /// money. Received lists every payment, advance and refund; Dues shows who
@@ -134,7 +135,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
     final book = ref.watch(paymentsStore);
     final bills = ref.watch(garageBillsProvider);
     final people = ref.watch(customersStore);
-    final firm = GarageFirm.of(ref.watch(garageDataProvider));
+    final firm = ref.watch(garageFirmProvider);
     final dues = customerDues(bills, book, people);
 
     final todayT = totalsByMode(
@@ -1476,7 +1477,7 @@ class _CashClosingState extends ConsumerState<_CashClosing> {
   Widget build(BuildContext context) {
     final rows = ref.watch(moneyRowsProvider);
     final book = ref.watch(paymentsStore);
-    final firm = GarageFirm.of(ref.watch(garageDataProvider));
+    final firm = ref.watch(garageFirmProvider);
     final day = cashDay(_day, rows, book);
     final dayRows = [
       for (final r in rows)

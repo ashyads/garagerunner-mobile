@@ -8,6 +8,7 @@ import '../../core/widgets/brand_logo.dart';
 import '../../core/widgets/common.dart';
 import '../auth/auth_store.dart';
 import '../../garage/data/garage_data.dart';
+import '../../garage/settings/business_data.dart' show garageProfileProvider;
 import '../../garage/customers/customers_screen.dart';
 import '../../garage/job_cards/job_card_form.dart';
 import 'nav_access.dart';
@@ -180,7 +181,7 @@ class _WorkspaceCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final garage = ref.watch(garageDataProvider).garage;
+    final garage = ref.watch(garageProfileProvider);
     final user = ref.watch(garageUserProvider);
     final white70 = Colors.white.withValues(alpha: 0.72);
     return Container(

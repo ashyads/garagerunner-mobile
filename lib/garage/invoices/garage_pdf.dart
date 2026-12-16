@@ -13,6 +13,7 @@ import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import '../../features/documents/pdf_store.dart';
 import '../../features/invoices/invoices_api.dart' show ReceiptRow;
 import '../data/garage_data.dart';
+import '../settings/business_data.dart' show garageFirmProvider;
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
 import '../inventory/inventory_data.dart' show fmtIsoDay;
@@ -40,7 +41,7 @@ PdfDownloader garagePdfDownloader(Ref ref, PdfDownloader fallback) =>
         final no = uri.pathSegments.firstOrNull ?? '';
         final d = ref.read(estimatesStore)[no];
         if (d == null) return const [];
-        return estimatePdf(d, GarageFirm.of(ref.read(garageDataProvider)));
+        return estimatePdf(d, ref.read(garageFirmProvider));
       }
       if (uri.host == 'money') {
         final key = uri.pathSegments.firstOrNull ?? '';
@@ -51,7 +52,7 @@ PdfDownloader garagePdfDownloader(Ref ref, PdfDownloader fallback) =>
         if (row == null) return const [];
         return moneyReceiptPdf(
           row,
-          GarageFirm.of(ref.read(garageDataProvider)),
+          ref.read(garageFirmProvider),
           ref.read(garageBillsProvider),
         );
       }
@@ -59,7 +60,7 @@ PdfDownloader garagePdfDownloader(Ref ref, PdfDownloader fallback) =>
         uri.pathSegments.isEmpty ? '' : uri.pathSegments.first,
       );
       if (id == null) return const [];
-      final firm = GarageFirm.of(ref.read(garageDataProvider));
+      final firm = ref.read(garageFirmProvider);
       if (const {'po', 'grn', 'grn-labels'}.contains(uri.host)) {
         final proc = ref.read(procurementProvider);
         if (uri.host == 'po') {
@@ -125,8 +126,11 @@ class GarageFirm {
   });
 
   /// From `business` in the sample data (the dashboard's Business page).
-  factory GarageFirm.of(GarageData data) {
-    final biz = (data.raw['business'] as Map?) ?? const {};
+  factory GarageFirm.of(GarageData data) =>
+      GarageFirm.fromBusiness((data.raw['business'] as Map?) ?? const {});
+
+  /// From the business settings as they stand now (Garage Settings).
+  factory GarageFirm.fromBusiness(Map biz) {
     final garage = (biz['GARAGE'] as Map?) ?? const {};
     List<String> lines(Object? a) {
       if (a is! Map) return const [];

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/garage_data.dart';
+import '../settings/business_data.dart' show businessStore;
 
 /// The workshop's rate card, as the dashboard's `CATALOG`: labour lines
 /// (and the old part rows the sample keeps beside them). Service
@@ -68,8 +69,7 @@ final serviceOptionsProvider =
         List<({String slot, String name, bool gst})> entities,
       })
     >((ref) {
-      final biz =
-          ref.watch(garageDataProvider).raw['business'] as Map? ?? const {};
+      final biz = ref.watch(businessStore);
       return (
         categories: _strs(biz['SERVICE_CATEGORIES']),
         durations: _strs(biz['DURATIONS']),
