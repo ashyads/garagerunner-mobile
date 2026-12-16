@@ -44,10 +44,12 @@ class SessionStore extends Notifier<Session> {
   @override
   Session build() {
     final auth = ref.watch(authStore);
-    // Widget tests run without an API client: show the demo account.
+    // Without a backend (and in widget tests): the sample account.
     final AuthUser? user =
         auth.user ??
-        (ref.watch(apiClientProvider) == null ? DemoAuthApi.user : null);
+        (ref.watch(apiClientProvider) == null
+            ? ref.watch(demoUserProvider)
+            : null);
     final phone = (user?.phone?.isNotEmpty ?? false)
         ? user!.phone!
         : auth.phone;

@@ -9,7 +9,8 @@ import '../customers/customer_form.dart' show openCustomerForm;
 import '../data/garage_data.dart';
 import '../data/garage_models.dart' show JobCard;
 import '../data/garage_stores.dart';
-import '../inventory/inventory_data.dart' show inventoryStore, partItemId;
+import '../inventory/inventory_data.dart'
+    show Batch, inventoryStore, partItemId;
 import '../invoices/garage_invoices.dart' show garageBillsStore;
 import '../job_cards/job_card_form.dart' show openQuickVehicle;
 
@@ -88,21 +89,33 @@ final garageCheckoutSeed = Provider<CheckoutSeed>((ref) {
             itemId: labourItemBase + i,
           ),
       // Parts from Master Inventory: on sale, not archived, with the stock
-      // on hand. Billing them takes them out of stock.
+      // on hand. A part in two or more batches with stock lists each one
+      // under its name, earliest expiry first, as Furcrew's checkout does;
+      // billing takes the picked batch first.
       for (final p in inv.sellable)
-        CatalogItem(
-          name: p.name,
-          type: ItemType.product,
-          mrp: _withGst(p.mrp, p.gst),
-          price: _withGst(p.selling, p.gst),
-          gst: p.gst,
-          hsn: p.hsn,
-          stock: inv.stockOf(p).qty.floor(),
-          unit: p.dispenseUom,
-          unitsPerPack: math.max(1, p.unitsPerPack.round()),
-          packUnit: p.packUom,
-          itemId: partItemId(p),
-        ),
+        ...() {
+          final live = [
+            for (final b in inv.pickOrder(p.id))
+              if (b.current > 0) b,
+          ];
+          CatalogItem row({Batch? b}) => CatalogItem(
+            name: b == null ? p.name : '${p.name} - ${b.batchNo}',
+            type: ItemType.product,
+            mrp: _withGst(p.mrp, p.gst),
+            price: _withGst(p.selling, p.gst),
+            gst: p.gst,
+            hsn: p.hsn,
+            stock: (b?.current ?? inv.stockOf(p).qty).floor(),
+            unit: p.dispenseUom,
+            unitsPerPack: math.max(1, p.unitsPerPack.round()),
+            packUnit: p.packUom,
+            itemId: partItemId(p),
+            batchId: b == null ? null : inv.keyOf(b),
+            product: b == null ? '' : p.name,
+            batchCount: b == null ? 0 : live.length,
+          );
+          return live.length < 2 ? [row()] : [for (final b in live) row(b: b)];
+        }(),
     ],
     staff: [
       for (final (i, m) in (raw['MECHANICS'] as List? ?? const []).indexed)

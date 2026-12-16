@@ -3,15 +3,16 @@
 /// [Endpoints] and never spell out a path themselves.
 library;
 
-/// Base URLs. Same backend as the web portal.
+/// Base URLs.
 ///
-/// Point a build elsewhere with
-/// `--dart-define=API_BASE_URL=https://api.furrcrew.com`.
+/// GarageRunner has no backend yet, so by default the app runs on its own
+/// sample data and signs in on the phone (no OTP is sent). Connect a build
+/// to a server with `--dart-define=API_BASE_URL=https://…`.
 abstract final class ApiConfig {
-  static const baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://devapi.furrcrew.com',
-  );
+  static const baseUrl = String.fromEnvironment('API_BASE_URL');
+
+  /// Whether a backend was given at build time.
+  static const connected = baseUrl != '';
 }
 
 /// Every backend path the app uses, grouped by area. `ws` is the workspace

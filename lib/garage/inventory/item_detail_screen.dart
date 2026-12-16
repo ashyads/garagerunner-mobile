@@ -20,6 +20,7 @@ import 'grn_form.dart' show openGrnForm;
 import 'inventory_data.dart';
 import 'inventory_screen.dart';
 import 'product_form.dart';
+import 'grn_scan.dart';
 
 /// Item detail (the dashboard's `/inventory/:id`, FurrCrew's
 /// ProductInventoryDetailV2): name with code, brand, category and HSN and
@@ -79,8 +80,6 @@ class _ItemDetailState extends ConsumerState<ItemDetailScreen> {
       grnNumbers: ref.watch(grnNumbersProvider),
     );
 
-    void soon(String what) => toast(context, '$what is coming soon');
-
     return Scaffold(
       backgroundColor: Tone.canvas,
       body: Column(
@@ -118,7 +117,7 @@ class _ItemDetailState extends ConsumerState<ItemDetailScreen> {
                     MenuAction(
                       'Scan GRN',
                       LucideIcons.scanLine,
-                      () => soon('Scan GRN'),
+                      () => scanGrn(context, productId: p.id),
                       hint: 'Read a supplier invoice',
                     ),
                     MenuAction(

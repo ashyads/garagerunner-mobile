@@ -28,7 +28,7 @@ void main() {
       'Auto Procure',
       'Auto Procure Services',
     ]);
-    expect(s.catalog.any((i) => i.name == 'Oil Filter'), isTrue);
+    expect(s.catalog.any((i) => i.product == 'Oil Filter'), isTrue);
     expect(s.staff.map((x) => x.name), contains('Manoj'));
     expect(s.customers.length, c.read(customersStore).customers.length);
 
@@ -45,7 +45,7 @@ void main() {
     final oil = c
         .read(checkoutStore)
         .catalog
-        .firstWhere((i) => i.name == 'Oil Filter');
+        .firstWhere((i) => i.product == 'Oil Filter');
     store.addItem(oil, ledgerId: 1);
     expect(c.read(checkoutStore).items, hasLength(1));
     // Nothing is billed without a payment mode (or leaving it due).

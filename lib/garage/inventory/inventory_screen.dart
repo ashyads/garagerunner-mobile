@@ -16,6 +16,9 @@ import '../data/garage_models.dart';
 import 'inventory_data.dart';
 import 'item_detail_screen.dart';
 import 'product_form.dart';
+import 'category_sheets.dart';
+import 'csv_export.dart';
+import 'import_sheet.dart';
 
 /// Master Inventory (the dashboard's `/inventory`, mobile view): search,
 /// four key numbers, All / In Stock / Low Stock / Out of Stock / Archived
@@ -241,17 +244,50 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     MenuAction(
                       'Manage Categories',
                       LucideIcons.layoutGrid,
-                      () => toast(context, 'Manage Categories is coming soon'),
+                      () => showManageCategories(context),
                     ),
                     MenuAction(
                       'Import',
                       LucideIcons.upload,
-                      () => toast(context, 'Import is coming soon'),
+                      () => showImportSheet(context),
                     ),
                     MenuAction(
                       'Export',
                       LucideIcons.download,
-                      () => toast(context, 'Export is coming soon'),
+                      () => exportCsv(
+                        context,
+                        ref,
+                        filename: 'master-inventory.csv',
+                        rows: [
+                          [
+                            'Code',
+                            'Product Name',
+                            'Category',
+                            'Brand',
+                            'HSN',
+                            'Stock',
+                            'Purchase Price',
+                            'Selling Price',
+                            'GST',
+                            'MRP',
+                          ],
+                          for (final (p, st) in shown)
+                            [
+                              p.code,
+                              p.name,
+                              p.categories.join(', '),
+                              p.brand,
+                              p.hsn,
+                              csvNum(st.qty),
+                              csvNum(p.purchase),
+                              csvNum(p.selling),
+                              '${csvNum(p.gst)}%',
+                              csvNum(p.mrp),
+                            ],
+                        ],
+                        count: shown.length,
+                        what: 'items',
+                      ),
                     ),
                   ],
                 ),

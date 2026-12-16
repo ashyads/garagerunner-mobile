@@ -20,13 +20,14 @@ import 'inventory_screen.dart' show CountTabs, FilterPill, ResultLine;
 import 'procurement_data.dart';
 import 'purchase_orders_screen.dart' show monthNames;
 import 'supplier_detail_screen.dart' show grnPayColors;
+import 'csv_export.dart';
+import 'grn_scan.dart';
 
 /// Goods Receipts (the dashboard's `/inventory/grn`, phone view): GRNs,
 /// amount due, this month's receipts and batches created up top; All ·
 /// Completed · Draft; search by GRN, invoice, supplier, product or batch;
 /// payment and supplier filters; a card per GRN with its payment and Print
-/// Labels. Scan GRN reads a supplier invoice on the web; it is not on the
-/// phone yet.
+/// Labels; Export, and Scan GRN to read a supplier invoice into a draft.
 
 void openGrns(BuildContext context) => Navigator.of(
   context,
@@ -127,9 +128,50 @@ class _GrnsState extends ConsumerState<GrnsScreen> {
             showBack: widget.pushed,
             actions: [
               HeaderIconButton(
+                icon: LucideIcons.download,
+                tooltip: 'Export',
+                onTap: () => exportCsv(
+                  context,
+                  ref,
+                  filename: 'grns.csv',
+                  rows: [
+                    [
+                      'GRN No.',
+                      'Linked PO',
+                      'Supplier',
+                      'Invoice No.',
+                      'GRN Date',
+                      'Items',
+                      'Total',
+                      'Paid',
+                      'Balance',
+                      'Payment',
+                      'Status',
+                    ],
+                    for (final r in shown)
+                      [
+                        r.g.no,
+                        r.g.poId == null ? 'Direct' : proc.poNo(r.g.poId!),
+                        r.g.supplier,
+                        r.g.invoiceNo,
+                        r.g.date,
+                        r.g.batches.length,
+                        csvNum(r.m.total),
+                        csvNum(r.m.paid),
+                        csvNum(r.m.balance),
+                        r.g.draft ? '' : r.m.payment.label,
+                        r.g.draft ? 'Draft' : 'Completed',
+                      ],
+                  ],
+                  count: shown.length,
+                  what: 'GRNs',
+                ),
+              ),
+              const SizedBox(width: 8),
+              HeaderIconButton(
                 icon: LucideIcons.scanLine,
                 tooltip: 'Scan GRN',
-                onTap: () => toast(context, 'Scan GRN is coming soon'),
+                onTap: () => scanGrn(context),
               ),
               const SizedBox(width: 8),
               AppButton.positive(

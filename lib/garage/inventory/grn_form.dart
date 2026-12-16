@@ -14,6 +14,7 @@ import '../../core/widgets/pinned_bar.dart';
 import '../../features/clients/clients_widgets.dart';
 import 'inventory_data.dart';
 import 'procurement_data.dart';
+import 'grn_scan.dart' show ScannedGrn;
 import 'procurement_fields.dart';
 import 'product_form.dart' show openProductForm;
 import 'supplier_form.dart';
@@ -25,17 +26,23 @@ import 'supplier_form.dart';
 /// and Free Qty, Batch, Mfg and Expiry, Purchase Rate (Excl / Incl GST),
 /// MRP and Selling per pack, Discount (₹ / %), GST and Amount; remarks and
 /// an Overall Discount; then the totals with Cancel · Draft · Save GRN.
-/// A draft leaves stock alone; Save GRN adds the batches. Resolves to the
-/// saved GRN.
+/// A draft leaves stock alone; Save GRN adds the batches. With [scanned]
+/// it is Review Scanned GRN: the invoice read by Scan GRN, to check before
+/// creating. Resolves to the saved GRN.
 Future<Grn?> openGrnForm(
   BuildContext context, {
   Grn? editing,
   int? poId,
   String? productId,
+  ScannedGrn? scanned,
 }) => Navigator.of(context).push<Grn>(
   MaterialPageRoute(
-    builder: (_) =>
-        GrnFormScreen(editing: editing, poId: poId, productId: productId),
+    builder: (_) => GrnFormScreen(
+      editing: editing,
+      poId: poId,
+      productId: productId,
+      scanned: scanned,
+    ),
   ),
 );
 
@@ -84,6 +91,9 @@ class _Line {
   String disc = '';
   bool discPct = false;
   double gst = 0;
+
+  /// The invoice line as read by Scan GRN.
+  String? scanText;
 }
 
 class _Calc {
@@ -109,11 +119,18 @@ class _Calc {
 }
 
 class GrnFormScreen extends ConsumerStatefulWidget {
-  const GrnFormScreen({super.key, this.editing, this.poId, this.productId});
+  const GrnFormScreen({
+    super.key,
+    this.editing,
+    this.poId,
+    this.productId,
+    this.scanned,
+  });
 
   final Grn? editing;
   final int? poId;
   final String? productId;
+  final ScannedGrn? scanned;
 
   @override
   ConsumerState<GrnFormScreen> createState() => _GrnFormState();
@@ -195,7 +212,35 @@ class _GrnFormState extends ConsumerState<GrnFormScreen> {
     _date = today;
     _purchaseDate = today;
     final po = proc.po(widget.poId);
-    if (po != null) {
+    final scan = widget.scanned;
+    if (scan != null) {
+      _supplier = proc.supplier(scan.supplierId)?.id;
+      _invoiceNo = scan.invoiceNo;
+      _purchaseDate = scan.invoiceDate.isEmpty ? today : scan.invoiceDate;
+      _overall = scan.overallDiscount > 0 ? numText(scan.overallDiscount) : '';
+      for (final sl in scan.lines) {
+        final l = sl.productId == null
+            ? _Line(_keys++)
+            : _productLine(sl.productId!, _Line(_keys++));
+        final p = proc.inv.product(sl.productId ?? '');
+        _lines.add(
+          l
+            ..scanText = sl.description
+            ..uom = p?.packUom ?? ''
+            ..paid = numText(sl.paid)
+            ..free = sl.free > 0 ? numText(sl.free) : ''
+            ..batchNo = sl.batchNo
+            ..mfg = sl.mfg ?? ''
+            ..expiry = sl.expiry ?? ''
+            ..rate = numText(sl.rate)
+            ..mrp = numText(sl.mrp)
+            ..sale = l.sale.isEmpty ? numText(sl.mrp) : l.sale
+            ..disc = sl.discPct != null ? numText(sl.discPct!) : ''
+            ..discPct = sl.discPct != null
+            ..gst = sl.gst,
+        );
+      }
+    } else if (po != null) {
       _source = po.id;
       _supplier = po.supplierId;
       _lines.addAll(_linesFromPo(po));
@@ -443,11 +488,14 @@ class _GrnFormState extends ConsumerState<GrnFormScreen> {
           editId: widget.editing?.id,
         );
     final n = g.batches.length;
+    final batches = '$n batch${n == 1 ? '' : 'es'} added to stock';
     toast(
       context,
       draft
           ? '${g.no} saved as draft — stock not updated yet'
-          : '${g.no} saved · $n batch${n == 1 ? '' : 'es'} added to stock',
+          : widget.scanned != null
+          ? 'Scanned GRN created after review · ${g.no} · $batches'
+          : '${g.no} saved · $batches',
     );
     Navigator.of(context).pop(g);
   }
@@ -513,6 +561,7 @@ class _GrnFormState extends ConsumerState<GrnFormScreen> {
     final head = _head(t.gross - t.lineDiscount);
     String? err(String k) => _submitted ? head[k] : null;
     final editing = widget.editing;
+    final scanned = widget.scanned;
     final sourcePo = proc.po(_source);
     final openPos = [...proc.openPurchaseOrders];
     if (sourcePo != null && !openPos.contains(sourcePo)) {
@@ -526,8 +575,14 @@ class _GrnFormState extends ConsumerState<GrnFormScreen> {
         children: [
           PageHeader(
             showBack: true,
-            title: editing != null ? 'Complete ${editing.no}' : 'New GRN',
-            subtitle: 'Goods received note — adds stock by batch',
+            title: editing != null
+                ? 'Complete ${editing.no}'
+                : scanned != null
+                ? 'Review Scanned GRN'
+                : 'New GRN',
+            subtitle: scanned != null
+                ? 'Draft · verify all fields before creation'
+                : 'Goods received note — adds stock by batch',
           ),
           Expanded(
             child: ListView(
@@ -628,18 +683,26 @@ class _GrnFormState extends ConsumerState<GrnFormScreen> {
                     ),
                   ],
                 ),
-                _InfoNote(
-                  sourcePo != null
-                      ? 'Lines are filled from ${sourcePo.no} with what is '
-                            'still to come. Adjust quantities to what actually '
-                            "arrived and add the batch details. Drafts don't "
-                            'change stock until you save the GRN.'
-                      : 'Each line becomes a stock batch. Rates are per '
-                            'purchase unit; MRP and selling price are per '
-                            "pack. Expiry is optional for parts that don't "
-                            "expire. Drafts don't change stock until you save "
-                            'the GRN.',
-                ),
+                if (scanned != null)
+                  _ScannedNote(
+                    scanned,
+                    unmatched: _lines.any(
+                      (l) => l.scanText != null && l.productId == null,
+                    ),
+                  )
+                else
+                  _InfoNote(
+                    sourcePo != null
+                        ? 'Lines are filled from ${sourcePo.no} with what is '
+                              'still to come. Adjust quantities to what actually '
+                              "arrived and add the batch details. Drafts don't "
+                              'change stock until you save the GRN.'
+                        : 'Each line becomes a stock batch. Rates are per '
+                              'purchase unit; MRP and selling price are per '
+                              "pack. Expiry is optional for parts that don't "
+                              "expire. Drafts don't change stock until you save "
+                              'the GRN.',
+                  ),
                 const SizedBox(height: 14),
                 FormCard(
                   title: 'Items Received',
@@ -782,7 +845,7 @@ class _GrnFormState extends ConsumerState<GrnFormScreen> {
                 Expanded(
                   flex: 7,
                   child: AppButton.positive(
-                    label: 'Save GRN',
+                    label: scanned != null ? 'Create GRN' : 'Save GRN',
                     icon: LucideIcons.packagePlus,
                     expand: true,
                     onPressed: _savePost,
@@ -808,6 +871,8 @@ class _GrnFormState extends ConsumerState<GrnFormScreen> {
         return all[k];
       }
       if (k == 'expiry') return all[k];
+      // A scanned line the reader couldn't match is highlighted at once.
+      if (k == 'product' && l.scanText != null) return all[k];
       return null;
     }
 
@@ -879,7 +944,16 @@ class _GrnFormState extends ConsumerState<GrnFormScreen> {
                             ),
                         ],
                         onChanged: (v) => setState(() {
+                          // A scanned line keeps the rate, MRP and GST
+                          // printed on the invoice.
+                          final (rate, mrp, gst) = (l.rate, l.mrp, l.gst);
                           _productLine(v, l);
+                          if (l.scanText != null && rate.isNotEmpty) {
+                            l
+                              ..rate = rate
+                              ..mrp = mrp.isEmpty ? l.mrp : mrp
+                              ..gst = gst;
+                          }
                           _gen++;
                         }),
                       ),
@@ -899,6 +973,30 @@ class _GrnFormState extends ConsumerState<GrnFormScreen> {
               ),
             ],
           ),
+          if (l.scanText != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 5, left: 4),
+              child: Row(
+                children: [
+                  const Icon(
+                    LucideIcons.scanLine,
+                    size: 12,
+                    color: Color(0xFF4338CA),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      'Invoice: ${l.scanText}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.xs.copyWith(
+                        color: const Color(0xFF4338CA),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (p != null)
             Padding(
               padding: const EdgeInsets.only(top: 5, left: 4),
@@ -1142,6 +1240,112 @@ class _UpperCase extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) => newValue.copyWith(text: newValue.text.toUpperCase());
+}
+
+/// Scanned draft — review required: in place of the blue note on a scan.
+class _ScannedNote extends StatelessWidget {
+  const _ScannedNote(this.scan, {required this.unmatched});
+
+  final ScannedGrn scan;
+  final bool unmatched;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = scan.lines.length;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEEF2FF),
+        border: Border.all(color: const Color(0xFFC7D2FE)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(
+                  LucideIcons.scanLine,
+                  size: 16,
+                  color: Color(0xFF3244F9),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Scanned draft — review required',
+                      style: AppText.sm.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF1E1B4B),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${scan.images} image${scan.images == 1 ? '' : 's'} · '
+                      '$n extracted line${n == 1 ? '' : 's'} · '
+                      '${scan.creditsUsed} scan'
+                      '${scan.creditsUsed == 1 ? '' : 's'} used',
+                      style: AppText.xs.copyWith(
+                        color: const Color(0xFF3730A3),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: const Color(0xFFC7D2FE)),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  'Draft Mode',
+                  style: AppText.xs.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF4338CA),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Confirm the supplier and match every invoice line to the right '
+            'inventory product. Missing batch, expiry, UoM or price details '
+            'must be completed before creating the GRN.',
+            style: AppText.xs.copyWith(
+              color: const Color(0xFF312E81),
+              height: 1.45,
+            ),
+          ),
+          if (unmatched) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                'Some invoice lines could not be matched safely. Pick the '
+                'product in the highlighted fields, create it, or remove the '
+                'line.',
+                style: AppText.xs.copyWith(color: const Color(0xFF78350F)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// The blue note under the GRN details.

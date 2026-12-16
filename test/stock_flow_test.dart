@@ -38,12 +38,23 @@ void main() {
     expect(parts.keys, contains('Spark plug iridium (set of 4)'));
     expect(parts.keys, isNot(contains('Headlamp bulb H4 12V')));
     expect(parts.keys.where((n) => n.startsWith('Coolant green')), isEmpty);
-    // Stock on hand across batches (38 + 2), pieces, with the box size.
-    final filter = parts['Oil Filter']!;
-    expect(filter.stock, 40);
+    // One batch: one row, in pieces, with the box size.
+    final filter = parts['Cabin AC filter']!;
+    expect(filter.stock, 12);
     expect(filter.unit, 'Piece');
-    expect(filter.unitsPerPack, 10);
+    expect(filter.unitsPerPack, 4);
     expect(filter.packUnit, 'Box');
+    expect(filter.batchId, isNull);
+    // Two batches with stock: a row each under the part, earliest expiry
+    // first, with that batch's stock.
+    final oil = [
+      for (final i in c.read(checkoutStore).catalog)
+        if (i.product == 'Oil Filter') (i.name, i.stock, i.batchCount),
+    ];
+    expect(oil, [
+      ('Oil Filter - FLT-2609-O', 2, 2),
+      ('Oil Filter - FLT-1202-O', 38, 2),
+    ]);
     // Labour stays.
     expect(
       c.read(checkoutStore).catalog.where((i) => i.type == ItemType.service),
@@ -72,75 +83,94 @@ void main() {
       final v = c.read(customersStore).vehicles.first;
       store.startFor(customerId: '${v.customerId}', vehicleId: v.id);
 
-      final coolant = c
+      CatalogItem row(String batchNo) => c
           .read(checkoutStore)
           .catalog
-          .firstWhere((i) => i.name == 'Coolant (1 L)');
-      expect(coolant.stock, 22);
+          .firstWhere((i) => i.name == 'Coolant (1 L) - $batchNo');
+      expect(row('CLT-2608-G').stock, 2);
+      expect(row('CLT-2611-G').stock, 20);
+
+      Future<GarageBill> bill(String batchNo, double qty) async {
+        store.startFor(customerId: '${v.customerId}', vehicleId: v.id);
+        store.addItem(row(batchNo), ledgerId: 1);
+        final line = c.read(checkoutStore).items.single;
+        store.updateItem(line.id, (i) => i.copyWith(qty: qty));
+        store.selectPaymentMode(1, 1);
+        expect((await store.generate()).error, isNull);
+        return c.read(garageBillsStore).first;
+      }
 
       // A draft takes nothing.
-      store.addItem(coolant, ledgerId: 1);
-      final line = c.read(checkoutStore).items.single;
-      store.updateItem(line.id, (i) => i.copyWith(qty: 3));
+      store.addItem(row('CLT-2611-G'), ledgerId: 1);
       expect((await store.generate(draft: true)).error, isNull);
       expect(_onHand(c, 'O-P-08'), 2);
       expect(_onHand(c, 'B-5'), 20);
+      expect(c.read(garageBillsStore).first.lines.single.batches, isEmpty);
 
-      // Generated: 3 bottles, 2 off the batch expiring first, 1 off the next.
-      store.startFor(customerId: '${v.customerId}', vehicleId: v.id);
-      store.addItem(coolant, ledgerId: 1);
-      final again = c.read(checkoutStore).items.single;
-      store.updateItem(again.id, (i) => i.copyWith(qty: 3));
-      store.selectPaymentMode(1, 1);
-      final res = await store.generate();
-      expect(res.error, isNull);
+      // The batch picked is the one taken, and the bill says so.
+      final first = await bill('CLT-2611-G', 3);
+      expect(_onHand(c, 'O-P-08'), 2);
+      expect(_onHand(c, 'B-5'), 17);
+      String took(GarageBill b) => [
+        for (final x in b.lines.single.batches) '${x.batchNo} ${x.qty}',
+      ].join(', ');
+      expect(took(first), 'CLT-2611-G 3.0');
+      expect(first.lines.single.itemId, 'P-08');
+
+      // More than the batch has: the rest from the next to expire.
+      final split = await bill('CLT-2608-G', 3);
+      expect(took(split), 'CLT-2608-G 2.0, CLT-2611-G 1.0');
       expect(_onHand(c, 'O-P-08'), 0);
-      expect(_onHand(c, 'B-5'), 19);
-      final bill = c.read(garageBillsStore).first;
-      expect(bill.draft, isFalse);
-      expect(bill.lines.single.itemId, 'P-08');
-      expect(bill.lines.single.qty, 3);
-      // The open form's search shows the new stock.
+      expect(_onHand(c, 'B-5'), 16);
+      // The open form's search shows the new stock (one batch left).
       expect(
         c
             .read(checkoutStore)
             .catalog
             .firstWhere((i) => i.name == 'Coolant (1 L)')
             .stock,
-        19,
+        16,
       );
 
-      // One comes back to sell again: onto the batch it left.
+      // A return offers exactly the batches the bill took from.
       final api = c.read(returnsApiProvider)!;
-      final inv = await api.returnInvoice('local', bill.id);
-      expect(inv.items.single.batches.single.number, 'CLT-2608-G');
-      await api.createClientReturn('local', {
-        'invoiceId': bill.id,
-        'returnDate': '2026-12-06',
-        'action': 'NO_REFUND',
-        'reason': 'Not needed',
-        'restockSellable': true,
-        'refundPayments': const [],
-        'items': [
-          {'invoiceDetailId': 1, 'quantity': 1, 'unitRefund': 0},
-        ],
-      });
-      expect(_onHand(c, 'O-P-08'), 1);
-      expect(_onHand(c, 'B-5'), 19);
+      final inv = await api.returnInvoice('local', split.id);
+      final offered = inv.items.single.batches;
+      expect(
+        [for (final b in offered) (b.number, b.restorable)],
+        [('CLT-2608-G', 2), ('CLT-2611-G', 1)],
+      );
+      Future<void> giveBack(int batchKey, bool restock) =>
+          api.createClientReturn('local', {
+            'invoiceId': split.id,
+            'returnDate': '2026-12-06',
+            'action': 'NO_REFUND',
+            'reason': restock ? 'Not needed' : 'Damaged',
+            'restockSellable': restock,
+            'refundPayments': const [],
+            'items': [
+              {
+                'invoiceDetailId': 1,
+                'batchId': batchKey,
+                'quantity': 1,
+                'unitRefund': 0,
+              },
+            ],
+          });
 
-      // A damaged return doesn't go back on the shelf.
-      await api.createClientReturn('local', {
-        'invoiceId': bill.id,
-        'returnDate': '2026-12-06',
-        'action': 'NO_REFUND',
-        'reason': 'Damaged',
-        'restockSellable': false,
-        'refundPayments': const [],
-        'items': [
-          {'invoiceDetailId': 1, 'quantity': 1, 'unitRefund': 0},
-        ],
-      });
-      expect(_onHand(c, 'O-P-08'), 1);
+      // Back on the shelf: onto that same batch.
+      await giveBack(offered[1].id, true);
+      expect(_onHand(c, 'B-5'), 17);
+      expect(_onHand(c, 'O-P-08'), 0);
+      final after = await api.returnInvoice('local', split.id);
+      expect(
+        [for (final b in after.items.single.batches) b.restorable],
+        [2, 0],
+      );
+
+      // Written off: stock doesn't change.
+      await giveBack(offered[0].id, false);
+      expect(_onHand(c, 'O-P-08'), 0);
     },
   );
 

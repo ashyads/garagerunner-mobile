@@ -15,6 +15,7 @@ import '../data/garage_models.dart';
 import 'inventory_data.dart';
 import 'inventory_screen.dart' show CountTabs, FilterPill, ResultLine;
 import 'item_detail_screen.dart' show batchColors, openItem;
+import 'csv_export.dart';
 
 /// Batch Ledger, which the menu also lists as Inventory Report (the
 /// dashboard's `/inventory/batch-ledger`, mobile view): every stock batch
@@ -253,7 +254,50 @@ class _BatchLedgerState extends ConsumerState<BatchLedgerScreen> {
                 label: 'Export',
                 icon: LucideIcons.download,
                 size: AppButtonSize.small,
-                onPressed: () => toast(context, 'Export is coming soon'),
+                onPressed: () => exportCsv(
+                  context,
+                  ref,
+                  filename: 'batch-ledger.csv',
+                  rows: [
+                    [
+                      'Product',
+                      'Code',
+                      'Batch No.',
+                      'GRN',
+                      'Supplier',
+                      'Mfg',
+                      'Expiry',
+                      'MRP',
+                      'Purchase Rate',
+                      'Selling Rate',
+                      'Qty In',
+                      'Qty Used',
+                      'Balance',
+                      'FEFO',
+                      'Status',
+                    ],
+                    for (final r in shown)
+                      [
+                        r.name,
+                        r.code,
+                        r.batch.batchNo,
+                        r.grnNo ?? 'Opening stock',
+                        r.batch.supplier ?? '',
+                        r.batch.mfg ?? '',
+                        r.batch.expiry ?? '',
+                        csvNum(r.mrp),
+                        csvNum(r.cost),
+                        csvNum(r.sale),
+                        csvNum(r.batch.initial),
+                        csvNum(r.used),
+                        csvNum(r.batch.current),
+                        r.fefo ? 'Use First' : '',
+                        r.status.label,
+                      ],
+                  ],
+                  count: shown.length,
+                  what: 'batches',
+                ),
               ),
             ],
           ),

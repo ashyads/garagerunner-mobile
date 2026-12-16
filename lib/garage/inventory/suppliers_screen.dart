@@ -19,6 +19,7 @@ import 'inventory_screen.dart' show CountTabs, FilterPill, ResultLine;
 import 'procurement_data.dart';
 import 'supplier_detail_screen.dart';
 import 'supplier_form.dart';
+import 'csv_export.dart';
 
 /// Suppliers (the dashboard's `/inventory/suppliers`, mobile view): the
 /// supplier count, what is owed, open POs and this month's purchases up
@@ -188,7 +189,38 @@ class _SuppliersState extends ConsumerState<SuppliersScreen> {
               HeaderIconButton(
                 icon: LucideIcons.download,
                 tooltip: 'Export',
-                onTap: () => toast(context, 'Export is coming soon'),
+                onTap: () => exportCsv(
+                  context,
+                  ref,
+                  filename: 'suppliers.csv',
+                  rows: [
+                    [
+                      'Supplier',
+                      'Legal Name',
+                      'Contact',
+                      'Mobile',
+                      'Email',
+                      'GSTIN',
+                      'Payment Terms',
+                      'Outstanding',
+                      'Status',
+                    ],
+                    for (final (s, st) in shown)
+                      [
+                        s.name,
+                        s.legalName ?? '',
+                        s.contact ?? '',
+                        s.phone ?? '',
+                        s.email ?? '',
+                        s.gstin ?? 'Unregistered',
+                        s.terms ?? '',
+                        csvNum(st.outstanding),
+                        st.status.label,
+                      ],
+                  ],
+                  count: shown.length,
+                  what: 'suppliers',
+                ),
               ),
               const SizedBox(width: 8),
               AppButton.positive(

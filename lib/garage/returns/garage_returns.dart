@@ -156,6 +156,13 @@ class GarageReturnsApi implements ReturnsApi {
     ).fold(0.0, (a, i) => a + _d(i['qty']) * _d(i['unitRefund'])),
   );
 
+  /// Units of [l] already returned onto stock batch [batchId].
+  double _returnedFrom(GarageBill b, BillLine l, String batchId) => [
+    for (final r in _returnsOf(b.id))
+      for (final i in _maps(r['items']))
+        if (i['lineId'] == l.lineId && i['batchId'] == batchId) _d(i['qty']),
+  ].fold(0.0, (a, q) => a + q);
+
   double _returnedQty(GarageBill b, BillLine l) => [
     for (final r in _returnsOf(b.id))
       for (final i in _maps(r['items']))
@@ -392,7 +399,22 @@ class GarageReturnsApi implements ReturnsApi {
         for (final (n, l) in b.lines.indexed)
           () {
             final left = math.max(0.0, l.qty - _returnedQty(b, l));
-            final batch = _batchOf(l);
+            final inv = ref.read(inventoryStore);
+            // The batches the bill recorded, with what can still come back
+            // to each; an older bill without them gets the likeliest one.
+            final recorded = [
+              for (final x in l.batches)
+                if (inv.batch(x.batchId) case final batch?)
+                  ReturnBatch(
+                    id: inv.keyOf(batch),
+                    number: x.batchNo,
+                    restorable: math.max(
+                      0.0,
+                      math.min(left, x.qty - _returnedFrom(b, l, x.batchId)),
+                    ),
+                  ),
+            ];
+            final batch = recorded.isEmpty ? _batchOf(l) : null;
             return ReturnInvoiceItem(
               detailId: n + 1,
               name: l.name,
@@ -401,11 +423,12 @@ class GarageReturnsApi implements ReturnsApi {
               billed: l.qty,
               unitRefund: _unitRefund(b, l),
               remaining: left,
-              batchRequired: batch != null,
+              batchRequired: recorded.isNotEmpty || batch != null,
               batches: [
+                ...recorded,
                 if (batch != null)
                   ReturnBatch(
-                    id: ref.read(inventoryStore).batches.indexOf(batch) + 1,
+                    id: inv.keyOf(batch),
                     number: batch.batchNo,
                     restorable: left,
                   ),
@@ -467,18 +490,31 @@ class GarageReturnsApi implements ReturnsApi {
     final all = _returns.client;
     final id = all.fold(0, (a, r) => math.max(a, _i(r['id']))) + 1;
     final day = _day(body['returnDate']) ?? DateTime.now();
+    final inv = ref.read(inventoryStore);
+    final restock = body['restockSellable'] == true;
     final items = [
       for (final i in _maps(body['items']))
         if (b.lines.elementAtOrNull(_i(i['invoiceDetailId']) - 1) case final l?)
-          {
-            'lineId': l.lineId,
-            'name': l.name,
-            'kind': l.product ? 'part' : 'labour',
-            'code': _product(l)?.code ?? '${_item(l)?['code'] ?? ''}',
-            if (_batchOf(l) case final batch?) 'batchNo': batch.batchNo,
-            'qty': _d(i['quantity']),
-            'unitRefund': _d(i['unitRefund']),
-          },
+          () {
+            // The batch picked on the form (one the bill recorded), else
+            // the likeliest one.
+            final batch = l.product
+                ? inv.batchOfKey(_i(i['batchId'])) ?? _batchOf(l)
+                : null;
+            return <String, dynamic>{
+              'lineId': l.lineId,
+              'name': l.name,
+              'kind': l.product ? 'part' : 'labour',
+              'code': _product(l)?.code ?? '${_item(l)?['code'] ?? ''}',
+              if (batch != null) 'batchId': batch.id,
+              if (batch != null) 'batchNo': batch.batchNo,
+              'qty': _d(i['quantity']),
+              'unitRefund': _d(i['unitRefund']),
+              // Back on the shelf unless written off, or its batch has
+              // expired (then it can't be sold again).
+              if (batch != null) 'restocked': restock && !inv.expired(batch),
+            };
+          }(),
     ];
     var receiptNo = [
       for (final r in all)
@@ -507,15 +543,12 @@ class GarageReturnsApi implements ReturnsApi {
             },
       ],
     };
-    // Restocked parts go back on the batch they most likely left.
-    if (r['restock'] == true) {
-      for (final i in _maps(body['items'])) {
-        final l = b.lines.elementAtOrNull(_i(i['invoiceDetailId']) - 1);
-        final batch = l == null ? null : _batchOf(l);
-        final qty = _d(i['quantity']);
-        if (batch != null && qty > 0) {
-          ref.read(inventoryStore.notifier).adjustBatch(batch.id, qty);
-        }
+    // Restocked parts go back on their own batch.
+    for (final i in items) {
+      if (i['restocked'] == true && _d(i['qty']) > 0) {
+        ref
+            .read(inventoryStore.notifier)
+            .adjustBatch('${i['batchId']}', _d(i['qty']));
       }
     }
     ref.read(garageReturnsStore.notifier).addClient(r);

@@ -25,6 +25,14 @@ double _r2(num x) => (x * 100).roundToDouble() / 100;
 /// The two billing entities (`LEDGERS`): 1 = GST, 2 = non-GST.
 const _ledgerIds = {'gst': 1, 'exempt': 2};
 
+/// Units of a billed part that came off one stock batch.
+class BillBatch {
+  const BillBatch(this.batchId, this.batchNo, this.qty);
+  final String batchId;
+  final String batchNo;
+  final double qty;
+}
+
 /// One billed line. [rate] and [mrp] include GST, as the app's checkout
 /// and invoice view count them.
 class BillLine {
@@ -42,7 +50,12 @@ class BillLine {
     this.mechanic = '',
     this.lineId = '',
     this.itemId = '',
+    this.batches = const [],
   });
+
+  /// The stock batches a generated bill's part came off (none on drafts,
+  /// labour and older bills).
+  final List<BillBatch> batches;
 
   /// The line's id on the bill (`ln-4`) and its catalog item (`P-02`),
   /// which returns refer to.
@@ -276,6 +289,15 @@ List<GarageBill> _sampleBills(GarageData data, CustomersState people) {
                   mechanic: '${l['mechanic'] ?? ''}',
                   lineId: '${l['id'] ?? ''}',
                   itemId: '${l['itemId'] ?? ''}',
+                  batches: [
+                    for (final b
+                        in (l['batches'] as List? ?? const []).cast<Map>())
+                      BillBatch(
+                        '${b['batchId']}',
+                        '${b['batchNo']}',
+                        d(b['qty']),
+                      ),
+                  ],
                 );
               }(),
         ];
@@ -343,6 +365,9 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
     final staff = {for (final x in s.staff) x.id: x.name};
     final modes = {for (final m in s.paymentModes) m.id: m.label};
     final calcs = s.isClinic ? const [] : s.calcs;
+    // A generated bill (or workshop use) takes its parts out of stock now,
+    // and each line keeps the batches they came off. Drafts take nothing.
+    final taken = draft ? const <List<BillBatch>>[] : _takeStock(s);
     state = [
       GarageBill(
         id: id,
@@ -363,6 +388,7 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
             BillLine(
               lineId: 'ln-${n + 1}',
               itemId: _itemKey(i),
+              batches: taken.elementAtOrNull(n) ?? const [],
               name: i.name,
               product: i.type == ItemType.product,
               ledger: i.ledgerId,
@@ -396,7 +422,6 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
       ),
       ...state,
     ];
-    if (!draft) _takeStock(s);
     return 'CO-$id';
   }
 
@@ -417,14 +442,28 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
   static double _units(CartItem i) =>
       i.byPack ? _r2(i.qty * i.unitsPerPack) : i.qty;
 
-  /// A generated bill (or workshop use) takes its parts out of stock,
-  /// earliest expiry first. Drafts take nothing.
-  void _takeStock(CheckoutState s) {
+  /// Takes each part line out of stock: the batch picked in checkout
+  /// first, then earliest expiry first. What came off where, per line.
+  List<List<BillBatch>> _takeStock(CheckoutState s) {
     final inv = ref.read(inventoryStore.notifier);
-    for (final i in s.items.where((i) => i.type == ItemType.product)) {
-      final p = ref.read(inventoryStore).productOfItem(i.itemId);
-      if (p != null && _units(i) > 0) inv.take(p.id, _units(i));
-    }
+    return [
+      for (final i in s.items)
+        () {
+          final now = ref.read(inventoryStore);
+          final p = i.type == ItemType.product
+              ? now.productOfItem(i.itemId)
+              : null;
+          if (p == null || _units(i) <= 0) return const <BillBatch>[];
+          return [
+            for (final t in inv.take(
+              p.id,
+              _units(i),
+              from: now.batchOfKey(i.batchId)?.id,
+            ))
+              BillBatch(t.batch.id, t.batch.batchNo, t.qty),
+          ];
+        }(),
+    ];
   }
 
   /// "Discard Draft" on a bill made here.

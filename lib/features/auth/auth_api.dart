@@ -81,7 +81,11 @@ class HttpAuthApi implements AuthApi {
 /// Offline stand-in used when no API client is set up (widget tests):
 /// any number gets a code and any 4-digit code signs in.
 class DemoAuthApi implements AuthApi {
-  const DemoAuthApi();
+  const DemoAuthApi([this.account = user]);
+
+  /// Who signs in: [user], or the app's own sample account
+  /// ([demoUserProvider]).
+  final AuthUser account;
 
   static const user = AuthUser(
     id: 'demo',
@@ -107,18 +111,22 @@ class DemoAuthApi implements AuthApi {
 
   @override
   Future<SignIn> verify(String phone, String code) async =>
-      const SignIn(user, SignInStage.ready);
+      SignIn(account, SignInStage.ready);
 
   @override
-  Future<AuthUser> me() async => user;
+  Future<AuthUser> me() async => account;
 
   @override
   Future<void> logout() async {}
 }
 
+/// The account signed in when no backend is connected. The app overrides
+/// it with its own sample owner.
+final demoUserProvider = Provider<AuthUser>((_) => DemoAuthApi.user);
+
 final authApiProvider = Provider<AuthApi>((ref) {
   final api = ref.watch(apiClientProvider);
   return api == null
-      ? const DemoAuthApi()
+      ? DemoAuthApi(ref.watch(demoUserProvider))
       : HttpAuthApi(api, ref.watch(deviceIdProvider));
 });

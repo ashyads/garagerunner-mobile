@@ -124,12 +124,12 @@ class Product {
     createdOn: DateTime.tryParse(_s(j['createdOn'])) ?? DateTime(2026),
   );
 
-  Product copyWith({bool? archived}) => Product(
+  Product copyWith({bool? archived, List<String>? categories}) => Product(
     id: id,
     code: code,
     name: name,
     brand: brand,
-    categories: categories,
+    categories: categories ?? this.categories,
     hsn: hsn,
     tags: tags,
     packUom: packUom,
@@ -287,6 +287,15 @@ class Movement {
   final int? supplierReturnId;
 }
 
+/// A category's optional details, as Furcrew's category form keeps them:
+/// a parent (one level), a default GST rate and HSN.
+class CategoryInfo {
+  const CategoryInfo({this.parent, this.gst, this.hsn});
+  final String? parent;
+  final double? gst;
+  final String? hsn;
+}
+
 class InventoryState {
   const InventoryState({
     required this.products,
@@ -294,7 +303,34 @@ class InventoryState {
     required this.categories,
     required this.brands,
     required this.today,
+    this.categoryInfo = const {},
   });
+
+  final Map<String, CategoryInfo> categoryInfo;
+
+  /// Products filed under [c] (archived ones keep their category).
+  int categoryCount(String c) =>
+      products.where((p) => p.categories.contains(c)).length;
+
+  List<String> childCategories(String c) => [
+    for (final x in categories)
+      if (categoryInfo[x]?.parent == c) x,
+  ];
+
+  /// Each top-level category followed by its sub-categories.
+  List<({String name, bool child})> get orderedCategories {
+    final out = <({String name, bool child})>[];
+    for (final c in categories.where((c) => categoryInfo[c]?.parent == null)) {
+      out.add((name: c, child: false));
+      for (final k in childCategories(c)) {
+        out.add((name: k, child: true));
+      }
+    }
+    for (final c in categories) {
+      if (!out.any((o) => o.name == c)) out.add((name: c, child: true));
+    }
+    return out;
+  }
 
   final List<Product> products;
   final List<Batch> batches;
@@ -309,6 +345,18 @@ class InventoryState {
 
   List<Batch> batchesOf(String productId) =>
       batches.where((b) => b.productId == productId).toList();
+
+  /// A batch's number in checkout and returns (its place in [batches],
+  /// from 1; batches are only ever added at the end).
+  int keyOf(Batch b) => batches.indexWhere((x) => x.id == b.id) + 1;
+
+  Batch? batchOfKey(int? key) =>
+      key == null || key < 1 || key > batches.length ? null : batches[key - 1];
+
+  Batch? batch(String id) => batches.where((b) => b.id == id).firstOrNull;
+
+  /// Whether [b] is past its expiry on [today].
+  bool expired(Batch b) => b.expiry != null && b.expiry!.compareTo(today) < 0;
 
   /// Parts checkout can bill: on sale and not archived.
   List<Product> get sellable => [
@@ -437,17 +485,27 @@ class InventoryStore extends Notifier<InventoryState> {
 
   /// Takes [units] of [productId] out of stock, earliest expiry first
   /// (a bill or workshop use). Takes what there is when short.
-  void take(String productId, double units) {
+  /// [from] first when given (the batch picked in checkout), then the
+  /// rest earliest expiry first. Returns what came off each batch, which
+  /// the bill keeps.
+  List<({Batch batch, double qty})> take(
+    String productId,
+    double units, {
+    String? from,
+  }) {
     var left = units;
-    final take = <String, double>{};
-    for (final b in state.pickOrder(productId)) {
+    final out = <({Batch batch, double qty})>[];
+    final order = state.pickOrder(productId)
+      ..sort((a, b) => (a.id == from ? 0 : 1) - (b.id == from ? 0 : 1));
+    for (final b in order) {
       if (left <= 0) break;
       final t = math.min(left, b.current);
       if (t <= 0) continue;
-      take[b.id] = t;
+      out.add((batch: b, qty: t));
       left = _r2(left - t);
     }
-    _adjust({for (final e in take.entries) e.key: -e.value});
+    _adjust({for (final t in out) t.batch.id: -t.qty});
+    return out;
   }
 
   /// Puts [units] back on batch [batchId] (a restocked customer return),
@@ -493,13 +551,60 @@ class InventoryStore extends Notifier<InventoryState> {
     List<Batch>? batches,
     List<String>? categories,
     List<String>? brands,
+    Map<String, CategoryInfo>? categoryInfo,
   }) => InventoryState(
     products: products ?? state.products,
     batches: batches ?? state.batches,
     categories: categories ?? state.categories,
     brands: brands ?? state.brands,
     today: state.today,
+    categoryInfo: categoryInfo ?? state.categoryInfo,
   );
+
+  /// Saves a category: a new one, or [from] renamed and changed (its
+  /// products and sub-categories follow the new name).
+  void saveCategory(String name, CategoryInfo info, {String? from}) {
+    final rename = from != null && from != name;
+    String swap(String c) => rename && c == from ? name : c;
+    state = _with(
+      categories: from == null
+          ? [...state.categories, name]
+          : [for (final c in state.categories) swap(c)],
+      products: rename
+          ? [
+              for (final p in state.products)
+                p.categories.contains(from)
+                    ? p.copyWith(
+                        categories: [for (final c in p.categories) swap(c)],
+                      )
+                    : p,
+            ]
+          : null,
+      categoryInfo: {
+        for (final e in state.categoryInfo.entries)
+          if (!rename || e.key != from)
+            e.key: e.value.parent == from && rename
+                ? CategoryInfo(parent: name, gst: e.value.gst, hsn: e.value.hsn)
+                : e.value,
+        name: info,
+      },
+    );
+  }
+
+  /// Removes a category no product or sub-category uses.
+  bool deleteCategory(String c) {
+    if (state.categoryCount(c) > 0 || state.childCategories(c).isNotEmpty) {
+      return false;
+    }
+    state = _with(
+      categories: [
+        for (final x in state.categories)
+          if (x != c) x,
+      ],
+      categoryInfo: {...state.categoryInfo}..remove(c),
+    );
+    return true;
+  }
 
   void setArchived(Set<String> ids, bool archived) => state = _with(
     products: [
@@ -639,7 +744,9 @@ List<Movement> movementsOf(
           .where((l) => l.lineId == i['lineId'])
           .firstOrNull;
       if (line?.itemId != p.id) continue;
-      final restock = r['restock'] == true;
+      // Per part when the return says (an expired batch is written off),
+      // else the whole return's choice.
+      final restock = (i['restocked'] ?? r['restock']) == true;
       out.add(
         Movement(
           at: _at(_s(r['date']), '16:00'),

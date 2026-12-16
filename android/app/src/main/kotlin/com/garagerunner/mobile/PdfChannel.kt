@@ -45,6 +45,8 @@ import java.util.concurrent.Executors
  *   WhatsApp, a `mailto:` estimate in the mail app, a `tel:` number in the
  *   dialler); false when nothing on
  *   the phone can open it
+ * - `openText()` → the system file picker for a CSV; `{name, text}` of the
+ *   chosen file, or null when cancelled (Import on Master Inventory)
  *
  * Paths must be inside the app's cache folder, where Flutter saved them.
  */
@@ -52,11 +54,16 @@ class PdfChannel(private val activity: Activity, messenger: BinaryMessenger) {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var pendingSave: Pair<File, MethodChannel.Result>? = null
+    private var pendingOpen: MethodChannel.Result? = null
 
     init {
         MethodChannel(messenger, "crew/pdf").setMethodCallHandler { call, result ->
             if (call.method == "openLink") {
                 result.success(openLink(call.argument<String>("url") ?: ""))
+                return@setMethodCallHandler
+            }
+            if (call.method == "openText") {
+                openText(result)
                 return@setMethodCallHandler
             }
             val file = call.argument<String>("path")?.let { File(it) }
@@ -164,7 +171,7 @@ class PdfChannel(private val activity: Activity, messenger: BinaryMessenger) {
         pendingSave = file to result
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/pdf")
+            .setType(mimeOf(name))
             .putExtra(Intent.EXTRA_TITLE, name)
         try {
             activity.startActivityForResult(intent, SAVE_REQUEST)
@@ -174,8 +181,61 @@ class PdfChannel(private val activity: Activity, messenger: BinaryMessenger) {
         }
     }
 
-    /** Called from the activity with the "save to" picker's answer. */
+    private fun openText(result: MethodChannel.Result) {
+        pendingOpen?.success(null)
+        pendingOpen = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel"),
+            )
+        try {
+            activity.startActivityForResult(intent, OPEN_REQUEST)
+        } catch (_: ActivityNotFoundException) {
+            pendingOpen = null
+            result.error("open", "No app on this phone can pick files.", null)
+        }
+    }
+
+    private fun opened(resultCode: Int, data: Intent?) {
+        val result = pendingOpen ?: return
+        pendingOpen = null
+        val source = data?.data
+        if (resultCode != Activity.RESULT_OK || source == null) return result.success(null)
+        io.execute {
+            try {
+                val resolver = activity.contentResolver
+                val name = resolver.query(source, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "import.csv"
+                val bytes = resolver.openInputStream(source)?.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_TEXT) throw IllegalStateException("The file is too large (over 5 MB).")
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                } ?: throw IllegalStateException("Could not open the file.")
+                val text = String(bytes, Charsets.UTF_8)
+                main.post { result.success(mapOf("name" to name, "text" to text)) }
+            } catch (e: Exception) {
+                main.post { result.error("open", e.message ?: "Could not read the file.", null) }
+            }
+        }
+    }
+
+    /** Called from the activity with the "save to" or file picker's answer. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == OPEN_REQUEST) {
+            opened(resultCode, data)
+            return true
+        }
         if (requestCode != SAVE_REQUEST) return false
         val (file, result) = pendingSave ?: return true
         pendingSave = null
@@ -200,7 +260,7 @@ class PdfChannel(private val activity: Activity, messenger: BinaryMessenger) {
     private fun share(file: File, name: String) {
         val uri = PdfShareProvider.uriFor(activity, file, name)
         val send = Intent(Intent.ACTION_SEND)
-            .setType("application/pdf")
+            .setType(mimeOf(name))
             .putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_SUBJECT, name)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -230,6 +290,8 @@ class PdfChannel(private val activity: Activity, messenger: BinaryMessenger) {
 
     companion object {
         private const val SAVE_REQUEST = 4712
+        private const val OPEN_REQUEST = 4713
+        private const val MAX_TEXT = 5 * 1024 * 1024
     }
 }
 
@@ -252,7 +314,7 @@ class PdfShareProvider : ContentProvider() {
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
-    override fun getType(uri: Uri) = "application/pdf"
+    override fun getType(uri: Uri) = mimeOf(uri.getQueryParameter("name") ?: uri.lastPathSegment ?: "")
 
     override fun query(
         uri: Uri,
@@ -286,3 +348,6 @@ class PdfShareProvider : ContentProvider() {
             .build()
     }
 }
+
+/** A list exported as CSV goes out as one; everything else here is a PDF. */
+internal fun mimeOf(name: String) = if (name.endsWith(".csv", ignoreCase = true)) "text/csv" else "application/pdf"

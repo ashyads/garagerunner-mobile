@@ -34,6 +34,13 @@ class PdfTools {
   Future<void> share(String path, String name) =>
       _channel.invokeMethod<void>('share', {'path': path, 'name': name});
 
+  /// The system file picker for a CSV: its name and text, null if cancelled.
+  Future<({String name, String text})?> openText() async {
+    final r = await _channel.invokeMapMethod<String, Object?>('openText');
+    if (r == null) return null;
+    return (name: '${r['name'] ?? ''}', text: '${r['text'] ?? ''}');
+  }
+
   /// Opens [url] in its app (a WhatsApp `wa.me` link); false when the phone
   /// can't open it, or the app was built before this was added.
   Future<bool> openLink(String url) async {

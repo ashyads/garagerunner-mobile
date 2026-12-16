@@ -12,6 +12,7 @@ import '../../core/widgets/page_header.dart';
 import '../../core/widgets/pinned_bar.dart';
 import '../../features/clients/clients_widgets.dart';
 import '../data/garage_data.dart';
+import 'category_sheets.dart';
 import 'inventory_data.dart';
 
 /// Add New Product, or Edit Product for [editing] (the dashboard's
@@ -360,15 +361,8 @@ class _ProductFormState extends ConsumerState<ProductFormScreen> {
                       label: 'Category (one or more)',
                       required: true,
                       onAdd: () async {
-                        final c = await _addOne(
-                          context,
-                          title: 'Add Category',
-                          label: 'Category Name',
-                          hint: 'e.g. Body Parts',
-                          exists: inv.categories,
-                        );
+                        final c = await showCategoryForm(context, ref);
                         if (c == null) return;
-                        ref.read(inventoryStore.notifier).addCategory(c);
                         setState(() => _categories = [..._categories, c]);
                       },
                     ),

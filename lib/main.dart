@@ -26,10 +26,12 @@ import 'core/api/api_config.dart';
 import 'core/app_info.dart';
 import 'core/storage/local_session.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/auth_api.dart' show demoUserProvider;
 import 'features/auth/auth_store.dart';
 import 'features/auth/login_screen.dart';
 import 'features/shell/app_shell.dart';
 import 'garage/data/garage_data.dart';
+import 'garage/data/garage_owner.dart';
 import 'core/widgets/status_bar.dart';
 
 Future<void> main() async {
@@ -47,17 +49,24 @@ Future<void> main() async {
   final garage = await GarageData.load();
   // The API session is cookie-based, like the web; keep the cookies
   // across launches in the app's private storage.
+  // Only when a backend is given (ApiConfig): otherwise every screen
+  // runs on the sample data and sign-in stays on the phone.
   final support = await getApplicationSupportDirectory();
-  final api = ApiClient(
-    baseUrl: ApiConfig.baseUrl,
-    jar: PersistCookieJar(storage: FileStorage('${support.path}/cookies/')),
-  );
+  final api = ApiConfig.connected
+      ? ApiClient(
+          baseUrl: ApiConfig.baseUrl,
+          jar: PersistCookieJar(
+            storage: FileStorage('${support.path}/cookies/'),
+          ),
+        )
+      : null;
   runApp(
     ProviderScope(
       overrides: [
         prefsProvider.overrideWithValue(prefs),
         appVersionProvider.overrideWithValue(version),
         apiClientProvider.overrideWithValue(api),
+        demoUserProvider.overrideWithValue(garageOwner(garage)),
         garageDataProvider.overrideWithValue(garage),
         // Checkout runs on the workshop's own records.
         // Invoices too, until the GarageRunner backend is in.

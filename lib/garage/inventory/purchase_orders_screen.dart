@@ -20,6 +20,7 @@ import 'procurement_data.dart';
 import 'purchase_order_detail_screen.dart';
 import 'purchase_order_form.dart';
 import 'supplier_detail_screen.dart' show poColors;
+import 'csv_export.dart';
 
 /// Purchase Orders (the dashboard's `/inventory/purchase-orders`, phone
 /// view): POs, open orders, pending value and this month's orders up top;
@@ -182,7 +183,34 @@ class _PosState extends ConsumerState<PurchaseOrdersScreen> {
               HeaderIconButton(
                 icon: LucideIcons.download,
                 tooltip: 'Export',
-                onTap: () => toast(context, 'Export is coming soon'),
+                onTap: () => exportCsv(
+                  context,
+                  ref,
+                  filename: 'purchase-orders.csv',
+                  rows: [
+                    [
+                      'PO No.',
+                      'Supplier',
+                      'Date',
+                      'Items',
+                      'Lines Received',
+                      'Total',
+                      'Status',
+                    ],
+                    for (final r in shown)
+                      [
+                        r.po.no,
+                        r.supplier,
+                        r.po.date,
+                        r.po.items.length,
+                        '${r.received}/${r.po.items.length}',
+                        csvNum(r.total),
+                        r.st.label,
+                      ],
+                  ],
+                  count: shown.length,
+                  what: 'purchase orders',
+                ),
               ),
               const SizedBox(width: 8),
               AppButton.positive(
