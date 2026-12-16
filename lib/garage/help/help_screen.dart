@@ -418,7 +418,7 @@ class _HelpState extends State<HelpScreen> {
         'Book a video call',
         'Expert consultation',
       ),
-      (LucideIcons.mapPin, 'Office', 'Jaipur, Rajasthan', 'India'),
+      (LucideIcons.mapPin, 'Office', 'Gurugram, Haryana', 'India'),
     ];
     return [
       SectionCard(
