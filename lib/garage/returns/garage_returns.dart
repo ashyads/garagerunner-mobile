@@ -9,6 +9,7 @@ import '../data/garage_data.dart';
 import '../inventory/inventory_data.dart' show Batch, Product, inventoryStore;
 import '../inventory/procurement_data.dart' show procurementStore;
 import '../invoices/garage_invoices.dart';
+import '../services/services_data.dart';
 
 /// Returns on the workshop's own records (`returns.ts` on the dashboard),
 /// behind the Furcrew returns screens: sales returns against the bills,
@@ -114,8 +115,7 @@ class GarageReturnsApi implements ReturnsApi {
   }
 
   List<ReturnRecord> get _sources => _maps(_data['REFUND_SOURCES']);
-  List<ReturnRecord> get _catalog =>
-      _maps((ref.read(garageDataProvider).raw['checkout'] as Map?)?['CATALOG']);
+  List<ReturnRecord> get _catalog => _maps(ref.read(servicesStore));
 
   GarageBill? _bill(int id) => _bills.where((b) => b.id == id).firstOrNull;
 

@@ -14,6 +14,7 @@ import '../data/garage_stores.dart';
 import '../inventory/inventory_data.dart' show inventoryStore;
 import '../payments/garage_payments.dart' show laterBillPayments;
 import 'garage_pdf.dart' show garageInvoicePdfUrl, garageReceiptPdfUrl;
+import '../services/services_data.dart';
 
 // The workshop's invoices (`CHECKOUTS` in `checkout.ts`), plus the bills
 // made in Checkout on this phone, shaped for the app's Invoices screens:
@@ -431,12 +432,9 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
     if (i.type == ItemType.product) {
       return ref.read(inventoryStore).productOfItem(i.itemId)?.id ?? '';
     }
-    final raw =
-        (ref.read(garageDataProvider).raw['checkout'] as Map?)?['CATALOG']
-            as List? ??
-        const [];
+    final raw = ref.read(servicesStore);
     final at = (i.itemId ?? 0) - labourItemBase;
-    return at >= 0 && at < raw.length ? '${(raw[at] as Map)['id']}' : '';
+    return at >= 0 && at < raw.length ? '${raw[at]['id']}' : '';
   }
 
   static double _units(CartItem i) =>

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import '../data/garage_data.dart';
 import '../data/garage_models.dart';
 import '../inventory/inventory_data.dart' show inventoryStore;
+import '../services/services_data.dart';
 
 /// An estimate for a job in Estimate Ready (`EstimateDrawer.tsx`): its
 /// lines filled from the job's work, then changed before sending.
@@ -56,11 +57,9 @@ const _workHints = <(String, List<String>)>[
 /// What an estimate can quote: the workshop's labour, and the parts on
 /// sale in Master Inventory at their selling price (before GST).
 final workshopCatalogProvider = Provider<List<CatalogItem>>((ref) {
-  final data = ref.watch(garageDataProvider);
   final inv = ref.watch(inventoryStore);
   return [
-    for (final c in data.catalog)
-      if (c.kind != 'part') c,
+    for (final c in ref.watch(labourProvider)) CatalogItem.fromJson(c),
     for (final p in inv.sellable)
       CatalogItem(
         id: p.id,

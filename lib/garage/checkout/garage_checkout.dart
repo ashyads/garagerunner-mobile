@@ -13,6 +13,7 @@ import '../inventory/inventory_data.dart'
     show Batch, inventoryStore, partItemId;
 import '../invoices/garage_invoices.dart' show garageBillsStore;
 import '../job_cards/job_card_form.dart' show openQuickVehicle;
+import '../services/services_data.dart';
 
 // Checkout on the workshop's records: the app's checkout screens (built
 // for the clinic) fed with the dashboard's customers, vehicles, billing
@@ -74,7 +75,7 @@ final garageCheckoutSeed = Provider<CheckoutSeed>((ref) {
     ],
     catalog: [
       // Labour from the workshop's service list.
-      for (final (i, x) in list('CATALOG').indexed)
+      for (final (i, x) in ref.watch(servicesStore).indexed)
         if (x['kind'] != 'part' && x['active'] != false)
           CatalogItem(
             name: s(x['name']),

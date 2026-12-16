@@ -11,6 +11,9 @@ import '../../garage/inventory/grns_screen.dart' show GrnsScreen;
 import '../../garage/inventory/purchase_orders_screen.dart'
     show PurchaseOrdersScreen;
 import '../../garage/inventory/suppliers_screen.dart' show SuppliersScreen;
+import '../../garage/reports/reports_screen.dart' show ReportsScreen;
+import '../../garage/services/services_screen.dart' show ServicesScreen;
+import '../../garage/staff/staff_screen.dart' show StaffScreen;
 import '../placeholder/placeholder_screen.dart';
 import 'nav_config.dart';
 import 'shell_store.dart';
@@ -70,6 +73,9 @@ void openDestination(
           pushed: true,
           title: 'Inventory Report',
         ),
+        AppDestination.reports => const ReportsScreen(pushed: true),
+        AppDestination.staff => const StaffScreen(pushed: true),
+        AppDestination.services => const ServicesScreen(pushed: true),
         _ => PlaceholderScreen(destination: destination, pushed: true),
       },
     ),
