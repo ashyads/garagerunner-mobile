@@ -28,11 +28,26 @@ class LocalSession {
   static const _kPhone = 'auth.phone';
   static const _kUser = 'auth.user';
 
+  /// Numbers no saved session may stay signed in on.
+  static const retiredNumbers = {'9458201982'};
+
+  static String _lastTen(String phone) {
+    final d = phone.replaceAll(RegExp(r'\D'), '');
+    return d.length > 10 ? d.substring(d.length - 10) : d;
+  }
+
   SavedSession? read() {
     final p = _prefs;
     if (p == null || p.getBool(_kSignedIn) != true) return null;
+    final phone = p.getString(_kPhone) ?? '';
+    // The test login moved off 9458201982, the owner's own number: a session
+    // still signed in on it ends here.
+    if (retiredNumbers.contains(_lastTen(phone))) {
+      clear();
+      return null;
+    }
     return SavedSession(
-      phone: p.getString(_kPhone) ?? '',
+      phone: phone,
       user: _decode(p.getString(_kUser)),
     );
   }

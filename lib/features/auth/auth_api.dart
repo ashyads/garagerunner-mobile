@@ -144,8 +144,8 @@ class DemoAuthApi implements AuthApi {
   Future<void> resendCode(String phone) async {}
 
   /// The test login for now: this number only takes this code.
-  static const testPhone = '9458201982';
-  static const testCode = '4321';
+  static const testPhone = '9988776655';
+  static const testCode = '9876';
 
   @override
   Future<SignIn> verify(String phone, String code) async {
