@@ -397,13 +397,13 @@ class _HelpState extends State<HelpScreen> {
       (
         LucideIcons.phone,
         'Phone Support',
-        '+91 98765 43210',
+        '+91 94582 01982',
         'Mon-Fri, 9AM-6PM',
       ),
       (
         LucideIcons.mail,
         'Email Support',
-        'support@patelautogarage.com',
+        'hello@garagerunner.com',
         'Response within 24 hours',
       ),
       (
