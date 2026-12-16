@@ -22,6 +22,7 @@ abstract final class Endpoints {
   static const csrf = '/api/auth/csrf';
   static const refresh = '/api/auth/refresh';
   static const loginPhone = '/api/auth/login/phone';
+  static const loginEmail = '/api/auth/login/email';
   static const resendCode = '/api/auth/resend/code';
   static const verifyCode = '/api/auth/verify/code';
   static const me = '/api/auth/me';
@@ -32,6 +33,7 @@ abstract final class Endpoints {
     csrf,
     refresh,
     loginPhone,
+    loginEmail,
     resendCode,
     verifyCode,
     logout,

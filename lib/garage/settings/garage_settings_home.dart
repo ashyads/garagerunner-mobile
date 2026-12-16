@@ -127,9 +127,9 @@ class _HomeState extends ConsumerState<GarageSettingsHome> {
           (
             icon: LucideIcons.shieldCheck,
             title: 'Security',
-            desc: 'Password, two-step login and signed-in devices',
-            meta: 'Password · 2-Step · Sessions',
-            keywords: 'password 2fa two factor sessions devices login',
+            desc: 'Sign-in codes, new-device alerts and signed-in devices',
+            meta: 'OTP Sign-In · Devices',
+            keywords: 'otp code sign in sessions devices login alerts',
             open: () => _push(const SecurityScreen()),
           ),
         ],
@@ -288,7 +288,7 @@ class _HomeState extends ConsumerState<GarageSettingsHome> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Try GST, hours, staff or password',
+                            'Try GST, hours, staff or devices',
                             style: AppText.xs.copyWith(color: Tone.muted),
                           ),
                         ],

@@ -139,11 +139,6 @@ class _ProfileState extends ConsumerState<StaffProfileScreen> {
                       () => go('permissions'),
                     ),
                     MenuAction(
-                      'Reset Password',
-                      LucideIcons.keyRound,
-                      () => resetPassword(context, s),
-                    ),
-                    MenuAction(
                       'Mark Leave',
                       LucideIcons.calendarCheck2,
                       () => go('attendance'),

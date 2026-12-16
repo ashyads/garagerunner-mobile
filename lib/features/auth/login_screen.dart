@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/app_input.dart';
 import '../../core/widgets/brand_logo.dart';
 import 'auth_store.dart';
 
@@ -351,6 +352,10 @@ class _AuthSheet extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
+          if (step != AuthStep.otp) ...[
+            const _ModeTabs(),
+            const SizedBox(height: 16),
+          ],
           AnimatedSize(
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOutCubic,
@@ -367,13 +372,111 @@ class _AuthSheet extends ConsumerWidget {
                   child: child,
                 ),
               ),
-              child: step == AuthStep.phone
-                  ? const _PhoneStep(key: ValueKey('phone'))
-                  : const _OtpStep(key: ValueKey('otp')),
+              child: switch (step) {
+                AuthStep.phone => const _PhoneStep(key: ValueKey('phone')),
+                AuthStep.otp => const _OtpStep(key: ValueKey('otp')),
+                AuthStep.email => const _EmailStep(key: ValueKey('email')),
+              },
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Mobile Number | Email, as on the dashboard's sign-in page.
+class _ModeTabs extends ConsumerWidget {
+  const _ModeTabs();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final email = ref.watch(authStore.select((s) => s.step == AuthStep.email));
+    final store = ref.read(authStore.notifier);
+    Widget tab(String label, bool on, bool toEmail) => Expanded(
+      child: GestureDetector(
+        onTap: () => store.useEmail(toEmail),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: on ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: on
+                ? const [
+                    BoxShadow(
+                      color: Color(0x14000000),
+                      blurRadius: 4,
+                      offset: Offset(0, 1),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            label,
+            style: AppText.sm.copyWith(
+              fontWeight: FontWeight.w600,
+              color: on ? AppColors.gray900 : AppColors.gray500,
+            ),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.gray100,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          tab('Mobile Number', !email, false),
+          const SizedBox(width: 4),
+          tab('Email', email, true),
+        ],
+      ),
+    );
+  }
+}
+
+/// Email: a code is sent to it, the same as for a mobile number.
+class _EmailStep extends ConsumerWidget {
+  const _EmailStep({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(authStore);
+    final store = ref.read(authStore.notifier);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppInput(
+          label: 'Email',
+          hint: 'you@yourgarage.com',
+          initialValue: s.email,
+          keyboardType: TextInputType.emailAddress,
+          onChanged: store.setEmail,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          "We'll send a $otpLength-digit code to this email.",
+          style: AppText.xs.copyWith(color: AppColors.gray500),
+        ),
+        if (s.error != null) ...[
+          const SizedBox(height: 8),
+          Text(s.error!, style: AppText.sm.copyWith(color: AppColors.red600)),
+        ],
+        const SizedBox(height: 12),
+        AppButton.positive(
+          label: s.busy ? 'Please wait...' : 'Get Verification Code',
+          size: AppButtonSize.large,
+          expand: true,
+          onPressed: s.emailValid && !s.busy ? store.requestCode : null,
+        ),
+        const SizedBox(height: 12),
+        const _Terms(),
+      ],
     );
   }
 }
@@ -597,7 +700,7 @@ class _OtpStep extends ConsumerWidget {
             children: [
               const TextSpan(text: 'Code sent to '),
               TextSpan(
-                text: s.displayPhone,
+                text: s.displayTarget,
                 style: AppText.sm.copyWith(
                   fontWeight: FontWeight.w600,
                   color: AppColors.textDark,

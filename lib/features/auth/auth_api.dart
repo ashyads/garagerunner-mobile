@@ -5,11 +5,14 @@ import '../../core/api/api_client.dart';
 import '../../core/api/device_id.dart';
 import 'auth_user.dart';
 
-/// Phone + OTP sign-in endpoints (web: `store/useLoginForm.ts`).
+/// Sign-in by a one-time code sent by SMS or email; there are no passwords.
 abstract interface class AuthApi {
   Future<void> requestCode(String phone);
   Future<void> resendCode(String phone);
   Future<SignIn> verify(String phone, String code);
+  Future<void> requestEmailCode(String email);
+  Future<void> resendEmailCode(String email);
+  Future<SignIn> verifyEmail(String email, String code);
   Future<AuthUser> me();
   Future<void> logout();
 }
@@ -40,6 +43,37 @@ class HttpAuthApi implements AuthApi {
   @override
   Future<SignIn> verify(String phone, String code) async {
     final res = await _api.post(Endpoints.verifyCode, data: _body(phone, code));
+    final data = _data(res);
+    final user = data['user'];
+    if (user is! Map) {
+      throw const ApiException('Invalid OTP, please try again.');
+    }
+    return SignIn(
+      AuthUser.fromJson(Map<String, dynamic>.from(user)),
+      SignIn.stageOf(data['current_stage']),
+    );
+  }
+
+  Map<String, Object> _emailBody(String email, [String? code]) => {
+    'email': email,
+    'deviceId': _deviceId,
+    'code': ?code,
+  };
+
+  @override
+  Future<void> requestEmailCode(String email) =>
+      _api.post(Endpoints.loginEmail, data: _emailBody(email));
+
+  @override
+  Future<void> resendEmailCode(String email) =>
+      _api.post(Endpoints.resendCode, data: _emailBody(email));
+
+  @override
+  Future<SignIn> verifyEmail(String email, String code) async {
+    final res = await _api.post(
+      Endpoints.verifyCode,
+      data: _emailBody(email, code),
+    );
     final data = _data(res);
     final user = data['user'];
     if (user is! Map) {
@@ -109,8 +143,26 @@ class DemoAuthApi implements AuthApi {
   @override
   Future<void> resendCode(String phone) async {}
 
+  /// The test login for now: this number only takes this code.
+  static const testPhone = '9458201982';
+  static const testCode = '4321';
+
   @override
-  Future<SignIn> verify(String phone, String code) async =>
+  Future<SignIn> verify(String phone, String code) async {
+    if (phone == testPhone && code != testCode) {
+      throw const ApiException('Invalid OTP, please try again.');
+    }
+    return SignIn(account, SignInStage.ready);
+  }
+
+  @override
+  Future<void> requestEmailCode(String email) async {}
+
+  @override
+  Future<void> resendEmailCode(String email) async {}
+
+  @override
+  Future<SignIn> verifyEmail(String email, String code) async =>
       SignIn(account, SignInStage.ready);
 
   @override

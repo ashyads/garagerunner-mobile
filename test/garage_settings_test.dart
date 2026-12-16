@@ -68,14 +68,14 @@ void main() {
     expect(find.text('2 entities · GST + No GST'), findsOneWidget);
     expect(find.text('6 days open · Sun closed'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField).first, 'password');
+    await tester.enterText(find.byType(TextField).first, 'otp');
     await tester.pumpAndSettle();
     expect(find.text('Security'), findsOneWidget);
     expect(find.text('Business Profile'), findsNothing);
 
     await tester.enterText(find.byType(TextField).first, 'zzz');
     await tester.pumpAndSettle();
-    expect(find.text('Try GST, hours, staff or password'), findsOneWidget);
+    expect(find.text('Try GST, hours, staff or devices'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'tally');
     await tester.pumpAndSettle();
@@ -200,12 +200,12 @@ void main() {
     expect(activeEntities(c.read(businessStore))[1].invoicePrefix, 'APX/');
   });
 
-  testWidgets('security: turn on two-step, sign out others', (tester) async {
+  testWidgets('security: code sign-in, no password, sign out others', (
+    tester,
+  ) async {
     await _pump(tester, const SecurityScreen());
-    expect(find.text('Turn on two-step login'), findsOneWidget);
-    await tester.tap(find.text('Turn On'));
-    await tester.pumpAndSettle();
-    expect(find.text('Your account is well protected'), findsOneWidget);
+    expect(find.text('How You Sign In'), findsOneWidget);
+    expect(find.textContaining('Password'), findsNothing);
 
     await tester.scrollUntilVisible(
       find.text('Sign Out Others'),
@@ -215,19 +215,5 @@ void main() {
     await tester.tap(find.text('Sign Out Others'));
     await tester.pumpAndSettle();
     expect(find.text('Signed-In Devices · 1'), findsOneWidget);
-  });
-
-  testWidgets('change password needs all rules and a match', (tester) async {
-    await _pump(tester, const ChangePasswordScreen());
-    expect(find.text('Enter your current password'), findsOneWidget);
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'old');
-    await tester.enterText(fields.at(1), 'weak');
-    await tester.pumpAndSettle();
-    expect(find.text('Meet all the password rules'), findsOneWidget);
-    await tester.enterText(fields.at(1), 'Str0ng!pass');
-    await tester.enterText(fields.at(2), 'Str0ng!pass');
-    await tester.pumpAndSettle();
-    expect(find.text('Ready to save'), findsOneWidget);
   });
 }

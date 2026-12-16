@@ -21,7 +21,7 @@ import 'staff_profile_screen.dart';
 /// Staff Management (the dashboard's `/settings/users`, phone view): total,
 /// active, mechanics busy and pending invites up top; All · each role ·
 /// Inactive; search by name, phone, email or role; a card per person that
-/// opens their profile, with Edit, Change Role, Reset Password, Mark Leave,
+/// opens their profile, with Edit, Change Role, Mark Leave,
 /// Mark As Inactive and Remove. Add Staff, Invite User and Roles &
 /// Permissions sit in the header.
 class StaffScreen extends ConsumerStatefulWidget {
@@ -67,9 +67,6 @@ void removeStaff(BuildContext context, WidgetRef ref, Staff s) {
     );
 }
 
-void resetPassword(BuildContext context, Staff s) =>
-    toast(context, 'Password reset link sent · By SMS to ${s.phone}');
-
 /// The row menu (the web's `RowMenu`).
 Future<void> staffMenu(
   BuildContext context,
@@ -90,11 +87,6 @@ Future<void> staffMenu(
       'Change Role',
       LucideIcons.userCog,
       () => openStaffForm(context, staff: s),
-    ),
-    MenuAction(
-      'Reset Password',
-      LucideIcons.keyRound,
-      () => resetPassword(context, s),
     ),
     MenuAction(
       'Mark Leave',

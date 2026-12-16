@@ -64,11 +64,11 @@ const _quickActions = [
 
 const _faqs = [
   (
-    'How do I reset my password?',
-    'Go to Settings > Security and tap Change Password. The app signs you '
-        'in with a code sent to your mobile, so it needs no password. Forgot '
-        'your dashboard password? Ask your garage owner to reset it: in Staff '
-        'Management, Reset Password sends you a link by SMS.',
+    'How do I sign in?',
+    "Enter your mobile number or email and we'll send you a 4-digit code. "
+        "Type it in and you're in. There are no passwords to remember or "
+        'reset. Staff sign in the same way, with the mobile number or email '
+        'the owner added them with.',
   ),
   (
     'Can I import existing customer data?',

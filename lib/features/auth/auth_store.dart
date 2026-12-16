@@ -14,7 +14,8 @@ import 'auth_user.dart';
 const otpLength = 4;
 const resendSeconds = 60;
 
-enum AuthStep { phone, otp }
+/// Mobile number or email (the two tabs), then the code sent to it.
+enum AuthStep { phone, otp, email }
 
 /// Progress of reading the SIM numbers.
 enum SimSheetStatus { idle, loading, ready, empty }
@@ -36,6 +37,8 @@ class AuthState {
     this.step = AuthStep.phone,
     this.phone = '',
     this.otp = '',
+    this.email = '',
+    this.viaEmail = false,
     this.busy = false,
     this.resendIn = 0,
     this.error,
@@ -48,6 +51,10 @@ class AuthState {
   final AuthStep step;
   final String phone;
   final String otp;
+  final String email;
+
+  /// The code went to [email] rather than the phone.
+  final bool viaEmail;
   final bool busy;
   final int resendIn;
   final String? error;
@@ -60,15 +67,22 @@ class AuthState {
 
   bool get phoneValid => RegExp(r'^[6-9]\d{9}$').hasMatch(phone);
   bool get otpComplete => otp.length == otpLength;
+  bool get emailValid =>
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim());
 
   String get displayPhone => phone.length == 10
       ? '+91 ${phone.substring(0, 5)} ${phone.substring(5)}'
       : '+91 $phone';
 
+  /// Where the code was sent, for "Sent to ...".
+  String get displayTarget => viaEmail ? email.trim() : displayPhone;
+
   AuthState copyWith({
     AuthStep? step,
     String? phone,
     String? otp,
+    String? email,
+    bool? viaEmail,
     bool? busy,
     int? resendIn,
     String? Function()? error,
@@ -80,6 +94,8 @@ class AuthState {
     step: step ?? this.step,
     phone: phone ?? this.phone,
     otp: otp ?? this.otp,
+    email: email ?? this.email,
+    viaEmail: viaEmail ?? this.viaEmail,
     busy: busy ?? this.busy,
     resendIn: resendIn ?? this.resendIn,
     error: error == null ? this.error : error(),
@@ -194,11 +210,26 @@ class AuthStore extends Notifier<AuthState> {
 
   /// Sends the code, then moves to the code screen.
   Future<void> requestCode() async {
-    if (!state.phoneValid || state.busy) return;
+    final email = state.step == AuthStep.email;
+    if (state.busy) return;
+    if (email && !state.emailValid) {
+      state = state.copyWith(error: () => "That email doesn't look right.");
+      return;
+    }
+    if (!email && !state.phoneValid) return;
     state = state.copyWith(busy: true, error: () => null);
     try {
-      await _api.requestCode(state.phone);
-      state = state.copyWith(busy: false, step: AuthStep.otp, otp: '');
+      if (email) {
+        await _api.requestEmailCode(state.email.trim());
+      } else {
+        await _api.requestCode(state.phone);
+      }
+      state = state.copyWith(
+        busy: false,
+        step: AuthStep.otp,
+        otp: '',
+        viaEmail: email,
+      );
       _startTimer();
     } on ApiException catch (e) {
       state = state.copyWith(busy: false, error: () => e.message);
@@ -209,7 +240,11 @@ class AuthStore extends Notifier<AuthState> {
     if (state.resendIn > 0 || state.busy) return;
     state = state.copyWith(otp: '', error: () => null);
     try {
-      await _api.resendCode(state.phone);
+      if (state.viaEmail) {
+        await _api.resendEmailCode(state.email.trim());
+      } else {
+        await _api.resendCode(state.phone);
+      }
       _startTimer();
     } on ApiException catch (e) {
       state = state.copyWith(error: () => e.message);
@@ -220,7 +255,9 @@ class AuthStore extends Notifier<AuthState> {
     if (!state.otpComplete || state.busy) return;
     state = state.copyWith(busy: true, error: () => null);
     try {
-      final signIn = await _api.verify(state.phone, state.otp);
+      final signIn = state.viaEmail
+          ? await _api.verifyEmail(state.email.trim(), state.otp)
+          : await _api.verify(state.phone, state.otp);
       if (signIn.stage != SignInStage.ready) {
         // Onboarding isn't in the app yet; finish it on the web first.
         await _api.logout();
@@ -233,7 +270,9 @@ class AuthStore extends Notifier<AuthState> {
         );
         return;
       }
-      await ref.read(localSession).save(state.phone, user: signIn.user.raw);
+      await ref
+          .read(localSession)
+          .save(signIn.user.phone ?? state.phone, user: signIn.user.raw);
       _timer?.cancel();
       state = state.copyWith(
         busy: false,
@@ -258,10 +297,24 @@ class AuthStore extends Notifier<AuthState> {
     }
   }
 
+  /// Switches between the Mobile Number and Email tabs.
+  void useEmail(bool email) {
+    _timer?.cancel();
+    state = state.copyWith(
+      step: email ? AuthStep.email : AuthStep.phone,
+      otp: '',
+      resendIn: 0,
+      error: () => null,
+    );
+  }
+
+  void setEmail(String v) =>
+      state = state.copyWith(email: v, error: () => null);
+
   void editNumber() {
     _timer?.cancel();
     state = state.copyWith(
-      step: AuthStep.phone,
+      step: state.viaEmail ? AuthStep.email : AuthStep.phone,
       otp: '',
       resendIn: 0,
       error: () => null,
