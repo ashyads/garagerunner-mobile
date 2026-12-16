@@ -418,6 +418,7 @@ class _HelpState extends State<HelpScreen> {
         'Book a video call',
         'Expert consultation',
       ),
+      (LucideIcons.mapPin, 'Office', 'Jaipur, Rajasthan', 'India'),
     ];
     return [
       SectionCard(
@@ -451,7 +452,7 @@ class _HelpState extends State<HelpScreen> {
                 borderRadius: BorderRadius.circular(14),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: () => _soon(title),
+                  onTap: title == 'Office' ? null : () => _soon(title),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Row(
