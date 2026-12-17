@@ -182,7 +182,12 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                 ? CreateFab(
                     icon: LucideIcons.handCoins,
                     label: 'Receive Payment',
-                    onTap: () => _notYet(context, 'Receive Payment'),
+                    onTap: () {
+                      final receive = ref.read(receivePaymentProvider);
+                      receive == null
+                          ? _notYet(context, 'Receive Payment')
+                          : receive(context, ref);
+                    },
                   )
                 : CreateFab(
                     tooltip: 'New invoice',
@@ -792,6 +797,7 @@ String _species(String t) =>
 /// The invoice ⋮ menu, gated like the web by `flowStatus` and permissions.
 void _invoiceActions(BuildContext context, WidgetRef ref, InvoiceRow r) {
   final session = ref.read(sessionStore);
+  final receive = ref.read(receivePaymentProvider);
   final canReceive =
       session.can('clients.receipts.edit') && r.canReceivePayment;
   final canRefund =
@@ -818,7 +824,9 @@ void _invoiceActions(BuildContext context, WidgetRef ref, InvoiceRow r) {
         MenuAction(
           'Receive Payment',
           LucideIcons.receiptText,
-          () => _notYet(context, 'Receive Payment'),
+          () => receive == null
+              ? _notYet(context, 'Receive Payment')
+              : receive(context, ref, invoiceId: r.id),
         ),
       if (canRefund)
         MenuAction(

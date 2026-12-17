@@ -563,6 +563,8 @@ InvoiceRow invoiceRowOf(GarageBill b, {bool canEdit = false}) => InvoiceRow(
   due: b.balance,
   canEdit: canEdit,
   canDelete: b.draft,
+  // Money can be taken against a customer's bill that still owes.
+  canReceivePayment: !b.draft && b.customerId != null && b.balance > 0.5,
 );
 
 /// One receipt per payment on a bill, newest first.

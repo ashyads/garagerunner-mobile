@@ -2,7 +2,9 @@ import 'features/checkout/checkout_store.dart' show checkoutSeedProvider;
 import 'features/invoices/invoice_view_store.dart'
     show invoiceEditHistorySeedProvider, invoiceViewSeedProvider;
 import 'garage/invoices/bill_edit.dart' show billHistoryStore;
-import 'features/invoices/invoices_store.dart' show invoicesSeedProvider;
+import 'features/invoices/invoices_store.dart'
+    show invoicesSeedProvider, receivePaymentProvider;
+import 'garage/payments/payment_sheets.dart' show openRecordPayment;
 import 'features/clients/clients_screen.dart' show profileLinksProvider;
 import 'features/documents/pdf_store.dart'
     show httpPdfDownloader, pdfDownloaderProvider;
@@ -92,6 +94,16 @@ Future<void> main() async {
         invoicesSeedProvider.overrideWith(
           (ref) => ref.watch(garageInvoicesSeed),
         ),
+        // Receive Payment opens Record Payment for the invoice's customer.
+        receivePaymentProvider.overrideWithValue((context, ref, {invoiceId}) {
+          final bill = invoiceId == null
+              ? null
+              : ref
+                    .read(garageBillsProvider)
+                    .where((b) => b.id == invoiceId)
+                    .firstOrNull;
+          return openRecordPayment(context, ref, customerId: bill?.customerId);
+        }),
         invoiceViewSeedProvider.overrideWith(
           (ref) => ref.watch(garageInvoiceViewSeed),
         ),

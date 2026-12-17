@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
@@ -24,6 +25,18 @@ class InvoicesSeed {
 }
 
 final invoicesSeedProvider = Provider<InvoicesSeed?>((_) => null);
+
+/// Takes money from a customer: Receive Payment in an invoice's ⋮ menu
+/// (with [invoiceId]) and on the Receipts tab. Null where the build has no
+/// form for it, and the action says it's coming.
+typedef ReceivePayment =
+    Future<void> Function(
+      BuildContext context,
+      WidgetRef ref, {
+      int? invoiceId,
+    });
+
+final receivePaymentProvider = Provider<ReceivePayment?>((_) => null);
 
 bool _inRange(DateTime? d, DateTime from, DateTime to) =>
     d == null ||
