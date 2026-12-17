@@ -135,53 +135,65 @@ class _Greeting extends StatelessWidget {
   }
 }
 
-/// The dashboard's `CheckInControl variant="pill"`: where the day stands,
-/// and one tap to check in or out (with location).
+/// The dashboard's `CheckInControl variant="pill"`: a tinted icon (location
+/// pin before check-in, clock while on duty), where the day stands with one
+/// line of detail, and the button to check in or out (with location).
+/// Tapping the card opens the attendance sheet.
 class _CheckInPill extends ConsumerWidget {
   const _CheckInPill();
+
+  // The dashboard's colours (Tailwind v3)
+  static const _emerald50 = Color(0xFFECFDF5);
+  static const _emerald600 = Color(0xFF059669);
+  static const _amber50 = Color(0xFFFFFBEB);
+  static const _amber600 = Color(0xFFD97706);
+  static const _gray200 = Color(0xFFE5E7EB);
+  static const _gray500 = Color(0xFF6B7280);
+  static const _gray800 = Color(0xFF1F2937);
+  static const _gray900 = Color(0xFF111827);
+
+  /// "45m", "1h 05m", as the dashboard's `fmtDuration`.
+  static String _duration(Duration d) {
+    final m = d.isNegative ? 0 : d.inMinutes;
+    return m < 60
+        ? '${m}m'
+        : '${m ~/ 60}h ${(m % 60).toString().padLeft(2, '0')}m';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final day = ref.watch(settingsStore.select((s) => s.today()));
     final busy = ref.watch(attendanceBusy);
+    final canResume = ref.watch(canResumeDay);
     final state = todayState(day);
+    final on = state == TodayState.checkedIn;
+    // The on-duty minutes move while checked in
+    final now = on
+        ? (ref.watch(secondTicker).value ?? DateTime.now())
+        : DateTime.now();
 
-    final Widget status = switch (state) {
-      TodayState.notIn => Text(
-        'Not checked in yet',
-        style: AppText.sm.copyWith(color: Tone.body),
-      ),
-      TodayState.checkedIn => Row(
-        children: [
-          Flexible(
-            child: Text(
-              'Checked in · ',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.sm.copyWith(color: Tone.body),
-            ),
-          ),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: ElapsedClock(
-                from: day!.checkIn!,
-                style: AppText.sm.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: Tone.ink,
-                  fontFeatures: tabular,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      TodayState.checkedOut => Text(
-        'Checked out at ${fmtTime(day!.checkOut!)}',
-        style: AppText.sm.copyWith(color: Tone.body),
-      ),
+    final title = switch (state) {
+      TodayState.notIn => "You Haven't Checked In",
+      TodayState.checkedIn => "You're On Duty",
+      TodayState.checkedOut => 'Checked Out',
     };
+    final detail = switch (state) {
+      TodayState.notIn => 'Location needed to check in',
+      TodayState.checkedIn =>
+        'Since ${fmtTime(day!.checkIn!)} · ${_duration(now.difference(day.checkIn!))}',
+      TodayState.checkedOut =>
+        '${_duration(day!.checkOut!.difference(day.checkIn!))} on duty today',
+    };
+
+    final showButton = state != TodayState.checkedOut || canResume;
+    final label = busy
+        ? (on ? 'Checking Out…' : 'Locating…')
+        : switch (state) {
+            TodayState.notIn => 'Check In',
+            TodayState.checkedIn => 'Check Out',
+            TodayState.checkedOut => 'Check In Again',
+          };
+    final filled = !on; // white with a border while on duty, green otherwise
 
     return DecoratedBox(
       decoration: raisedSurface(radius: 16),
@@ -192,72 +204,111 @@ class _CheckInPill extends ConsumerWidget {
         child: InkWell(
           onTap: () => openAttendanceSheet(context, ref),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
             child: Row(
               children: [
                 Container(
-                  width: 8,
-                  height: 8,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: state == TodayState.notIn
-                        ? Tone.faint
-                        : AppColors.emerald500,
+                    color: on ? _emerald50 : _amber50,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    on ? LucideIcons.clock : LucideIcons.mapPin,
+                    size: 18,
+                    color: on ? _emerald600 : _amber600,
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(child: status),
-                if (state == TodayState.checkedOut)
-                  const Icon(
-                    LucideIcons.circleCheck,
-                    size: 18,
-                    color: AppColors.emerald500,
-                  )
-                else
-                  Material(
-                    color:
-                        (state == TodayState.notIn
-                                ? const Color(0xFF007A33)
-                                : const Color(0xFF7F0C1B))
-                            .withValues(alpha: busy ? 0.55 : 1),
-                    borderRadius: BorderRadius.circular(10),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: busy ? null : () => markAttendance(context, ref),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.sm.copyWith(
+                          fontSize: 13.5,
+                          height: 1.25,
+                          fontWeight: FontWeight.w600,
+                          color: _gray900,
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              busy
-                                  ? LucideIcons.locateFixed
-                                  : state == TodayState.notIn
-                                  ? LucideIcons.logIn
-                                  : LucideIcons.logOut,
-                              size: 14,
-                              color: Colors.white,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.xs.copyWith(
+                          height: 1.25,
+                          color: _gray500,
+                          fontFeatures: tabular,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (showButton) ...[
+                  const SizedBox(width: 12),
+                  Opacity(
+                    opacity: busy ? 0.7 : 1,
+                    child: Material(
+                      color: filled ? _emerald600 : Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: filled
+                            ? BorderSide.none
+                            : const BorderSide(color: _gray200),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: busy
+                            ? null
+                            : state == TodayState.checkedOut
+                            ? () => ref.read(settingsStore.notifier).resumeDay()
+                            : () => markAttendance(context, ref),
+                        child: SizedBox(
+                          height: 40,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (busy)
+                                  SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: filled ? Colors.white : _gray800,
+                                    ),
+                                  )
+                                else
+                                  Icon(
+                                    on ? LucideIcons.logOut : LucideIcons.logIn,
+                                    size: 16,
+                                    color: filled ? Colors.white : _gray800,
+                                  ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  label,
+                                  style: AppText.sm.copyWith(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: filled ? Colors.white : _gray800,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              busy
-                                  ? 'Locating…'
-                                  : state == TodayState.notIn
-                                  ? 'Check In'
-                                  : 'Check Out',
-                              style: AppText.xs.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
                   ),
+                ],
               ],
             ),
           ),

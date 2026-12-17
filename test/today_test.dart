@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:garagerunner_mobile/core/location/location_fix.dart';
 import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/settings/settings_store.dart';
 import 'package:garagerunner_mobile/garage/data/garage_data.dart';
 import 'package:garagerunner_mobile/garage/data/job_board_store.dart';
 import 'package:garagerunner_mobile/garage/today/today_screen.dart';
@@ -124,6 +126,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Move JC-2041'), findsOneWidget);
     expect(find.text('Now'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('the check-in pill reads like the dashboard\'s', (tester) async {
+    await initializeDateFormatting('en_IN');
+    tester.view.physicalSize = const Size(1084, 2412);
+    tester.view.devicePixelRatio = 2.8;
+    addTearDown(tester.view.reset);
+    final c = ProviderContainer(overrides: [garageDataOverride]);
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: TodayScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text("You Haven't Checked In"), findsOneWidget);
+    expect(find.text('Location needed to check in'), findsOneWidget);
+    expect(find.text('Check In'), findsOneWidget);
+
+    const here = GeoFix(28.4, 77.0, 10);
+    c.read(settingsStore.notifier).checkIn(here);
+    await tester.pump();
+    expect(find.text("You're On Duty"), findsOneWidget);
+    expect(find.textContaining('Since '), findsOneWidget);
+    expect(find.text('Check Out'), findsOneWidget);
+
+    c.read(settingsStore.notifier).checkOut(here);
+    await tester.pump();
+    expect(find.text('Checked Out'), findsOneWidget);
+    expect(find.text('0m on duty today'), findsOneWidget);
+    // Offline, a check-out can be undone
+    await tester.tap(find.text('Check In Again'));
+    await tester.pump();
+    expect(find.text("You're On Duty"), findsOneWidget);
+
+    // Unmount so the on-duty timer stops
+    await tester.pumpWidget(const SizedBox());
     expect(tester.takeException(), isNull);
   });
 }
