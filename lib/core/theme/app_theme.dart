@@ -43,10 +43,11 @@ abstract final class AppSize {
   /// Large call-to-action height (auth screens).
   static const buttonLg = 52.0;
 
-  /// Full-width panel action height: `h-11` (44, e.g. Generate Invoice)
-  /// plus 30%.
-  // REVERT (button height): was 44.0.
-  static const buttonCta = 57.0;
+  /// Full-width panel action height (Generate Invoice, the details
+  /// screens' Edit / Checkout): the same as [button], so every button in
+  /// the app (and the web dashboard on phones) is one height.
+  // REVERT (button height): was 57.0 (44 plus 30%), before that 44.0.
+  static const buttonCta = 52.0;
 
   /// Small button height (`h-9`).
   static const buttonSm = 36.0;
