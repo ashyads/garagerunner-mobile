@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/app_input.dart';
 import '../data/garage_data.dart';
 
 /// Registration number styled like an Indian number plate (`NumberPlate`
@@ -274,6 +276,228 @@ class EvenChoices extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Fuel level from 0 to 100% (the web's `FuelSlider`): drag the slider, type
+/// the % in the box, or tap a mark (Empty, 25%, 50%, 75%, Full). The box and
+/// the slider follow each other. [value] is null until set.
+class FuelSlider extends StatefulWidget {
+  const FuelSlider({super.key, required this.value, required this.onChanged});
+
+  final int? value;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  State<FuelSlider> createState() => _FuelSliderState();
+}
+
+class _FuelSliderState extends State<FuelSlider> {
+  late final _box = TextEditingController(text: widget.value?.toString());
+  final _focus = FocusNode();
+
+  static const _marks = [
+    (0, 'Empty'),
+    (25, '25%'),
+    (50, '50%'),
+    (75, '75%'),
+    (100, 'Full'),
+  ];
+
+  @override
+  void didUpdateWidget(FuelSlider old) {
+    super.didUpdateWidget(old);
+    // Keep the box in step when the slider or a mark moves the value.
+    final text = widget.value?.toString() ?? '';
+    if (!_focus.hasFocus && _box.text != text) _box.text = text;
+  }
+
+  @override
+  void dispose() {
+    _box.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _set(int n, {bool fromBox = false}) {
+    final v = n.clamp(0, 100);
+    if (!fromBox || _box.text != '$v') {
+      _box.value = TextEditingValue(
+        text: '$v',
+        selection: TextSelection.collapsed(offset: '$v'.length),
+      );
+    }
+    widget.onChanged(v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.value;
+    final v = value ?? 0;
+    final tone = value == null
+        ? AppColors.gray300
+        : v <= 15
+        ? AppColors.red600
+        : v <= 35
+        ? const Color(0xFFD97706)
+        : AppColors.primary;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            const Expanded(child: AppFieldLabel('Fuel Level')),
+            Container(
+              width: 84,
+              height: 36,
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: AppColors.bgLight,
+                border: Border.all(color: AppColors.gray300),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('fuel-percent'),
+                      controller: _box,
+                      focusNode: _focus,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.right,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(3),
+                      ],
+                      style: AppText.sm.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textDark,
+                      ),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        hintText: '—',
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      onChanged: (t) => t.isEmpty
+                          ? widget.onChanged(null)
+                          : _set(int.parse(t), fromBox: true),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '%',
+                    style: AppText.sm.copyWith(color: AppColors.gray500),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 10,
+            activeTrackColor: tone,
+            inactiveTrackColor: AppColors.bgLight,
+            thumbColor: Colors.white,
+            overlayColor: AppColors.primary.withValues(alpha: 0.12),
+            thumbShape: _RingThumb(tone),
+            trackShape: const RoundedRectSliderTrackShape(),
+            showValueIndicator: ShowValueIndicator.never,
+          ),
+          child: Slider(
+            min: 0,
+            max: 100,
+            divisions: 100,
+            value: v.toDouble(),
+            semanticFormatterCallback: (d) => '${d.round()}%',
+            onChanged: (d) {
+              _focus.unfocus();
+              _set(d.round());
+            },
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final (at, label) in _marks)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    _focus.unfocus();
+                    _set(at);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      label,
+                      style: AppText.xs.copyWith(
+                        color: value == at
+                            ? AppColors.primary
+                            : AppColors.gray500,
+                        fontWeight: value == at
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A white thumb with a ring in the bar's colour.
+class _RingThumb extends SliderComponentShape {
+  const _RingThumb(this.color);
+  final Color color;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(24, 24);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final canvas = context.canvas;
+    canvas.drawCircle(
+      center + const Offset(0, 1),
+      12,
+      Paint()
+        ..color = const Color(0x400B1220)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+    );
+    canvas.drawCircle(center, 12, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      center,
+      10.5,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
     );
   }
 }

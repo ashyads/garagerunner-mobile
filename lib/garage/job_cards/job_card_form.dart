@@ -60,8 +60,6 @@ JobCard jobCardFromBoard(WorkshopJob w, JobStage stage) => JobCard(
   status: JobCardStatus.fromStage(stage),
 );
 
-const fuelLevels = ['Empty', '25%', '50%', '75%', 'Full'];
-
 const customerConcerns = [
   'Regular Service Due',
   'Brake Noise',
@@ -124,7 +122,9 @@ class _JobCardFormState extends ConsumerState<JobCardFormScreen> {
   String _channel = 'Walk-in';
   DateTime? _deliveryDate;
   TimeOfDay? _deliveryTime;
-  String _fuel = '';
+
+  /// Fuel level in %, null until set.
+  int? _fuel;
 
   final _concerns = <String>[];
   String _concernNote = '';
@@ -401,11 +401,9 @@ class _JobCardFormState extends ConsumerState<JobCardFormScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    const AppFieldLabel('Fuel Level'),
-                    EvenChoices(
-                      options: [for (final f in fuelLevels) (f, null)],
-                      selected: _fuel,
-                      onTap: (f) => setState(() => _fuel = _fuel == f ? '' : f),
+                    FuelSlider(
+                      value: _fuel,
+                      onChanged: (v) => setState(() => _fuel = v),
                     ),
                   ],
                 ),
