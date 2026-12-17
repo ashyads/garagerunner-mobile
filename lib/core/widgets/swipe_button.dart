@@ -20,11 +20,15 @@ class SwipeButton extends StatefulWidget {
     required this.label,
     required this.onSwiped,
     this.icon = LucideIcons.chevronsRight,
+    this.enabled = true,
   });
 
   final String label;
   final VoidCallback onSwiped;
   final IconData icon;
+
+  /// Off: greyed out, and the thumb doesn't move (e.g. nothing to bill yet).
+  final bool enabled;
 
   /// How far (0–1) the thumb must travel to count.
   static const threshold = 0.9;
@@ -53,12 +57,12 @@ class _SwipeButtonState extends State<SwipeButton>
   }
 
   void _drag(DragUpdateDetails d, double travel) {
-    if (_done || travel <= 0) return;
+    if (!widget.enabled || _done || travel <= 0) return;
     _t.value = (_t.value + d.delta.dx / travel).clamp(0.0, 1.0);
   }
 
   Future<void> _release() async {
-    if (_done) return;
+    if (_done || !widget.enabled) return;
     if (_t.value >= SwipeButton.threshold) {
       setState(() => _done = true);
       HapticFeedback.mediumImpact();
@@ -79,130 +83,139 @@ class _SwipeButtonState extends State<SwipeButton>
     button: true,
     label: widget.label,
     hint: 'Swipe right to confirm',
-    onTap: widget.onSwiped,
+    enabled: widget.enabled,
+    onTap: widget.enabled ? widget.onSwiped : null,
     excludeSemantics: true,
-    child: LayoutBuilder(
-      builder: (context, box) {
-        final travel = box.maxWidth - _thumb - _pad * 2;
-        return AnimatedBuilder(
-          animation: _t,
-          builder: (context, _) {
-            final t = _t.value;
-            // A light wash at rest, the action blue at the end.
-            final fill = Color.lerp(
-              AppColors.action.withValues(alpha: 0.14),
-              AppColors.action,
-              Curves.easeIn.transform(t),
-            )!;
-            final x = _pad + travel * t;
-            return SizedBox(
-              height: _height,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Color.lerp(
-                    const Color(0xFFF2F5FF),
-                    const Color(0xFFE3EBFF),
-                    t,
-                  ),
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  border: Border.all(
+    child: AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: widget.enabled ? 1 : 0.45,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final travel = box.maxWidth - _thumb - _pad * 2;
+          return AnimatedBuilder(
+            animation: _t,
+            builder: (context, _) {
+              final t = _t.value;
+              // A light wash at rest, the action blue at the end.
+              final fill = Color.lerp(
+                AppColors.action.withValues(alpha: 0.14),
+                AppColors.action,
+                Curves.easeIn.transform(t),
+              )!;
+              final x = _pad + travel * t;
+              return SizedBox(
+                height: _height,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
                     color: Color.lerp(
-                      AppColors.action.withValues(alpha: 0.25),
-                      AppColors.action,
+                      const Color(0xFFF2F5FF),
+                      const Color(0xFFE3EBFF),
                       t,
-                    )!,
+                    ),
+                    borderRadius: BorderRadius.circular(AppRadius.xl),
+                    border: Border.all(
+                      color: Color.lerp(
+                        AppColors.action.withValues(alpha: 0.25),
+                        AppColors.action,
+                        t,
+                      )!,
+                    ),
                   ),
-                ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    // The trail behind the thumb.
-                    Positioned(
-                      left: _pad,
-                      top: _pad,
-                      bottom: _pad,
-                      width: x - _pad + _thumb,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: fill,
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.xl - _pad,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // The label, fading as the trail covers it.
-                    Positioned.fill(
-                      left: _thumb + _pad * 2,
-                      child: Center(
-                        child: Opacity(
-                          opacity: (1 - t * 1.6).clamp(0.0, 1.0),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  widget.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.buttonNegative.copyWith(
-                                    color: AppColors.action,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Icon(
-                                LucideIcons.chevronsRight,
-                                size: 16,
-                                color: AppColors.action.withValues(alpha: 0.5),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    // The thumb.
-                    Positioned(
-                      left: x,
-                      top: _pad,
-                      child: GestureDetector(
-                        key: const ValueKey('swipe-thumb'),
-                        behavior: HitTestBehavior.opaque,
-                        onHorizontalDragUpdate: (d) => _drag(d, travel),
-                        onHorizontalDragEnd: (_) => _release(),
-                        onHorizontalDragCancel: _release,
-                        child: Container(
-                          width: _thumb,
-                          height: _thumb,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // The trail behind the thumb.
+                      Positioned(
+                        left: _pad,
+                        top: _pad,
+                        bottom: _pad,
+                        width: x - _pad + _thumb,
+                        child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: _done ? AppColors.white : AppColors.action,
+                            color: fill,
                             borderRadius: BorderRadius.circular(
                               AppRadius.xl - _pad,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.action.withValues(alpha: 0.35),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Icon(
-                            _done ? LucideIcons.check : widget.icon,
-                            size: 20,
-                            color: _done ? AppColors.action : AppColors.white,
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      // The label, fading as the trail covers it.
+                      Positioned.fill(
+                        left: _thumb + _pad * 2,
+                        child: Center(
+                          child: Opacity(
+                            opacity: (1 - t * 1.6).clamp(0.0, 1.0),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    widget.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.buttonNegative.copyWith(
+                                      color: AppColors.action,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  LucideIcons.chevronsRight,
+                                  size: 16,
+                                  color: AppColors.action.withValues(
+                                    alpha: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // The thumb.
+                      Positioned(
+                        left: x,
+                        top: _pad,
+                        child: GestureDetector(
+                          key: const ValueKey('swipe-thumb'),
+                          behavior: HitTestBehavior.opaque,
+                          onHorizontalDragUpdate: (d) => _drag(d, travel),
+                          onHorizontalDragEnd: (_) => _release(),
+                          onHorizontalDragCancel: _release,
+                          child: Container(
+                            width: _thumb,
+                            height: _thumb,
+                            decoration: BoxDecoration(
+                              color: _done ? AppColors.white : AppColors.action,
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.xl - _pad,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.action.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              _done ? LucideIcons.check : widget.icon,
+                              size: 20,
+                              color: _done ? AppColors.action : AppColors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
-        );
-      },
+              );
+            },
+          );
+        },
+      ),
     ),
   );
 }

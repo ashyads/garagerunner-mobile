@@ -459,11 +459,11 @@ void main() {
     expect(find.text('Edit Invoice'), findsOneWidget);
     expect(find.text('Editing Invoice #INV-70'), findsOneWidget);
     expect(find.text('TO COLLECT NOW'), findsOneWidget);
-    expect(find.text('Update Invoice'), findsWidgets);
+    expect(find.text('Swipe to Update Invoice'), findsWidgets);
     // The pinned bar's button and amount stay above the navigation bar.
     final screen = tester.view.physicalSize.height / 2.8;
     expect(
-      tester.getRect(find.text('Update Invoice').first).bottom,
+      tester.getRect(find.text('Swipe to Update Invoice').first).bottom,
       lessThanOrEqualTo(screen - 48),
     );
     expect(

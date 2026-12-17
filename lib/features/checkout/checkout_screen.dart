@@ -9,6 +9,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/pinned_bar.dart';
+import '../../core/widgets/swipe_button.dart';
 import 'checkout_api.dart' show checkoutApiProvider;
 import 'checkout_sheets.dart';
 import 'checkout_store.dart';
@@ -179,122 +180,122 @@ class CheckoutScreen extends ConsumerWidget {
   }
 }
 
-/// Sticky bottom bar: what to collect and the main action, always in
-/// reach on a long page.
+/// The fixed bottom bar, always shown: what to collect, then Save Draft |
+/// Clear, then a full-width swipe for the main action (Generate Invoice,
+/// Update Invoice, or Record Usage for workshop use). A swipe, not a tap:
+/// it creates the invoice in one go.
 class _PayBar extends ConsumerWidget {
   const _PayBar();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(checkoutStore);
-    final visible = s.items.isNotEmpty || s.pastDueTotal > 0;
+    final store = ref.read(checkoutStore.notifier);
     final clinic = s.isClinic;
+    final recording = clinic && s.editing == null;
+    final canSwipe = recording
+        ? !s.generating && s.items.isNotEmpty
+        : s.canGenerate;
+    final action = recording
+        ? 'Record Usage'
+        : s.editingFinalized || clinic
+        ? 'Update Invoice'
+        : 'Generate Invoice';
+    // Why the swipe is off, or what happens on it.
+    final note = s.needsPet && !clinic
+        ? 'Select the vehicle to generate the invoice.'
+        : s.editingFinalized && s.editExcess.isNotEmpty
+        ? 'More was paid than the new total. You will choose a refund or '
+              'customer advance on update.'
+        : !clinic && s.totalDue > 0
+        ? '${formatAmount(s.totalDue)} left as due'
+        : null;
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-      // Hidden, it still holds the phone's navigation-bar space, so the
-      // page's last card ends above the buttons (opened as a page).
-      child: !visible
-          ? SizedBox(
-              width: double.infinity,
-              height: MediaQuery.paddingOf(context).bottom,
-            )
-          : Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(20),
+    return PinnedActionBar(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                clinic
+                    ? 'WORKSHOP USE VALUE'
+                    : s.editingFinalized
+                    ? 'TO COLLECT NOW'
+                    : 'TO COLLECT',
+                style: AppText.xs.copyWith(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                  color: AppColors.slate500,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF0F172B).withValues(alpha: 0.12),
-                    blurRadius: 24,
-                    offset: const Offset(0, -6),
-                  ),
-                ],
               ),
-              // The white bar runs behind the phone's navigation buttons;
-              // its contents stay above them.
-              child: SafeArea(
-                top: false,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            clinic
-                                ? 'WORKSHOP USE VALUE'
-                                : s.editingFinalized
-                                ? 'TO COLLECT NOW'
-                                : 'TO COLLECT',
-                            style: AppText.xs.copyWith(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.6,
-                              color: AppColors.slate500,
-                            ),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              formatAmount(
-                                clinic ? s.itemsTotal : s.grandTotal,
-                              ),
-                              style: AppText.xl.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.slate900,
-                              ),
-                            ),
-                          ),
-                          if (!clinic && s.totalDue > 0)
-                            Text(
-                              '${formatAmount(s.totalDue)} left as due',
-                              style: AppText.xs.copyWith(
-                                color: AppColors.amber600,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 190,
-                      child: AppButton.positive(
-                        label: clinic && s.editing == null
-                            ? 'Record Usage'
-                            : (s.generating
-                                  ? 'Saving...'
-                                  : s.editingFinalized || clinic
-                                  ? 'Update Invoice'
-                                  : 'Generate Invoice'),
-                        icon: clinic
-                            ? LucideIcons.fileInput
-                            : LucideIcons.fileText,
-                        size: AppButtonSize.cta,
-                        expand: true,
-                        onPressed: clinic && s.editing == null
-                            ? (s.generating || s.items.isEmpty
-                                  ? null
-                                  : () => recordDispense(context, ref))
-                            : (s.canGenerate
-                                  ? () => generateInvoice(
-                                      context,
-                                      ref,
-                                      draft: false,
-                                    )
-                                  : null),
-                      ),
-                    ),
-                  ],
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  formatAmount(clinic ? s.itemsTotal : s.grandTotal),
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.lg.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.slate900,
+                  ),
                 ),
+              ),
+            ],
+          ),
+          if (note != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                note,
+                textAlign: TextAlign.right,
+                style: AppText.xs.copyWith(color: AppColors.amber600),
               ),
             ),
+          const SizedBox(height: 10),
+          // Save Draft | Clear (a draft isn't offered once an invoice is
+          // final, nor for workshop use)
+          Row(
+            children: [
+              if (!s.editingFinalized && !clinic) ...[
+                Expanded(
+                  child: AppButton.negative(
+                    label: 'Save Draft',
+                    icon: LucideIcons.save,
+                    expand: true,
+                    onPressed: s.generating || s.items.isEmpty
+                        ? null
+                        : () => generateInvoice(context, ref, draft: true),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: AppButton.negative(
+                  label: 'Clear',
+                  icon: LucideIcons.rotateCcw,
+                  expand: true,
+                  onPressed: s.generating ? null : store.clear,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SwipeButton(
+            label: s.generating ? 'Saving...' : 'Swipe to $action',
+            icon: recording ? LucideIcons.fileInput : LucideIcons.fileText,
+            enabled: canSwipe,
+            onSwiped: recording
+                ? () => recordDispense(context, ref)
+                : () => generateInvoice(context, ref, draft: false),
+          ),
+        ],
+      ),
     );
   }
 }

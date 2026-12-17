@@ -66,9 +66,13 @@ void main() {
         (lv.childrenDelegate as SliverChildListDelegate).children.last,
       );
       final bottom = tester.getRect(last).bottom;
-      final barTop = items
-          ? tester.getRect(find.text('Generate Invoice').last).top - 12
-          : screenH - 48;
+      // The bar is always there now: its top is just above "TO COLLECT".
+      final barTop = tester.getRect(find.text('TO COLLECT')).top - 12;
+      expect(find.text('Swipe to Generate Invoice'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('Swipe to Generate Invoice')).bottom,
+        lessThanOrEqualTo(screenH - 48),
+      );
       // ignore: avoid_print
       print('last bottom $bottom, bar top $barTop, screen $screenH');
       expect(bottom <= barTop, isTrue);

@@ -252,71 +252,6 @@ class PaymentCommandCenter extends ConsumerWidget {
                   if (s.breakdownOpen)
                     for (final p in payments)
                       _Breakdown(p, showName: payments.length > 1),
-                  const SizedBox(height: 12),
-                  AppButton.positive(
-                    label: s.generating
-                        ? 'Saving...'
-                        : s.editingFinalized
-                        ? 'Update Invoice'
-                        : 'Generate Invoice',
-                    icon: LucideIcons.fileText,
-                    size: AppButtonSize.cta,
-                    expand: true,
-                    onPressed: s.canGenerate
-                        ? () => generateInvoice(context, ref, draft: false)
-                        : null,
-                  ),
-                  if (s.needsPet)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        'Select the vehicle to generate the invoice.',
-                        textAlign: TextAlign.center,
-                        style: AppText.xs.copyWith(color: AppColors.amber600),
-                      ),
-                    ),
-                  if (s.editingFinalized && s.editExcess.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        'More was paid than the new total. You will choose '
-                        'a refund or customer advance on update.',
-                        textAlign: TextAlign.center,
-                        style: AppText.xs.copyWith(color: AppColors.amber600),
-                      ),
-                    ),
-                  if (!s.editingFinalized) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppButton.negative(
-                            label: 'Save Draft',
-                            icon: LucideIcons.save,
-                            size: AppButtonSize.small,
-                            expand: true,
-                            onPressed: s.generating || s.items.isEmpty
-                                ? null
-                                : () => generateInvoice(
-                                    context,
-                                    ref,
-                                    draft: true,
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: AppButton.negative(
-                            label: 'Clear',
-                            icon: LucideIcons.rotateCcw,
-                            size: AppButtonSize.small,
-                            expand: true,
-                            onPressed: s.generating ? null : store.clear,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -1788,7 +1723,6 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(checkoutStore);
-    final store = ref.read(checkoutStore.notifier);
     final gst = s.ledgers.where((l) => l.isGst);
     final exempt = s.ledgers.where((l) => !l.isGst);
     double sum(Iterable<Ledger> ls) =>
@@ -1899,30 +1833,6 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
                       color: AppColors.slate500,
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppButton.negative(
-                        label: 'Reset',
-                        icon: LucideIcons.rotateCcw,
-                        expand: true,
-                        onPressed: s.generating ? null : store.clear,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: AppButton.positive(
-                        label: 'Record Usage',
-                        icon: LucideIcons.fileInput,
-                        expand: true,
-                        onPressed: s.generating || s.items.isEmpty
-                            ? null
-                            : () => recordDispense(context, ref),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
