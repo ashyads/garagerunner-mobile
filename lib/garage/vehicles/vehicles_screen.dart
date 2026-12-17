@@ -5,7 +5,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
-import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/page_header.dart';
 import '../../features/clients/clients_screen.dart'
@@ -14,9 +13,9 @@ import '../../features/clients/clients_widgets.dart';
 import '../data/garage_data.dart';
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
-import '../job_cards/job_card_form.dart';
 import '../job_cards/job_cards_screen.dart' show VehicleAvatar;
 import '../widgets/garage_widgets.dart';
+import 'new_vehicle_screen.dart';
 import 'vehicle_detail_screen.dart';
 
 const _typeTabs = [
@@ -141,30 +140,10 @@ class _VehiclesScreenState extends ConsumerState<VehiclesScreen> {
   }
 }
 
-/// New Vehicle from the list: pick the owner, then the New Vehicle sheet,
-/// then the new vehicle's page.
-Future<void> addVehicleForOwner(BuildContext context, WidgetRef ref) async {
-  final people = ref.read(customersStore);
-  final pick = await showAppPicker<int>(
-    context,
-    title: 'Whose vehicle is it?',
-    searchable: true,
-    options: [
-      for (final c in people.customers)
-        DropOption(
-          c.id,
-          c.name,
-          icon: LucideIcons.user,
-          subtitle: c.phone.isEmpty ? null : c.phone,
-        ),
-    ],
-  );
-  if (pick == null || !context.mounted) return;
-  final owner = people.customer(pick.value);
-  if (owner == null) return;
-  final v = await openQuickVehicle(context, ref, owner);
-  if (v != null && context.mounted) openVehicle(context, v.id);
-}
+/// New Vehicle from the list: the New Vehicle page (owner, then the
+/// vehicle), as the web's phone view; back to the list, which shows it.
+Future<void> addVehicleForOwner(BuildContext context, WidgetRef ref) =>
+    openNewVehicle(context);
 
 class _Stats extends StatelessWidget {
   const _Stats({required this.vehicles, required this.customers});

@@ -899,6 +899,394 @@ const _relations = [
   'Other',
 ];
 
+/// What's typed into the vehicle fields (New / Edit Vehicle sheet and the
+/// New Vehicle page), as one mutable draft. [from] fills it in from a
+/// vehicle being edited.
+class VehicleFormData {
+  VehicleFormData._(this.editing);
+
+  factory VehicleFormData.from(GarageData data, Vehicle? e) {
+    final f = VehicleFormData._(e);
+    if (e == null) return f;
+    f.type = _bodyOf(data, e);
+    f.make = e.make.isEmpty ? null : e.make;
+    if (f.type != null && f.make != null) {
+      data.modelsFor(f.type!, f.make!).contains(e.model)
+          ? f.model = e.model
+          : (f.model = 'Other', f.typedModel = e.model);
+    }
+    f.plate = e.plate;
+    f.details.addAll({
+      'variant': e.variant,
+      'fuel': e.fuel,
+      'transmission': e.transmission,
+      'year': e.year,
+      'colour': e.colour,
+      'odometer': e.odometer == null ? '' : '${e.odometer}',
+      'vin': e.vin,
+      'engineNo': e.engineNo,
+      'insurer': e.insurer,
+      'insuranceExpiry': e.insuranceExpiry,
+      'pucExpiry': e.pucExpiry,
+    });
+    // The co-owner, as the web's Co-Owner section; null until added.
+    final oldCo = e.raw['coOwner'];
+    if (oldCo is Map) {
+      f.coOwner = {
+        for (final k in const ['name', 'phone', 'email', 'relation'])
+          k: '${oldCo[k] ?? ''}',
+      };
+    }
+    return f;
+  }
+
+  final Vehicle? editing;
+  String? type;
+  String? make;
+  String? model;
+  String typedModel = '';
+  String plate = '';
+  final details = <String, String>{};
+  Map<String, String>? coOwner;
+  bool showErrors = false;
+
+  String modelName() =>
+      model == 'Other' || model == null ? typedModel.trim() : model!;
+
+  bool get plateOk => _plateKey(plate).length >= 6;
+
+  bool valid() =>
+      type != null && plateOk && make != null && modelName().isNotEmpty;
+
+  /// What's still needed, for the "Add … to continue" line.
+  List<String> get missing => [
+    if (type == null) 'vehicle type',
+    if (!plateOk)
+      plate.trim().isEmpty ? 'registration' : 'a valid registration',
+    if (make == null) 'make',
+    if (make != null && modelName().isEmpty) 'model',
+  ];
+
+  VehicleDraft draft() => (
+    type: type!,
+    plate: _plateKey(plate),
+    make: make!,
+    model: modelName(),
+    details: {for (final x in details.entries) x.key: x.value.trim()},
+    coOwner: coOwner == null || coOwner!['name']!.trim().isEmpty
+        ? null
+        : {for (final x in coOwner!.entries) x.key: x.value.trim()},
+  );
+}
+
+/// A titled group of vehicle fields: the sheet shows a subtitle, the page
+/// a card (the web's FormCard).
+typedef VehicleFieldGroup =
+    Widget Function(
+      String title,
+      IconData icon,
+      String subtitle,
+      List<Widget> children,
+    );
+
+/// The vehicle's fields, as the web's New Vehicle: Vehicle (type,
+/// registration, make and model), Vehicle Information, Documents &
+/// Renewals and Co-Owner, each wrapped by [group]. [set] rebuilds the host.
+List<Widget> vehicleFieldGroups(
+  BuildContext context,
+  GarageData data,
+  VehicleFormData f,
+  StateSetter set,
+  VehicleFieldGroup group,
+) {
+  Future<void> pickExpiry(String key) async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _parseDay(f.details[key]) ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 10),
+    );
+    if (d != null) {
+      set(() => f.details[key] = DateFormat('d MMM yyyy').format(d));
+    }
+  }
+
+  final e = f.editing;
+  final details = f.details;
+  final makes = f.type == null ? <String>[] : data.makesFor(f.type!);
+  final models = f.type == null || f.make == null
+      ? <String>[]
+      : data.modelsFor(f.type!, f.make!);
+  final co = f.coOwner;
+  return [
+    group('Vehicle', LucideIcons.car, 'Type, registration, make and model', [
+      const AppFieldLabel('Vehicle Type', required: true),
+      _TypeGrid(
+        selected: f.type,
+        onTap: (t) => set(() {
+          if (f.type == t) return;
+          f.type = t;
+          f.make = null;
+          f.model = null;
+        }),
+      ),
+      if (f.showErrors && f.type == null)
+        const _FieldError('Pick the vehicle type'),
+      const SizedBox(height: 16),
+      AppInput(
+        label: 'Registration Number',
+        required: true,
+        initialValue: e == null ? null : formatPlate(e.plate),
+        hint: 'Eg. MH12AB1234',
+        maxLength: 13,
+        error: f.showErrors && !f.plateOk
+            ? 'Enter the registration number'
+            : null,
+        onChanged: (v) => set(() => f.plate = v),
+      ),
+      const SizedBox(height: 14),
+      AppDropdown<String>(
+        label: 'Make',
+        required: true,
+        icon: LucideIcons.factory,
+        hint: f.type == null ? 'Pick the type first' : 'Select make',
+        value: f.make,
+        options: [
+          for (final m in [
+            ...makes,
+            if (f.make != null && !makes.contains(f.make)) f.make!,
+          ])
+            DropOption(m, m),
+        ],
+        emptyText: 'Pick the type first',
+        onChanged: (v) => set(() {
+          f.make = v;
+          f.model = null;
+        }),
+      ),
+      if (f.showErrors && f.make == null) const _FieldError('Pick the make'),
+      if (models.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        AppDropdown<String>(
+          label: 'Model',
+          required: true,
+          icon: LucideIcons.car,
+          hint: 'Select model',
+          value: f.model,
+          options: [
+            for (final m in [...models, 'Other']) DropOption(m, m),
+          ],
+          onChanged: (v) => set(() => f.model = v),
+        ),
+      ],
+      if (f.make != null && (models.isEmpty || f.model == 'Other')) ...[
+        const SizedBox(height: 14),
+        AppInput(
+          label: 'Model Name',
+          required: true,
+          initialValue: f.typedModel.isEmpty ? null : f.typedModel,
+          hint: 'Eg. Swift',
+          onChanged: (v) => set(() => f.typedModel = v),
+        ),
+      ],
+      if (f.showErrors && f.make != null && f.modelName().isEmpty)
+        const _FieldError('Add the model'),
+    ]),
+    // The rest, as the web's New Vehicle: optional, for the records.
+    group(
+      'Vehicle Information',
+      LucideIcons.clipboardList,
+      'Optional, for the records',
+      [
+        AppInput(
+          label: 'Variant',
+          hint: 'Eg. ZX CVT',
+          initialValue: details['variant'],
+          onChanged: (v) => details['variant'] = v,
+        ),
+        const SizedBox(height: 14),
+        const AppFieldLabel('Fuel'),
+        EvenChoices(
+          options: [for (final x in _fuels) (x, null)],
+          selected: details['fuel'] ?? '',
+          onTap: (x) =>
+              set(() => details['fuel'] = details['fuel'] == x ? '' : x),
+        ),
+        const SizedBox(height: 14),
+        const AppFieldLabel('Transmission'),
+        EvenChoices(
+          options: [for (final t in _transmissions) (t, null)],
+          selected: details['transmission'] ?? '',
+          onTap: (t) => set(
+            () =>
+                details['transmission'] = details['transmission'] == t ? '' : t,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: AppDropdown<String>(
+                label: 'Year',
+                icon: LucideIcons.calendar,
+                hint: 'Select year',
+                value: (details['year'] ?? '').isEmpty ? null : details['year'],
+                options: [
+                  for (var y = DateTime.now().year; y >= 1990; y--)
+                    DropOption('$y', '$y'),
+                ],
+                onChanged: (v) => set(() => details['year'] = v),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: AppInput(
+                label: 'Odometer (km)',
+                hint: 'Reading',
+                keyboardType: TextInputType.number,
+                initialValue: details['odometer'],
+                onChanged: (v) =>
+                    details['odometer'] = v.replaceAll(RegExp(r'\D'), ''),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        AppInput(
+          label: 'Colour',
+          hint: 'Eg. Pearl White',
+          initialValue: details['colour'],
+          onChanged: (v) => details['colour'] = v,
+        ),
+      ],
+    ),
+    group(
+      'Documents & Renewals',
+      LucideIcons.fileText,
+      'Chassis, engine, insurance and PUC',
+      [
+        AppInput(
+          label: 'Chassis / VIN',
+          hint: '17-character VIN',
+          initialValue: details['vin'],
+          onChanged: (v) => details['vin'] = v.toUpperCase(),
+        ),
+        const SizedBox(height: 14),
+        AppInput(
+          label: 'Engine Number',
+          hint: 'Enter engine number',
+          initialValue: details['engineNo'],
+          onChanged: (v) => details['engineNo'] = v.toUpperCase(),
+        ),
+        const SizedBox(height: 14),
+        AppInput(
+          label: 'Insurer',
+          hint: 'Eg. ICICI Lombard',
+          initialValue: details['insurer'],
+          onChanged: (v) => details['insurer'] = v,
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: _PickField(
+                label: 'Insurance Expiry',
+                icon: LucideIcons.shieldCheck,
+                value: (details['insuranceExpiry'] ?? '').isEmpty
+                    ? null
+                    : details['insuranceExpiry'],
+                hint: 'Pick date',
+                onTap: () => pickExpiry('insuranceExpiry'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _PickField(
+                label: 'PUC Expiry',
+                icon: LucideIcons.leaf,
+                value: (details['pucExpiry'] ?? '').isEmpty
+                    ? null
+                    : details['pucExpiry'],
+                hint: 'Pick date',
+                onTap: () => pickExpiry('pucExpiry'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+    group(
+      'Co-Owner',
+      LucideIcons.users,
+      'Someone else who may drop off or collect the vehicle',
+      [
+        if (co == null)
+          _DashedButton(
+            icon: LucideIcons.plus,
+            label: 'Add Co-Owner',
+            onTap: () => set(
+              () => f.coOwner = {
+                'name': '',
+                'phone': '',
+                'email': '',
+                'relation': '',
+              },
+            ),
+          )
+        else ...[
+          AppInput(
+            label: 'Co-Owner Name',
+            hint: 'Enter name',
+            initialValue: co['name'],
+            onChanged: (v) => co['name'] = v,
+          ),
+          const SizedBox(height: 14),
+          AppInput(
+            label: 'Contact Number',
+            hint: '98765 43210',
+            prefixText: '+91 ',
+            keyboardType: TextInputType.phone,
+            maxLength: 10,
+            initialValue: co['phone'],
+            onChanged: (v) => co['phone'] = v.replaceAll(RegExp(r'\D'), ''),
+          ),
+          const SizedBox(height: 14),
+          AppInput(
+            label: 'Email ID',
+            hint: 'Enter email ID',
+            keyboardType: TextInputType.emailAddress,
+            initialValue: co['email'],
+            onChanged: (v) => co['email'] = v,
+          ),
+          const SizedBox(height: 14),
+          AppDropdown<String>(
+            label: 'Relation',
+            icon: LucideIcons.users,
+            hint: 'Select relation',
+            value: (co['relation'] ?? '').isEmpty ? null : co['relation'],
+            options: [for (final r in _relations) DropOption(r, r)],
+            onChanged: (v) => set(() => co['relation'] = v),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => set(() => f.coOwner = null),
+              icon: const Icon(LucideIcons.x, size: 16),
+              label: const Text('Remove Co-Owner'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.red600,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
+            ),
+          ),
+        ],
+      ],
+    ),
+  ];
+}
+
 /// New / Edit Vehicle sheet (`NewVehicleDrawer`): type, registration, make
 /// and model, then the vehicle's information, documents and an optional
 /// co-owner, as on the web. Resolves to what was typed, or null when
@@ -911,62 +1299,8 @@ Future<VehicleDraft?> openVehicleSheet(
 }) {
   final data = ref.read(garageDataProvider);
   final e = editing;
-  String? type = e == null ? null : _bodyOf(data, e);
-  String? make = e == null || e.make.isEmpty ? null : e.make;
-  String? model;
-  var typedModel = '';
-  if (e != null && type != null && make != null) {
-    data.modelsFor(type, make).contains(e.model)
-        ? model = e.model
-        : (model = 'Other', typedModel = e.model);
-  }
-  var plate = e?.plate ?? '';
-  // Edit Vehicle's extras, as the record keeps them.
-  final details = <String, String>{
-    if (e != null) ...{
-      'variant': e.variant,
-      'fuel': e.fuel,
-      'transmission': e.transmission,
-      'year': e.year,
-      'colour': e.colour,
-      'odometer': e.odometer == null ? '' : '${e.odometer}',
-      'vin': e.vin,
-      'engineNo': e.engineNo,
-      'insurer': e.insurer,
-      'insuranceExpiry': e.insuranceExpiry,
-      'pucExpiry': e.pucExpiry,
-    },
-  };
-  // The co-owner, as the web's Co-Owner section; null until added.
-  final oldCo = e?.raw['coOwner'];
-  Map<String, String>? coOwner = oldCo is Map
-      ? {
-          for (final k in const ['name', 'phone', 'email', 'relation'])
-            k: '${oldCo[k] ?? ''}',
-        }
-      : null;
+  final f = VehicleFormData.from(data, e);
   StateSetter? refresh;
-  Future<void> pickExpiry(String key) async {
-    final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _parseDay(details[key]) ?? now,
-      firstDate: DateTime(now.year - 5),
-      lastDate: DateTime(now.year + 10),
-    );
-    if (d != null) {
-      refresh?.call(() => details[key] = DateFormat('d MMM yyyy').format(d));
-    }
-  }
-
-  var showErrors = false;
-  String modelName() =>
-      model == 'Other' || model == null ? typedModel.trim() : model!;
-  bool valid() =>
-      type != null &&
-      _plateKey(plate).length >= 6 &&
-      make != null &&
-      modelName().isNotEmpty;
   return showFormSheet<VehicleDraft>(
     context,
     title: e == null ? 'New Vehicle' : 'Edit Vehicle',
@@ -980,288 +1314,36 @@ Future<VehicleDraft?> openVehicleSheet(
     // As tall as its fields: no empty band above the buttons.
     tall: false,
     onSubmit: () {
-      if (!valid()) {
-        refresh?.call(() => showErrors = true);
+      if (!f.valid()) {
+        refresh?.call(() => f.showErrors = true);
         return;
       }
-      Navigator.of(context).pop((
-        type: type!,
-        plate: _plateKey(plate),
-        make: make!,
-        model: modelName(),
-        details: {for (final x in details.entries) x.key: x.value.trim()},
-        coOwner: coOwner == null || coOwner!['name']!.trim().isEmpty
-            ? null
-            : {for (final x in coOwner!.entries) x.key: x.value.trim()},
-      ));
+      Navigator.of(context).pop(f.draft());
     },
     body: (sheet) => StatefulBuilder(
       builder: (_, set) {
         refresh = set;
-        final makes = type == null ? <String>[] : data.makesFor(type!);
-        final models = type == null || make == null
-            ? <String>[]
-            : data.modelsFor(type!, make!);
-        // The sheet scrolls the form itself: a plain column here.
+        var first = true;
+        // The sheet scrolls the form itself: a plain column here, the
+        // groups under subtitles (the first, the vehicle itself, without).
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const AppFieldLabel('Vehicle Type', required: true),
-            _TypeGrid(
-              selected: type,
-              onTap: (t) => set(() {
-                if (type == t) return;
-                type = t;
-                make = null;
-                model = null;
-              }),
-            ),
-            if (showErrors && type == null)
-              const _FieldError('Pick the vehicle type'),
-            const SizedBox(height: 16),
-            AppInput(
-              label: 'Registration Number',
-              required: true,
-              initialValue: e == null ? null : formatPlate(e.plate),
-              hint: 'Eg. MH12AB1234',
-              maxLength: 13,
-              error: showErrors && _plateKey(plate).length < 6
-                  ? 'Enter the registration number'
-                  : null,
-              onChanged: (v) => set(() => plate = v),
-            ),
-            const SizedBox(height: 14),
-            AppDropdown<String>(
-              label: 'Make',
-              required: true,
-              icon: LucideIcons.factory,
-              hint: type == null ? 'Pick the type first' : 'Select make',
-              value: make,
-              options: [
-                for (final m in [
-                  ...makes,
-                  if (make != null && !makes.contains(make)) make!,
-                ])
-                  DropOption(m, m),
+          children: vehicleFieldGroups(context, data, f, set, (
+            title,
+            icon,
+            subtitle,
+            children,
+          ) {
+            final top = first;
+            first = false;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!top) ...[const SizedBox(height: 22), _Subtitle(title)],
+                ...children,
               ],
-              emptyText: 'Pick the type first',
-              onChanged: (v) => set(() {
-                make = v;
-                model = null;
-              }),
-            ),
-            if (showErrors && make == null) const _FieldError('Pick the make'),
-            if (models.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              AppDropdown<String>(
-                label: 'Model',
-                required: true,
-                icon: LucideIcons.car,
-                hint: 'Select model',
-                value: model,
-                options: [
-                  for (final m in [...models, 'Other']) DropOption(m, m),
-                ],
-                onChanged: (v) => set(() => model = v),
-              ),
-            ],
-            if (make != null && (models.isEmpty || model == 'Other')) ...[
-              const SizedBox(height: 14),
-              AppInput(
-                label: 'Model Name',
-                required: true,
-                initialValue: typedModel.isEmpty ? null : typedModel,
-                hint: 'Eg. Swift',
-                onChanged: (v) => set(() => typedModel = v),
-              ),
-            ],
-            if (showErrors && make != null && modelName().isEmpty)
-              const _FieldError('Add the model'),
-            // The rest, as the web's New Vehicle: optional, for the records.
-            ...[
-              const SizedBox(height: 22),
-              const _Subtitle('Vehicle Information'),
-              AppInput(
-                label: 'Variant',
-                hint: 'Eg. ZX CVT',
-                initialValue: details['variant'],
-                onChanged: (v) => details['variant'] = v,
-              ),
-              const SizedBox(height: 14),
-              const AppFieldLabel('Fuel'),
-              EvenChoices(
-                options: [for (final f in _fuels) (f, null)],
-                selected: details['fuel'] ?? '',
-                onTap: (f) =>
-                    set(() => details['fuel'] = details['fuel'] == f ? '' : f),
-              ),
-              const SizedBox(height: 14),
-              const AppFieldLabel('Transmission'),
-              EvenChoices(
-                options: [for (final t in _transmissions) (t, null)],
-                selected: details['transmission'] ?? '',
-                onTap: (t) => set(
-                  () => details['transmission'] = details['transmission'] == t
-                      ? ''
-                      : t,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: AppDropdown<String>(
-                      label: 'Year',
-                      icon: LucideIcons.calendar,
-                      hint: 'Select year',
-                      value: (details['year'] ?? '').isEmpty
-                          ? null
-                          : details['year'],
-                      options: [
-                        for (var y = DateTime.now().year; y >= 1990; y--)
-                          DropOption('$y', '$y'),
-                      ],
-                      onChanged: (v) => set(() => details['year'] = v),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: AppInput(
-                      label: 'Odometer (km)',
-                      hint: 'Reading',
-                      keyboardType: TextInputType.number,
-                      initialValue: details['odometer'],
-                      onChanged: (v) =>
-                          details['odometer'] = v.replaceAll(RegExp(r'\D'), ''),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              AppInput(
-                label: 'Colour',
-                hint: 'Eg. Pearl White',
-                initialValue: details['colour'],
-                onChanged: (v) => details['colour'] = v,
-              ),
-              const SizedBox(height: 22),
-              const _Subtitle('Documents & Renewals'),
-              AppInput(
-                label: 'Chassis / VIN',
-                hint: '17-character VIN',
-                initialValue: details['vin'],
-                onChanged: (v) => details['vin'] = v.toUpperCase(),
-              ),
-              const SizedBox(height: 14),
-              AppInput(
-                label: 'Engine Number',
-                hint: 'Enter engine number',
-                initialValue: details['engineNo'],
-                onChanged: (v) => details['engineNo'] = v.toUpperCase(),
-              ),
-              const SizedBox(height: 14),
-              AppInput(
-                label: 'Insurer',
-                hint: 'Eg. ICICI Lombard',
-                initialValue: details['insurer'],
-                onChanged: (v) => details['insurer'] = v,
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _PickField(
-                      label: 'Insurance Expiry',
-                      icon: LucideIcons.shieldCheck,
-                      value: (details['insuranceExpiry'] ?? '').isEmpty
-                          ? null
-                          : details['insuranceExpiry'],
-                      hint: 'Pick date',
-                      onTap: () => pickExpiry('insuranceExpiry'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _PickField(
-                      label: 'PUC Expiry',
-                      icon: LucideIcons.leaf,
-                      value: (details['pucExpiry'] ?? '').isEmpty
-                          ? null
-                          : details['pucExpiry'],
-                      hint: 'Pick date',
-                      onTap: () => pickExpiry('pucExpiry'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              const _Subtitle('Co-Owner'),
-              if (coOwner == null)
-                _DashedButton(
-                  icon: LucideIcons.plus,
-                  label: 'Add Co-Owner',
-                  onTap: () => set(
-                    () => coOwner = {
-                      'name': '',
-                      'phone': '',
-                      'email': '',
-                      'relation': '',
-                    },
-                  ),
-                )
-              else ...[
-                AppInput(
-                  label: 'Co-Owner Name',
-                  hint: 'Enter name',
-                  initialValue: coOwner!['name'],
-                  onChanged: (v) => coOwner!['name'] = v,
-                ),
-                const SizedBox(height: 14),
-                AppInput(
-                  label: 'Contact Number',
-                  hint: '98765 43210',
-                  prefixText: '+91 ',
-                  keyboardType: TextInputType.phone,
-                  maxLength: 10,
-                  initialValue: coOwner!['phone'],
-                  onChanged: (v) =>
-                      coOwner!['phone'] = v.replaceAll(RegExp(r'\D'), ''),
-                ),
-                const SizedBox(height: 14),
-                AppInput(
-                  label: 'Email ID',
-                  hint: 'Enter email ID',
-                  keyboardType: TextInputType.emailAddress,
-                  initialValue: coOwner!['email'],
-                  onChanged: (v) => coOwner!['email'] = v,
-                ),
-                const SizedBox(height: 14),
-                AppDropdown<String>(
-                  label: 'Relation',
-                  icon: LucideIcons.users,
-                  hint: 'Select relation',
-                  value: (coOwner!['relation'] ?? '').isEmpty
-                      ? null
-                      : coOwner!['relation'],
-                  options: [for (final r in _relations) DropOption(r, r)],
-                  onChanged: (v) => set(() => coOwner!['relation'] = v),
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => set(() => coOwner = null),
-                    icon: const Icon(LucideIcons.x, size: 16),
-                    label: const Text('Remove Co-Owner'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.red600,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ],
+            );
+          }),
         );
       },
     ),
@@ -1993,3 +2075,10 @@ DateTime? _parseDay(String? s) {
     return null;
   }
 }
+
+/// The dashed "Add …" button (the web's DashedButton), for other forms.
+Widget dashedAddButton({
+  required IconData icon,
+  required String label,
+  required VoidCallback onTap,
+}) => _DashedButton(icon: icon, label: label, onTap: onTap);
