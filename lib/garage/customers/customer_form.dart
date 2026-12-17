@@ -14,8 +14,8 @@ import '../../features/clients/clients_widgets.dart';
 import '../data/garage_data.dart';
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
-import '../job_cards/job_card_form.dart'
-    show JobCardFormScreen, VehicleDraft, openVehicleSheet;
+import '../job_cards/job_card_form.dart' show JobCardFormScreen, VehicleDraft;
+import '../vehicles/new_vehicle_screen.dart' show openNewVehicleDraft;
 import '../widgets/garage_widgets.dart';
 
 /// New Customer, or Edit Customer for [editing] (the dashboard's
@@ -289,9 +289,8 @@ class _CustomerFormState extends ConsumerState<CustomerFormScreen> {
                         _AddButton(
                           label: 'Add New Vehicle',
                           onTap: () async {
-                            final v = await openVehicleSheet(
+                            final v = await openNewVehicleDraft(
                               context,
-                              ref,
                               ownerName: _name.trim(),
                             );
                             if (v != null) setState(() => _vehicles.add(v));

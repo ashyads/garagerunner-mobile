@@ -14,20 +14,42 @@ import '../data/garage_data.dart';
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
 import '../job_cards/job_card_form.dart'
-    show VehicleFormData, dashedAddButton, vehicleFieldGroups;
+    show VehicleDraft, VehicleFormData, dashedAddButton, vehicleFieldGroups;
 
 /// New Vehicle as a page, as the web's phone view (`AddVehicle`): the
-/// owner (pick a customer or add a new one), then the vehicle's cards, with
-/// Cancel | Create Vehicle pinned below. Resolves to the saved vehicle.
+/// owner, then the vehicle's cards, with Cancel | Create Vehicle pinned
+/// below. Every New Vehicle opens it. From the Vehicles list the owner is
+/// picked here (or added); given [ownerId] (checkout, a customer, a job
+/// card), it's filled in and fixed. Resolves to the saved vehicle.
 Future<Vehicle?> openNewVehicle(BuildContext context, {int? ownerId}) =>
-    Navigator.of(context).push<Vehicle>(
-      MaterialPageRoute(builder: (_) => NewVehicleScreen(ownerId: ownerId)),
-    );
+    Navigator.of(context)
+        .push<Object>(
+          MaterialPageRoute(builder: (_) => NewVehicleScreen(ownerId: ownerId)),
+        )
+        .then((v) => v as Vehicle?);
+
+/// The same page for a customer still being typed into New Customer (not
+/// saved yet): their name is shown as the owner, and the vehicle comes back
+/// unsaved, to be saved with them.
+Future<VehicleDraft?> openNewVehicleDraft(
+  BuildContext context, {
+  required String ownerName,
+}) => Navigator.of(context)
+    .push<Object>(
+      MaterialPageRoute(
+        builder: (_) => NewVehicleScreen(draftOwnerName: ownerName),
+      ),
+    )
+    .then((v) => v as VehicleDraft?);
 
 class NewVehicleScreen extends ConsumerStatefulWidget {
-  const NewVehicleScreen({super.key, this.ownerId});
+  const NewVehicleScreen({super.key, this.ownerId, this.draftOwnerName});
 
   final int? ownerId;
+
+  /// Set for a customer not saved yet: no picker, and Create returns the
+  /// draft without saving it.
+  final String? draftOwnerName;
 
   @override
   ConsumerState<NewVehicleScreen> createState() => _NewVehicleState();
@@ -44,7 +66,13 @@ class _NewVehicleState extends ConsumerState<NewVehicleScreen> {
   Widget build(BuildContext context) {
     final people = ref.watch(customersStore);
     final owner = _ownerId == null ? null : people.customer(_ownerId!);
-    final missing = [if (owner == null) 'owner', ..._f.missing];
+    final draftFor = widget.draftOwnerName;
+    // Opened for someone: the owner is set, not picked
+    final fixed = widget.ownerId != null || draftFor != null;
+    final missing = [
+      if (owner == null && draftFor == null) 'owner',
+      ..._f.missing,
+    ];
     final data = ref.read(garageDataProvider);
 
     Widget card(
@@ -68,10 +96,14 @@ class _NewVehicleState extends ConsumerState<NewVehicleScreen> {
       background: Tone.canvas,
       body: Column(
         children: [
-          const PageHeader(
+          PageHeader(
             showBack: true,
             title: 'New Vehicle',
-            subtitle: 'Owner, registration, make and model, and documents',
+            subtitle: switch ((draftFor, owner)) {
+              (final String n, _) when n.trim().isNotEmpty => 'For ${n.trim()}',
+              (_, final Customer c) when fixed => 'For ${c.name}',
+              _ => 'Owner, registration, make and model, and documents',
+            },
           ),
           Expanded(
             child: Builder(
@@ -89,53 +121,72 @@ class _NewVehicleState extends ConsumerState<NewVehicleScreen> {
                     'Owner',
                     LucideIcons.user,
                     'Who does this vehicle belong to?',
-                    [
-                      AppDropdown<int>(
-                        label: 'Customer',
-                        required: true,
-                        icon: LucideIcons.user,
-                        hint: 'Select customer',
-                        sheetTitle: 'Whose vehicle is it?',
-                        searchable: true,
-                        value: owner?.id,
-                        options: [
-                          for (final c in people.customers)
-                            DropOption(
-                              c.id,
-                              c.name,
+                    fixed
+                        ? [
+                            if (draftFor != null)
+                              _OwnerStrip(
+                                name: draftFor.trim().isEmpty
+                                    ? 'New customer'
+                                    : draftFor.trim(),
+                                detail: 'New customer · saved with them',
+                              )
+                            else if (owner != null)
+                              _OwnerStrip.of(
+                                owner,
+                                people.vehiclesOf(owner.id).length,
+                              ),
+                          ]
+                        : [
+                            AppDropdown<int>(
+                              label: 'Customer',
+                              required: true,
                               icon: LucideIcons.user,
-                              subtitle: c.phone.isEmpty ? null : c.phone,
+                              hint: 'Select customer',
+                              sheetTitle: 'Whose vehicle is it?',
+                              searchable: true,
+                              value: owner?.id,
+                              options: [
+                                for (final c in people.customers)
+                                  DropOption(
+                                    c.id,
+                                    c.name,
+                                    icon: LucideIcons.user,
+                                    subtitle: c.phone.isEmpty ? null : c.phone,
+                                  ),
+                              ],
+                              onChanged: (id) => setState(() => _ownerId = id),
                             ),
-                        ],
-                        onChanged: (id) => setState(() => _ownerId = id),
-                      ),
-                      const SizedBox(height: 12),
-                      if (owner != null)
-                        _OwnerStrip(
-                          owner: owner,
-                          vehicles: people.vehiclesOf(owner.id).length,
-                        )
-                      else
-                        dashedAddButton(
-                          icon: LucideIcons.userPlus,
-                          label: 'Add New Customer',
-                          onTap: () async {
-                            final c = await openCustomerForm(
-                              context,
-                              offerJobCard: false,
-                            );
-                            if (c != null) setState(() => _ownerId = c.id);
-                          },
-                        ),
-                      if (_f.showErrors && owner == null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8, left: 4),
-                          child: Text(
-                            'Pick the owner',
-                            style: AppText.xs.copyWith(color: AppColors.red500),
-                          ),
-                        ),
-                    ],
+                            const SizedBox(height: 12),
+                            if (owner != null)
+                              _OwnerStrip.of(
+                                owner,
+                                people.vehiclesOf(owner.id).length,
+                              )
+                            else
+                              dashedAddButton(
+                                icon: LucideIcons.userPlus,
+                                label: 'Add New Customer',
+                                onTap: () async {
+                                  final c = await openCustomerForm(
+                                    context,
+                                    offerJobCard: false,
+                                  );
+                                  if (c != null) {
+                                    setState(() => _ownerId = c.id);
+                                  }
+                                },
+                              ),
+                            if (_f.showErrors && owner == null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8, left: 4),
+                                child: Text(
+                                  'Pick the owner',
+                                  style: AppText.xs.copyWith(
+                                    color: AppColors.red500,
+                                  ),
+                                ),
+                              ),
+                          ],
                   ),
                   ...vehicleFieldGroups(context, data, _f, setState, card),
                 ],
@@ -173,7 +224,7 @@ class _NewVehicleState extends ConsumerState<NewVehicleScreen> {
                     label: 'Create Vehicle',
                     icon: LucideIcons.plus,
                     expand: true,
-                    onPressed: () => _submit(owner),
+                    onPressed: () => _submit(owner, draftFor),
                   ),
                 ),
               ],
@@ -184,10 +235,16 @@ class _NewVehicleState extends ConsumerState<NewVehicleScreen> {
     );
   }
 
-  void _submit(Customer? owner) {
+  void _submit(Customer? owner, String? draftFor) {
     setState(() => _f.showErrors = true);
-    if (owner == null || !_f.valid()) return;
+    if (!_f.valid()) return;
     final d = _f.draft();
+    // A customer not saved yet: hand the vehicle back, unsaved
+    if (draftFor != null) {
+      Navigator.of(context).pop(d);
+      return;
+    }
+    if (owner == null) return;
     final v = ref
         .read(customersStore.notifier)
         .addVehicle(
@@ -210,17 +267,24 @@ String _listOf(List<String> items) => switch (items.length) {
   _ => '${items.sublist(0, items.length - 1).join(', ')} and ${items.last}',
 };
 
-/// The picked owner, as the web's OwnerStrip: initials, name, phone and
-/// how many vehicles they have on file.
+/// The owner, as the web's OwnerStrip: initials, name, and a line under it
+/// (phone and how many vehicles they have on file).
 class _OwnerStrip extends StatelessWidget {
-  const _OwnerStrip({required this.owner, required this.vehicles});
+  const _OwnerStrip({required this.name, required this.detail});
 
-  final Customer owner;
-  final int vehicles;
+  _OwnerStrip.of(Customer owner, int vehicles)
+    : name = owner.name,
+      detail = [
+        if (owner.phone.isNotEmpty) owner.phone,
+        '$vehicles vehicle${vehicles == 1 ? '' : 's'} on file',
+      ].join(' · ');
+
+  final String name;
+  final String detail;
 
   @override
   Widget build(BuildContext context) {
-    final initials = owner.name
+    final initials = name
         .trim()
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
@@ -258,7 +322,7 @@ class _OwnerStrip extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  owner.name,
+                  name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.sm.copyWith(
@@ -267,10 +331,7 @@ class _OwnerStrip extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  [
-                    if (owner.phone.isNotEmpty) owner.phone,
-                    '$vehicles vehicle${vehicles == 1 ? '' : 's'} on file',
-                  ].join(' · '),
+                  detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.xs.copyWith(color: Tone.muted),

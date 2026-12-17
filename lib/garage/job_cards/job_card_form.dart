@@ -18,6 +18,7 @@ import '../data/garage_data.dart';
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
 import '../data/job_board_store.dart';
+import '../vehicles/new_vehicle_screen.dart' show openNewVehicle;
 import '../widgets/garage_widgets.dart';
 
 // New Job Card and Edit Job Card (the dashboard's `JobCardForm`): pick the
@@ -799,31 +800,14 @@ Future<Customer?> openQuickCustomer(BuildContext context, WidgetRef ref) {
   );
 }
 
-/// Quick-add a vehicle for [owner] (`NewVehicleDrawer`): type,
-/// registration, make and model, and any other details typed in.
+/// New Vehicle for [owner] (checkout, a customer, a job card): the New
+/// Vehicle page with them filled in as the owner. Resolves to the saved
+/// vehicle.
 Future<Vehicle?> openQuickVehicle(
   BuildContext context,
   WidgetRef ref,
   Customer owner,
-) async {
-  final d = await openVehicleSheet(context, ref, ownerName: owner.name);
-  if (d == null) return null;
-  final v = ref
-      .read(customersStore.notifier)
-      .addVehicle(
-        customerId: owner.id,
-        plate: d.plate,
-        make: d.make,
-        model: d.model,
-        type: d.type,
-        details: d.details,
-        coOwner: d.coOwner,
-      );
-  if (context.mounted) {
-    toast(context, '${formatPlate(v.plate)} added to ${owner.name}');
-  }
-  return v;
-}
+) => openNewVehicle(context, ownerId: owner.id);
 
 /// A vehicle typed into [openVehicleSheet], not yet saved anywhere.
 ///
@@ -1287,67 +1271,146 @@ List<Widget> vehicleFieldGroups(
   ];
 }
 
-/// New / Edit Vehicle sheet (`NewVehicleDrawer`): type, registration, make
-/// and model, then the vehicle's information, documents and an optional
-/// co-owner, as on the web. Resolves to what was typed, or null when
-/// dismissed.
+/// New / Edit Vehicle (`NewVehicleDrawer` / `EditVehicle`) as a page, as
+/// New Customer: type, registration, make and model, then the vehicle's
+/// information, documents and an optional co-owner, as cards, with Cancel |
+/// Save pinned below. Resolves to what was typed, or null on Cancel / back.
 Future<VehicleDraft?> openVehicleSheet(
   BuildContext context,
   WidgetRef ref, {
   required String ownerName,
   Vehicle? editing,
-}) {
-  final data = ref.read(garageDataProvider);
-  final e = editing;
-  final f = VehicleFormData.from(data, e);
-  StateSetter? refresh;
-  return showFormSheet<VehicleDraft>(
-    context,
-    title: e == null ? 'New Vehicle' : 'Edit Vehicle',
-    subtitle: ownerName.isEmpty
-        ? null
-        : e == null
-        ? 'For $ownerName'
-        : '${formatPlate(e.plate)} · $ownerName',
-    icon: e == null ? LucideIcons.car : LucideIcons.squarePen,
-    primary: e == null ? 'Save Vehicle' : 'Save Changes',
-    // As tall as its fields: no empty band above the buttons.
-    tall: false,
-    onSubmit: () {
-      if (!f.valid()) {
-        refresh?.call(() => f.showErrors = true);
-        return;
-      }
-      Navigator.of(context).pop(f.draft());
-    },
-    body: (sheet) => StatefulBuilder(
-      builder: (_, set) {
-        refresh = set;
-        var first = true;
-        // The sheet scrolls the form itself: a plain column here, the
-        // groups under subtitles (the first, the vehicle itself, without).
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: vehicleFieldGroups(context, data, f, set, (
-            title,
-            icon,
-            subtitle,
-            children,
-          ) {
-            final top = first;
-            first = false;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!top) ...[const SizedBox(height: 22), _Subtitle(title)],
-                ...children,
-              ],
-            );
-          }),
-        );
-      },
-    ),
+}) => Navigator.of(context).push<VehicleDraft>(
+  MaterialPageRoute(
+    builder: (_) => VehicleFormScreen(ownerName: ownerName, editing: editing),
+  ),
+);
+
+class VehicleFormScreen extends ConsumerStatefulWidget {
+  const VehicleFormScreen({super.key, required this.ownerName, this.editing});
+
+  final String ownerName;
+  final Vehicle? editing;
+
+  @override
+  ConsumerState<VehicleFormScreen> createState() => _VehicleFormState();
+}
+
+class _VehicleFormState extends ConsumerState<VehicleFormScreen> {
+  late final VehicleFormData _f = VehicleFormData.from(
+    ref.read(garageDataProvider),
+    widget.editing,
   );
+
+  void _save() {
+    if (!_f.valid()) {
+      setState(() => _f.showErrors = true);
+      return;
+    }
+    Navigator.of(context).pop(_f.draft());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.editing;
+    final owner = widget.ownerName;
+    final missing = _f.missing;
+    Widget card(
+      String title,
+      IconData icon,
+      String subtitle,
+      List<Widget> children,
+    ) => FormCard(
+      title: title,
+      icon: icon,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Text(subtitle, style: AppText.sm.copyWith(color: Tone.muted)),
+        ),
+        ...children,
+      ],
+    );
+
+    return PinnedBarLayout(
+      background: Tone.canvas,
+      body: Column(
+        children: [
+          PageHeader(
+            showBack: true,
+            title: e == null ? 'New Vehicle' : 'Edit Vehicle',
+            subtitle: e == null
+                ? (owner.isEmpty
+                      ? 'Registration, make and model'
+                      : 'For $owner')
+                : [
+                    formatPlate(e.plate),
+                    if (owner.isNotEmpty) owner,
+                  ].join(' · '),
+          ),
+          Expanded(
+            // The body's own context knows the pinned bar's height.
+            child: Builder(
+              builder: (context) => ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  pinnedBarInset(context, 32),
+                ),
+                children: vehicleFieldGroups(
+                  context,
+                  ref.read(garageDataProvider),
+                  _f,
+                  setState,
+                  card,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      bar: PinnedActionBar(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              missing.isEmpty
+                  ? 'Ready to save'
+                  : 'Add ${_listOf(missing)} to continue',
+              style: AppText.xs.copyWith(
+                color: missing.isEmpty ? Tone.positive : Tone.muted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: AppButton.negative(
+                    label: 'Cancel',
+                    expand: true,
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: AppButton.positive(
+                    label: e == null ? 'Save Vehicle' : 'Save Changes',
+                    icon: e == null ? LucideIcons.plus : LucideIcons.check,
+                    expand: true,
+                    onPressed: _save,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 const _typeIcons = {

@@ -53,33 +53,36 @@ void main() {
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    // The New Vehicle page, with the customer being typed as its owner
     expect(find.text('New Vehicle'), findsOneWidget);
-    // As on the web: the vehicle's other details and a co-owner, when new too.
+    expect(find.text('New customer · saved with them'), findsOneWidget);
+    expect(find.text('Select customer'), findsNothing);
     expect(
-      find.text('Vehicle Information', skipOffstage: false),
+      find.text('VEHICLE INFORMATION', skipOffstage: false),
       findsOneWidget,
     );
-    expect(
-      find.text('Documents & Renewals', skipOffstage: false),
-      findsOneWidget,
-    );
-    expect(find.text('Add Co-Owner', skipOffstage: false), findsOneWidget);
 
+    await tester.ensureVisible(find.text('SUV'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('SUV'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Eg. MH12AB1234'),
       'MH12AB1234',
     );
+    await tester.ensureVisible(find.text('Select make'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Select make'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hyundai').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Select model'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Select model'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Creta').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save Vehicle'));
+    await tester.tap(find.text('Create Vehicle'));
     await tester.pumpAndSettle();
 
     expect(find.text('New Vehicle'), findsNothing);
