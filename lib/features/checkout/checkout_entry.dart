@@ -23,7 +23,17 @@ void openCheckout(BuildContext context) {
   nav.push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: checkoutRouteName),
-      builder: (_) => const Scaffold(body: CheckoutScreen(pushed: true)),
+      builder: (_) => Consumer(
+        builder: (context, ref, _) => PopScope(
+          // Leaving an invoice that was only viewed: checkout is empty again.
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop && (ref.read(checkoutStore).editing?.locked ?? false)) {
+              ref.read(checkoutStore.notifier).clear();
+            }
+          },
+          child: const Scaffold(body: CheckoutScreen(pushed: true)),
+        ),
+      ),
     ),
   );
 }

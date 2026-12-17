@@ -26,6 +26,20 @@ void openInvoiceEdit(
   openCheckout(context);
 }
 
+/// The invoice in checkout, filled in and greyed out: Edit Invoice at the
+/// bottom makes it editable (a tap on its card in the list).
+void openInvoiceLocked(
+  BuildContext context,
+  WidgetRef ref,
+  int invoiceId, {
+  String number = '',
+}) {
+  ref
+      .read(checkoutStore.notifier)
+      .loadInvoiceEdit(invoiceId, number: number, locked: true);
+  openCheckout(context);
+}
+
 /// Saves the edit. When the server's review needs a decision, shows it.
 Future<void> saveInvoiceEdit(
   BuildContext context,
@@ -34,7 +48,8 @@ Future<void> saveInvoiceEdit(
   List<Map<String, dynamic>> excess = const [],
 }) async {
   final store = ref.read(checkoutStore.notifier);
-  final id = ref.read(checkoutStore).editing?.invoiceId;
+  final editing = ref.read(checkoutStore).editing;
+  final id = editing?.invoiceId;
   final messenger = ScaffoldMessenger.of(context);
   final res = await store.saveEdit(draft: draft, excess: excess);
   if (!context.mounted) return;
@@ -47,6 +62,21 @@ Future<void> saveInvoiceEdit(
   if (res.review case final preview?) {
     await _openReview(context, ref, preview);
     return;
+  }
+  // On the app's own records: say what was saved.
+  if (ref.read(checkoutSeedProvider) != null && editing != null) {
+    final no = editing.number.isEmpty ? 'Invoice' : '#${editing.number}';
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            editing.draft
+                ? (draft ? 'Draft $no saved' : 'Invoice $no generated')
+                : 'Invoice $no updated',
+          ),
+        ),
+      );
   }
   // Saved: the invoice and the lists show the new figures.
   if (id != null) ref.invalidate(invoiceViewStore(id));

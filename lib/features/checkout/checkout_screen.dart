@@ -20,6 +20,11 @@ import '../clients/client_sheets.dart' show openClientForm, openPetForm;
 import '../clients/clients_store.dart' show clientsStore;
 import '../../core/widgets/app_refresh.dart';
 import '../../core/names.dart';
+import '../invoices/invoice_edit_history_screen.dart'
+    show openInvoiceEditHistory;
+import '../invoices/invoice_view_screen.dart' show openInvoiceView;
+import '../invoices/invoice_view_store.dart' show invoiceViewStore;
+import '../session/session_store.dart';
 
 /// Checkout (`app/pr/checkout/page.tsx`, Checkout V2) at its mobile
 /// breakpoint: billing context, combined estimate, one card per ledger,
@@ -42,11 +47,23 @@ class CheckoutScreen extends ConsumerWidget {
           PageHeader(
             title: switch (s.editing) {
               null => 'Checkout',
+              final e when e.locked => 'Invoice #${e.number}',
               final e when e.draft => 'Edit Draft',
               _ => 'Edit Invoice',
             },
             showBack: pushed,
             actions: [
+              if (s.editing case final e? when e.locked)
+                IconButton(
+                  tooltip: 'View Invoice',
+                  onPressed: () =>
+                      openInvoiceView(context, e.invoiceId, number: e.number),
+                  icon: const Icon(
+                    LucideIcons.fileText,
+                    size: 20,
+                    color: AppColors.slate700,
+                  ),
+                ),
               if (itemCount > 0)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -71,7 +88,9 @@ class CheckoutScreen extends ConsumerWidget {
             // The page scrolls behind the pinned pay bar.
             child: PinnedBarLayout(
               background: AppColors.slate50,
-              bar: const _PayBar(),
+              bar: s.editing?.locked ?? false
+                  ? _LockedBar(s.editing!)
+                  : const _PayBar(),
               body: Builder(
                 builder: (inner) => AppRefresh(
                   onRefresh:
@@ -91,45 +110,63 @@ class CheckoutScreen extends ConsumerWidget {
                       pinnedBarInset(inner, 32),
                     ),
                     children: [
-                      StepHeader(
-                        step: 1,
-                        title: s.isClinic ? 'Workshop Use' : 'Visit & Customer',
-                        subtitle: s.isClinic
-                            ? 'Internal use, recorded against the workshop'
-                            : 'Who is this bill for?',
-                      ),
-                      const _BillingContextCard(),
-                      const SizedBox(height: 32),
-                      StepHeader(
-                        step: 2,
-                        title: 'Items',
-                        subtitle: 'Parts and labour, by billing entity',
-                      ),
-                      if (!s.isClinic) ...[
-                        const CombinedEstimateBanner(),
-                        const SizedBox(height: 20),
+                      if (s.editing case final e? when e.locked) ...[
+                        _LockedNotice(e),
+                        const SizedBox(height: 16),
                       ],
-                      if (s.ledgers.isEmpty &&
-                          (s.setupLoading || s.setupError != null)) ...[
-                        _SetupNotice(s),
-                        const SizedBox(height: 24),
-                      ],
-                      for (final l in s.ledgers) ...[
-                        LedgerCard(ledger: l),
-                        const SizedBox(height: 24),
-                      ],
-                      const SizedBox(height: 8),
-                      StepHeader(
-                        step: 3,
-                        title: s.isClinic ? 'Record' : 'Payment',
-                        subtitle: s.isClinic
-                            ? 'Take the items out of stock'
-                            : 'Discount, dues, credit and how they pay',
-                      ),
-                      if (s.isClinic)
-                        const ClinicDispenseCommandCenter()
-                      else
-                        const PaymentCommandCenter(),
+                      // Read-only until Edit Invoice: greyed out, and taps
+                      // don't reach the fields.
+                      for (final w in <Widget>[
+                        StepHeader(
+                          step: 1,
+                          title: s.isClinic
+                              ? 'Workshop Use'
+                              : 'Visit & Customer',
+                          subtitle: s.isClinic
+                              ? 'Internal use, recorded against the workshop'
+                              : 'Who is this bill for?',
+                        ),
+                        const _BillingContextCard(),
+                        const SizedBox(height: 32),
+                        StepHeader(
+                          step: 2,
+                          title: 'Items',
+                          subtitle: 'Parts and labour, by billing entity',
+                        ),
+                        if (!s.isClinic) ...[
+                          const CombinedEstimateBanner(),
+                          const SizedBox(height: 20),
+                        ],
+                        if (s.ledgers.isEmpty &&
+                            (s.setupLoading || s.setupError != null)) ...[
+                          _SetupNotice(s),
+                          const SizedBox(height: 24),
+                        ],
+                        for (final l in s.ledgers) ...[
+                          LedgerCard(ledger: l),
+                          const SizedBox(height: 24),
+                        ],
+                        const SizedBox(height: 8),
+                        StepHeader(
+                          step: 3,
+                          title: s.isClinic ? 'Record' : 'Payment',
+                          subtitle: s.isClinic
+                              ? 'Take the items out of stock'
+                              : 'Discount, dues, credit and how they pay',
+                        ),
+                        if (s.isClinic)
+                          const ClinicDispenseCommandCenter()
+                        else
+                          const PaymentCommandCenter(),
+                      ])
+                        IgnorePointer(
+                          ignoring: s.editing?.locked ?? false,
+                          child: AnimatedOpacity(
+                            duration: const Duration(milliseconds: 200),
+                            opacity: s.editing?.locked ?? false ? 0.55 : 1,
+                            child: w,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -229,11 +266,11 @@ class _PayBar extends ConsumerWidget {
                     SizedBox(
                       width: 190,
                       child: AppButton.positive(
-                        label: clinic
+                        label: clinic && s.editing == null
                             ? 'Record Usage'
                             : (s.generating
                                   ? 'Saving...'
-                                  : s.editingFinalized
+                                  : s.editingFinalized || clinic
                                   ? 'Update Invoice'
                                   : 'Generate Invoice'),
                         icon: clinic
@@ -241,7 +278,7 @@ class _PayBar extends ConsumerWidget {
                             : LucideIcons.fileText,
                         size: AppButtonSize.cta,
                         expand: true,
-                        onPressed: clinic
+                        onPressed: clinic && s.editing == null
                             ? (s.generating || s.items.isEmpty
                                   ? null
                                   : () => recordDispense(context, ref))
@@ -280,7 +317,7 @@ class _BillingContextCard extends ConsumerWidget {
             _AppointmentBanner(appointment: a),
             const SizedBox(height: 16),
           ],
-          if (s.editing case final e?) ...[
+          if (s.editing case final e? when !e.locked) ...[
             EditInvoiceBanner(editing: e),
             const SizedBox(height: 16),
           ],
@@ -1229,6 +1266,137 @@ class _SetupNotice extends ConsumerWidget {
                 ),
               ],
             ),
+    );
+  }
+}
+
+/// Whether the invoice being viewed may be edited, its edit history, and
+/// why not (from the invoice view's rules).
+({bool canEdit, bool history, String note}) _editRules(
+  WidgetRef ref,
+  InvoiceEditing e,
+) {
+  final inv = ref.watch(invoiceViewStore(e.invoiceId)).invoice;
+  final allowed = ref.watch(
+    sessionStore.select(
+      (s) => s.can('invoices.edit') || s.can('clients.receipts.edit'),
+    ),
+  );
+  if (inv == null) return (canEdit: false, history: false, note: '');
+  if (inv.nullified) {
+    return (
+      canEdit: false,
+      history: inv.hasEditHistory,
+      note: 'This invoice is nullified.',
+    );
+  }
+  if (!allowed) {
+    return (
+      canEdit: false,
+      history: inv.hasEditHistory,
+      note: 'You don\'t have permission to edit invoices.',
+    );
+  }
+  return (
+    canEdit: !inv.readOnly && inv.flowCanEdit,
+    history: inv.hasEditHistory,
+    note: inv.editNote,
+  );
+}
+
+/// Above the greyed-out form: whose invoice this is and how to change it.
+class _LockedNotice extends ConsumerWidget {
+  const _LockedNotice(this.e);
+
+  final InvoiceEditing e;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rules = _editRules(ref, e);
+    final text = e.loading
+        ? 'Loading invoice…'
+        : rules.canEdit
+        ? 'View only. Tap Edit Invoice to change items, discount or '
+              'payment.'
+        : (rules.note.isEmpty ? 'View only.' : rules.note);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.slate50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.slate200),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(LucideIcons.lock, size: 18, color: AppColors.slate500),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  e.draft ? 'Draft #${e.number}' : 'Invoice #${e.number}',
+                  style: AppText.sm.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.slate900,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  style: AppText.xs.copyWith(color: AppColors.slate500),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The bottom bar while the invoice is greyed out: View Edit History on
+/// the left, Edit Invoice on the right (either alone takes the width).
+class _LockedBar extends ConsumerWidget {
+  const _LockedBar(this.e);
+
+  final InvoiceEditing e;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rules = _editRules(ref, e);
+    if (e.loading || (!rules.canEdit && !rules.history)) {
+      return SizedBox(height: MediaQuery.paddingOf(context).bottom);
+    }
+    return PinnedActionBar(
+      child: Row(
+        children: [
+          if (rules.history)
+            Expanded(
+              child: AppButton.negative(
+                label: 'View Edit History',
+                icon: LucideIcons.history,
+                expand: true,
+                onPressed: () => openInvoiceEditHistory(
+                  context,
+                  e.invoiceId,
+                  number: e.number,
+                ),
+              ),
+            ),
+          if (rules.history && rules.canEdit) const SizedBox(width: 12),
+          if (rules.canEdit)
+            Expanded(
+              child: AppButton.positive(
+                label: e.draft ? 'Edit Draft' : 'Edit Invoice',
+                icon: LucideIcons.pencil,
+                expand: true,
+                onPressed: ref.read(checkoutStore.notifier).unlockEdit,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

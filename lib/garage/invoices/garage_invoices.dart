@@ -13,6 +13,8 @@ import '../checkout/garage_checkout.dart' show labourItemBase;
 import '../data/garage_stores.dart';
 import '../inventory/inventory_data.dart' show inventoryStore;
 import '../payments/garage_payments.dart' show laterBillPayments;
+import '../returns/garage_returns.dart' show garageReturnsStore;
+import 'bill_edit.dart' show billHistoryStore, editBlockOf;
 import 'garage_pdf.dart' show garageInvoicePdfUrl, garageReceiptPdfUrl;
 import '../services/services_data.dart';
 
@@ -358,72 +360,108 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
   /// Keeps a bill generated (or saved as a draft) in Checkout; its number.
   String record(CheckoutState s, {required bool draft}) {
     final id = nextId;
+    final bill = billFrom(s, draft: draft, id: id, no: 'CO-$id');
+    state = [bill, ...state];
+    return bill.no;
+  }
+
+  /// The bill checkout form [s] makes. A generated bill (or workshop use)
+  /// takes its parts out of stock now, and each line keeps the batches
+  /// they came off. Drafts take nothing.
+  GarageBill billFrom(
+    CheckoutState s, {
+    required bool draft,
+    required int id,
+    required String no,
+    DateTime? at,
+  }) {
     final people = ref.read(customersStore);
     final customer = people.customer(int.tryParse(s.customer?.id ?? '') ?? -1);
     final vehicle = s.petId == null
         ? null
         : people.vehicles.where((v) => v.id == s.petId).firstOrNull;
-    final staff = {for (final x in s.staff) x.id: x.name};
     final modes = {for (final m in s.paymentModes) m.id: m.label};
     final calcs = s.isClinic ? const [] : s.calcs;
-    // A generated bill (or workshop use) takes its parts out of stock now,
-    // and each line keeps the batches they came off. Drafts take nothing.
-    final taken = draft ? const <List<BillBatch>>[] : _takeStock(s);
-    state = [
-      GarageBill(
-        id: id,
-        no: 'CO-$id',
-        at: DateTime.now(),
-        channel: s.isClinic ? 'Workshop Use' : s.channel,
-        customerId: customer?.id,
-        vehicleId: vehicle?.id,
-        customerName: customer?.name ?? '',
-        customerPhone: customer?.phone ?? '',
-        vehicleName: vehicle?.name ?? '',
-        vehiclePlate: vehicle == null ? '' : formatPlate(vehicle.plate),
-        vehicleType: vehicle?.type ?? '',
-        notes: s.notes,
-        draft: draft,
-        lines: [
-          for (final (n, i) in s.items.indexed)
-            BillLine(
-              lineId: 'ln-${n + 1}',
-              itemId: _itemKey(i),
-              batches: taken.elementAtOrNull(n) ?? const [],
-              name: i.name,
-              product: i.type == ItemType.product,
-              ledger: i.ledgerId,
-              // Parts sold by the pack are kept in pieces, as stock is.
-              qty: _units(i),
-              rate: _units(i) == 0 ? i.rate : i.gross / _units(i),
-              mrp: i.mrp,
-              discount: i.discount,
-              pct: i.discountType == DiscountType.percentage,
-              gst: i.gst,
-              hsn: i.hsn,
-              mechanic: staff[i.staffId] ?? '',
-            ),
-        ],
-        overallDiscount: _r2(calcs.fold(0.0, (a, c) => a + c.discountShare)),
-        due: _r2(calcs.fold(0.0, (a, c) => a + c.due)),
-        payments: draft
-            ? const []
-            : [
-                for (final c in calcs) ...[
-                  if (c.advance > 0)
-                    BillPayment('Advance', c.advance, ledger: c.ledger.id),
-                  if (c.total - c.due - c.advance > 0.004)
-                    BillPayment(
-                      modes[s.paymentModeByLedger[c.ledger.id]] ?? 'Cash',
-                      _r2(c.total - c.due - c.advance),
-                      ledger: c.ledger.id,
-                    ),
-                ],
+    final taken = draft ? const <List<BillBatch>>[] : takeStock(s);
+    at ??= DateTime.now();
+    return GarageBill(
+      id: id,
+      no: no,
+      at: at,
+      channel: s.isClinic ? 'Workshop Use' : s.channel,
+      customerId: customer?.id,
+      vehicleId: vehicle?.id,
+      customerName: customer?.name ?? '',
+      customerPhone: customer?.phone ?? '',
+      vehicleName: vehicle?.name ?? '',
+      vehiclePlate: vehicle == null ? '' : formatPlate(vehicle.plate),
+      vehicleType: vehicle?.type ?? '',
+      notes: s.notes,
+      draft: draft,
+      lines: linesOf(s, taken),
+      overallDiscount: _r2(calcs.fold(0.0, (a, c) => a + c.discountShare)),
+      due: _r2(calcs.fold(0.0, (a, c) => a + c.due)),
+      payments: draft
+          ? const []
+          : [
+              for (final c in calcs) ...[
+                if (c.advance > 0)
+                  BillPayment('Advance', c.advance, ledger: c.ledger.id),
+                if (c.total - c.due - c.advance > 0.004)
+                  BillPayment(
+                    modes[s.paymentModeByLedger[c.ledger.id]] ?? 'Cash',
+                    _r2(c.total - c.due - c.advance),
+                    ledger: c.ledger.id,
+                  ),
               ],
-      ),
-      ...state,
+            ],
+    );
+  }
+
+  /// The checkout form's items as bill lines; [taken] are the batches
+  /// each part line came off.
+  List<BillLine> linesOf(CheckoutState s, List<List<BillBatch>> taken) {
+    final staff = {for (final x in s.staff) x.id: x.name};
+    return [
+      for (final (n, i) in s.items.indexed)
+        BillLine(
+          lineId: 'ln-${n + 1}',
+          itemId: _itemKey(i),
+          batches: taken.elementAtOrNull(n) ?? const [],
+          name: i.name,
+          product: i.type == ItemType.product,
+          ledger: i.ledgerId,
+          // Parts sold by the pack are kept in pieces, as stock is.
+          qty: _units(i),
+          rate: _units(i) == 0 ? i.rate : i.gross / _units(i),
+          mrp: i.mrp,
+          discount: i.discount,
+          pct: i.discountType == DiscountType.percentage,
+          gst: i.gst,
+          hsn: i.hsn,
+          mechanic: staff[i.staffId] ?? '',
+        ),
     ];
-    return 'CO-$id';
+  }
+
+  /// The bill as kept (a phone bill, else the sample), without payments
+  /// recorded later from Payments.
+  GarageBill? saved(int id) =>
+      state.where((b) => b.id == id).firstOrNull ??
+      _sampleBills(
+        ref.read(garageDataProvider),
+        ref.read(customersStore),
+      ).where((b) => b.id == id).firstOrNull;
+
+  /// Puts [bill] in place of the one with its id; a sample bill is kept on
+  /// the phone from now on.
+  void replace(GarageBill bill) {
+    if (state.any((b) => b.id == bill.id)) {
+      state = [for (final b in state) b.id == bill.id ? bill : b];
+    } else {
+      ref.read(_discardedSamples.notifier).add(bill.id);
+      state = [bill, ...state];
+    }
   }
 
   /// The catalog id a checkout line came from: the product (`P-07`) or
@@ -442,7 +480,7 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
 
   /// Takes each part line out of stock: the batch picked in checkout
   /// first, then earliest expiry first. What came off where, per line.
-  List<List<BillBatch>> _takeStock(CheckoutState s) {
+  List<List<BillBatch>> takeStock(CheckoutState s) {
     final inv = ref.read(inventoryStore.notifier);
     return [
       for (final i in s.items)
@@ -507,7 +545,7 @@ final garageBillsProvider = Provider<List<GarageBill>>((ref) {
 
 // ── For the Invoices screens ─────────────────────────────
 
-InvoiceRow invoiceRowOf(GarageBill b) => InvoiceRow(
+InvoiceRow invoiceRowOf(GarageBill b, {bool canEdit = false}) => InvoiceRow(
   id: b.id,
   number: b.no,
   status: b.status,
@@ -523,7 +561,7 @@ InvoiceRow invoiceRowOf(GarageBill b) => InvoiceRow(
   paymentModes: {for (final p in b.payments) p.mode}.join(', '),
   paid: b.paid,
   due: b.balance,
-  canEdit: false,
+  canEdit: canEdit,
   canDelete: b.draft,
 );
 
@@ -535,6 +573,8 @@ List<ReceiptRow> receiptRowsOf(List<GarageBill> bills) {
     ..sort((a, b) => a.at.compareTo(b.at));
   for (final b in oldest) {
     for (final (i, p) in b.payments.indexed) {
+      // Money given back on an edited bill isn't a receipt.
+      if (p.amount <= 0) continue;
       rows.add(
         ReceiptRow(
           id: ++n,
@@ -570,6 +610,8 @@ InvoiceView invoiceViewOf(
   GarageBill b,
   Map<int, (String, bool)> ledgers, {
   String email = '',
+  String? blocked,
+  bool edited = false,
 }) {
   final shares = b.shares;
   return InvoiceView(
@@ -586,7 +628,9 @@ InvoiceView invoiceViewOf(
     issueDate: b.at,
     createdAt: b.at,
     notes: b.notes,
-    readOnly: true,
+    flowCanEdit: blocked == null,
+    editNote: blocked ?? '',
+    hasEditHistory: edited,
     clientEmail: email,
     // Made on the phone (see garage_pdf.dart); Share to Client opens.
     pdf: garageInvoicePdfUrl(b.id),
@@ -645,8 +689,12 @@ InvoiceView invoiceViewOf(
 /// The Invoices screens' seed: the list, receipts and each invoice.
 final garageInvoicesSeed = Provider<InvoicesSeed>((ref) {
   final bills = ref.watch(garageBillsProvider);
+  final returns = ref.watch(garageReturnsStore);
   return InvoicesSeed(
-    invoices: [for (final b in bills) invoiceRowOf(b)],
+    invoices: [
+      for (final b in bills)
+        invoiceRowOf(b, canEdit: editBlockOf(b, returns) == null),
+    ],
     receipts: receiptRowsOf(bills),
     discard: (id) {
       if (ref.read(garageBillsStore).any((b) => b.id == id)) {
@@ -669,11 +717,19 @@ final garageInvoiceViewSeed = Provider<InvoiceView? Function(int id)>((ref) {
       ?_ledgerIds['${l['id']}']: ('${l['name']}', l['gst'] == true),
   };
   final people = ref.watch(customersStore);
+  final returns = ref.watch(garageReturnsStore);
+  final history = ref.watch(billHistoryStore);
   return (id) {
     final b = bills.where((b) => b.id == id).firstOrNull;
     if (b == null) return null;
     final c = b.customerId == null ? null : people.customer(b.customerId!);
-    return invoiceViewOf(b, ledgers, email: c?.email ?? '');
+    return invoiceViewOf(
+      b,
+      ledgers,
+      email: c?.email ?? '',
+      blocked: editBlockOf(b, returns),
+      edited: history[id]?.isNotEmpty ?? false,
+    );
   };
 });
 

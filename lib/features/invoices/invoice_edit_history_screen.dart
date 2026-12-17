@@ -125,9 +125,42 @@ class _EditCard extends StatelessWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
-          if (e.actorId != null) ...[
+          if (e.actorName.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('Recorded by ${e.actorName}', style: AppText.cellCaption),
+          ] else if (e.actorId != null) ...[
             const SizedBox(height: 4),
             Text('Recorded by User #${e.actorId}', style: AppText.cellCaption),
+          ],
+          if (e.changes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const _Label('Changes'),
+            for (final c in e.changes) ...[
+              const SizedBox(height: 6),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '${c.label}  ',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: Tone.ink,
+                      ),
+                    ),
+                    TextSpan(
+                      text: c.before.isEmpty ? '—' : c.before,
+                      style: const TextStyle(
+                        color: Tone.muted,
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ),
+                    const TextSpan(text: '  →  '),
+                    TextSpan(text: c.after.isEmpty ? '—' : c.after),
+                  ],
+                ),
+                style: AppText.xs.copyWith(color: Tone.body),
+              ),
+            ],
           ],
           for (final x in e.entities) ...[
             const SizedBox(height: 12),

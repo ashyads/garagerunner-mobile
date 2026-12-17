@@ -21,7 +21,8 @@ import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart'
     show ClientAvatar, EmptyNote, PetChip, SectionCard, showFormSheet;
 import '../session/session_store.dart';
-import '../checkout/invoice_edit.dart' show openInvoiceEdit;
+import '../checkout/checkout_store.dart' show checkoutSeedProvider;
+import '../checkout/invoice_edit.dart' show openInvoiceEdit, openInvoiceLocked;
 import 'invoice_view_screen.dart' show openInvoiceView;
 import 'invoices_api.dart';
 import 'receipt_view_screen.dart' show openReceiptView;
@@ -557,8 +558,16 @@ class InvoiceCard extends ConsumerWidget {
         child: InkWell(
           splashColor: Tone.wash,
           highlightColor: Tone.wash,
-          onTap: () =>
-              openInvoiceView(context, r.parentId ?? r.id, number: r.number),
+          // On the workshop's own bills the card opens the invoice in
+          // checkout, greyed out until Edit Invoice.
+          onTap: () => ref.read(checkoutSeedProvider) != null
+              ? openInvoiceLocked(
+                  context,
+                  ref,
+                  r.parentId ?? r.id,
+                  number: r.number,
+                )
+              : openInvoiceView(context, r.parentId ?? r.id, number: r.number),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

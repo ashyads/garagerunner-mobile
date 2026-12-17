@@ -43,7 +43,30 @@ class CheckoutSeed {
     this.onInvoice,
     this.newCustomer,
     this.newVehicle,
+    this.loadEdit,
+    this.reviewEdit,
+    this.onEdit,
   });
+
+  /// Edit Invoice on the seed's records: the saved bill laid out as a
+  /// checkout form; null when there is no such invoice.
+  final SeedInvoiceEdit? Function(int invoiceId)? loadEdit;
+
+  /// The edit's review before it's saved (`edit-preview`): null when it
+  /// can be saved as it is; unchanged, or with money paid beyond the new
+  /// total to decide on, otherwise.
+  final InvoiceEditPreview? Function(int invoiceId, CheckoutState s)?
+  reviewEdit;
+
+  /// Saves the edited invoice; the reason when it can't be. [excess] are
+  /// the review's choices for money paid beyond the new total.
+  final String? Function(
+    int invoiceId,
+    CheckoutState s, {
+    required bool draft,
+    List<Map<String, dynamic>> excess,
+  })?
+  onEdit;
 
   /// "New Customer": the app's own form; the new customer's id.
   final Future<String?> Function(BuildContext context, WidgetRef ref)?
@@ -72,6 +95,28 @@ class CheckoutSeed {
 }
 
 final checkoutSeedProvider = Provider<CheckoutSeed?>((_) => null);
+
+/// A saved bill as the checkout form opens it for editing.
+class SeedInvoiceEdit {
+  const SeedInvoiceEdit({
+    required this.bill,
+    required this.editing,
+    this.discountByLedger = const {},
+    this.dueByLedger = const {},
+    this.workshopUse = false,
+  });
+
+  /// Billed to the workshop itself (Workshop Use), not a customer.
+  final bool workshopUse;
+  final AppointmentBill bill;
+  final InvoiceEditing editing;
+
+  /// The overall discount as saved, ledger by ledger.
+  final Map<int, double> discountByLedger;
+
+  /// A draft's saved due, ledger by ledger.
+  final Map<int, double> dueByLedger;
+}
 
 /// Discount / due targets besides a ledger id (as a string).
 const targetSplit = 'split';
@@ -534,7 +579,11 @@ class InvoiceEditing {
     this.dueTouched = false,
     this.loading = false,
     this.error,
+    this.locked = false,
   });
+
+  /// Shown read-only (greyed out) until Edit Invoice is tapped.
+  final bool locked;
 
   final int invoiceId;
   final String number;
@@ -573,6 +622,7 @@ class InvoiceEditing {
     bool? dueTouched,
     bool? loading,
     String? Function()? error,
+    bool? locked,
   }) => InvoiceEditing(
     invoiceId: invoiceId,
     number: number,
@@ -586,6 +636,7 @@ class InvoiceEditing {
     dueTouched: dueTouched ?? this.dueTouched,
     loading: loading ?? this.loading,
     error: error == null ? this.error : error(),
+    locked: locked ?? this.locked,
   );
 }
 
@@ -1629,12 +1680,20 @@ class CheckoutStore extends Notifier<CheckoutState> {
 
   /// Opens invoice [invoiceId] for editing: the appointment's checkout data
   /// with the invoice's saved prices, discounts and payments laid over it.
-  Future<void> loadInvoiceEdit(int invoiceId, {String number = ''}) async {
+  Future<void> loadInvoiceEdit(
+    int invoiceId, {
+    String number = '',
+    bool locked = false,
+  }) async {
     _furrcrewTimer?.cancel();
     state = _fresh().copyWith(
       items: const [],
-      editing: () =>
-          InvoiceEditing(invoiceId: invoiceId, number: number, loading: true),
+      editing: () => InvoiceEditing(
+        invoiceId: invoiceId,
+        number: number,
+        loading: true,
+        locked: locked,
+      ),
     );
     final formId = state.formId;
     bool current() => ref.mounted && state.formId == formId;
@@ -1645,6 +1704,35 @@ class CheckoutStore extends Notifier<CheckoutState> {
           editing: () => e.copyWith(loading: false, error: () => m),
         );
       }
+    }
+
+    if (_seed case final seed?) {
+      final edit = seed.loadEdit?.call(invoiceId);
+      if (edit == null) return fail('This invoice could not be found.');
+      var next = _withBill(state, edit.bill);
+      if (edit.workshopUse) {
+        next = next.copyWith(billingMode: BillingMode.clinic);
+      }
+      final shares = edit.discountByLedger;
+      final total = shares.values.fold(0.0, (a, b) => a + b);
+      final draft = edit.editing.draft;
+      state = next.copyWith(
+        overallDiscount: money(total),
+        overallDiscountType: DiscountType.fixed,
+        discountTarget: shares.length == 1 && next.ledgers.length > 1
+            ? '${shares.keys.single}'
+            : (next.ledgers.length > 1 ? targetCustom : targetSplit),
+        customDiscount: shares,
+        // A draft starts from its saved due; a generated invoice leaves
+        // what isn't collected now as due.
+        overallDue: draft
+            ? money(edit.dueByLedger.values.fold(0.0, (a, b) => a + b))
+            : 0,
+        dueTarget: targetCustom,
+        dueSplits: draft ? edit.dueByLedger : const {},
+        editing: () => edit.editing.copyWith(locked: locked),
+      );
+      return;
     }
 
     final ws = ref.read(authStore).user?.workspaceId;
@@ -1858,7 +1946,12 @@ class CheckoutStore extends Notifier<CheckoutState> {
       customerId: c?.id ?? anonymousId,
       petId: () =>
           b.petId ?? (c != null && c.pets.length == 1 ? c.pets.first.id : null),
-      channel: channels.contains(b.channel) ? b.channel : 'Walk In',
+      // A workshop bill keeps the channel it was taken on (Phone,
+      // WhatsApp…), even one checkout no longer offers.
+      channel:
+          (_seed != null && b.channel.isNotEmpty) || channels.contains(b.channel)
+          ? b.channel
+          : 'Walk In',
       visitDate: b.visitDate ?? s.visitDate,
       notes: b.notes,
       staff: b.staff.isEmpty ? null : b.staff,
@@ -2327,6 +2420,35 @@ class CheckoutStore extends Notifier<CheckoutState> {
         (saved: false, review: null, error: m);
     final s = state;
     final e = s.editing;
+    if (_seed case final seed? when e != null) {
+      if (s.generating) return fail('Already saving.');
+      final problem = invoiceProblem(s, draft: draft);
+      if (problem != null) return fail(problem);
+      if (!e.draft && excess.isEmpty) {
+        final review = seed.reviewEdit?.call(e.invoiceId, s);
+        if (review != null && review.unchanged) {
+          return fail('Nothing has changed on this invoice.');
+        }
+        if (review != null && !review.readyToConfirm) {
+          return (saved: false, review: review, error: null);
+        }
+      }
+      state = s.copyWith(generating: true);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (!ref.mounted) return fail('Closed before saving.');
+      final err = seed.onEdit?.call(
+        e.invoiceId,
+        state,
+        draft: draft,
+        excess: excess,
+      );
+      if (err != null) {
+        state = state.copyWith(generating: false);
+        return fail(err);
+      }
+      _finishEdit();
+      return (saved: true, review: null, error: null);
+    }
     if (e == null || e.appointmentId == null) {
       return fail('Nothing to save.');
     }
@@ -2407,6 +2529,13 @@ class CheckoutStore extends Notifier<CheckoutState> {
       if (ref.mounted) state = state.copyWith(generating: false);
       return fail(err.message);
     }
+  }
+
+  /// Edit Invoice on the read-only view: the form becomes editable.
+  void unlockEdit() {
+    final e = state.editing;
+    if (e == null || !e.locked) return;
+    state = state.copyWith(editing: () => e.copyWith(locked: false));
   }
 
   void _finishEdit() {

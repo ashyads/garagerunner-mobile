@@ -449,6 +449,30 @@ class PaymentsStore extends Notifier<PaymentsBook> {
     return f;
   }
 
+  /// Money paid back for an overcharge (an invoice edited down).
+  Refund recordRefund({
+    required int? customerId,
+    required double amount,
+    required String reason,
+    String mode = 'Cash',
+    int ledger = 1,
+    String against = '',
+  }) {
+    final f = Refund(
+      id: state.refunds.length + 1,
+      no: 'RFD-${'${state.refunds.length + 1}'.padLeft(4, '0')}',
+      at: DateTime.now(),
+      customerId: customerId,
+      mode: mode,
+      ledger: ledger,
+      amount: _r2(amount),
+      reason: reason,
+      against: against,
+    );
+    state = state.copyWith(refunds: [f, ...state.refunds]);
+    return f;
+  }
+
   CashOut addCashOut(DateTime day, double amount, String purpose) {
     final now = DateTime.now();
     final o = CashOut(

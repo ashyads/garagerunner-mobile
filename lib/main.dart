@@ -1,5 +1,7 @@
 import 'features/checkout/checkout_store.dart' show checkoutSeedProvider;
-import 'features/invoices/invoice_view_store.dart' show invoiceViewSeedProvider;
+import 'features/invoices/invoice_view_store.dart'
+    show invoiceEditHistorySeedProvider, invoiceViewSeedProvider;
+import 'garage/invoices/bill_edit.dart' show billHistoryStore;
 import 'features/invoices/invoices_store.dart' show invoicesSeedProvider;
 import 'features/clients/clients_screen.dart' show profileLinksProvider;
 import 'features/documents/pdf_store.dart'
@@ -93,6 +95,10 @@ Future<void> main() async {
         invoiceViewSeedProvider.overrideWith(
           (ref) => ref.watch(garageInvoiceViewSeed),
         ),
+        invoiceEditHistorySeedProvider.overrideWith((ref) {
+          final history = ref.watch(billHistoryStore);
+          return (id) => history[id] ?? const [];
+        }),
         receiptViewSeedProvider.overrideWith(
           (ref) => ref.watch(garageReceiptViewSeed),
         ),

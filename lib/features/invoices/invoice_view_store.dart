@@ -157,6 +157,7 @@ class InvoiceView {
     this.nullifyReason = '',
     this.flowCanEdit = false,
     this.hasEditHistory = false,
+    this.editNote = '',
     this.clientEmail = '',
     this.pdf = '',
     this.entityPdfs = const {},
@@ -212,6 +213,9 @@ class InvoiceView {
   final String nullifyReason;
   final bool flowCanEdit;
   final bool hasEditHistory;
+
+  /// Why it can't be edited, when there's a reason to show.
+  final String editNote;
 
   /// "Nullified", or the saved status label.
   String get displayStatus => nullified
@@ -462,6 +466,10 @@ InvoicePayment _payment(int id, Map<String, dynamic> p) {
 final invoiceViewSeedProvider = Provider<InvoiceView? Function(int id)?>(
   (_) => null,
 );
+
+/// The edit history of invoices the app keeps itself, by id.
+final invoiceEditHistorySeedProvider =
+    Provider<List<InvoiceEditRecord> Function(int id)?>((_) => null);
 
 class InvoiceViewState {
   const InvoiceViewState({
@@ -719,6 +727,10 @@ class InvoiceEditHistoryStore extends Notifier<InvoiceEditHistoryState> {
       _loading ??= _load().whenComplete(() => _loading = null);
 
   Future<void> _load() async {
+    if (ref.read(invoiceEditHistorySeedProvider) case final seed?) {
+      state = InvoiceEditHistoryState(loading: false, entries: seed(invoiceId));
+      return;
+    }
     final api = ref.read(invoicesApiProvider);
     final ws = ref.read(authStore).user?.workspaceId;
     if (api == null || ws == null) {

@@ -11,6 +11,7 @@ import '../data/garage_models.dart' show JobCard;
 import '../data/garage_stores.dart';
 import '../inventory/inventory_data.dart'
     show Batch, inventoryStore, partItemId;
+import '../invoices/bill_edit.dart' show billEditor;
 import '../invoices/garage_invoices.dart' show garageBillsStore;
 import '../job_cards/job_card_form.dart' show openQuickVehicle;
 import '../services/services_data.dart';
@@ -130,6 +131,9 @@ final garageCheckoutSeed = Provider<CheckoutSeed>((ref) {
     ],
     channels: [for (final c in raw['CHANNELS'] as List? ?? const []) '$c'],
     onInvoice: ref.read(garageBillsStore.notifier).record,
+    loadEdit: ref.read(billEditor).load,
+    reviewEdit: ref.read(billEditor).review,
+    onEdit: ref.read(billEditor).save,
     newCustomer: (context, ref) async {
       final c = await openCustomerForm(context);
       return c == null ? null : '${c.id}';

@@ -757,7 +757,9 @@ class InvoiceEditRecord {
     this.method = '',
     this.reason = '',
     this.actorId,
+    this.actorName = '',
     this.postedAt,
+    this.changes = const [],
     this.entities = const [],
     this.receipts = const [],
     this.replacements = const [],
@@ -771,7 +773,13 @@ class InvoiceEditRecord {
   final String method;
   final String reason;
   final int? actorId;
+
+  /// Who saved it, when known by name.
+  final String actorName;
   final DateTime? postedAt;
+
+  /// What changed, line by line (before → after).
+  final List<InvoiceEditChange> changes;
   final List<InvoiceEditEntity> entities;
   final List<EditReceipt> receipts;
 
