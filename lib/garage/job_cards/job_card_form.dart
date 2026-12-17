@@ -802,7 +802,7 @@ Future<Customer?> openQuickCustomer(BuildContext context, WidgetRef ref) {
 }
 
 /// Quick-add a vehicle for [owner] (`NewVehicleDrawer`): type,
-/// registration, make and model.
+/// registration, make and model, and any other details typed in.
 Future<Vehicle?> openQuickVehicle(
   BuildContext context,
   WidgetRef ref,
@@ -818,6 +818,8 @@ Future<Vehicle?> openQuickVehicle(
         make: d.make,
         model: d.model,
         type: d.type,
+        details: d.details,
+        coOwner: d.coOwner,
       );
   if (context.mounted) {
     toast(context, '${formatPlate(v.plate)} added to ${owner.name}');
@@ -827,15 +829,18 @@ Future<Vehicle?> openQuickVehicle(
 
 /// A vehicle typed into [openVehicleSheet], not yet saved anywhere.
 ///
-/// [details] holds the Edit Vehicle extras (variant, fuel, transmission,
-/// year, colour, odometer, vin, engineNo, insurer, insuranceExpiry,
-/// pucExpiry), keyed as the vehicle record keeps them; empty when new.
+/// [details] holds the vehicle's other details (variant, fuel,
+/// transmission, year, colour, odometer, vin, engineNo, insurer,
+/// insuranceExpiry, pucExpiry), keyed as the vehicle record keeps them;
+/// blank ones are empty. [coOwner] is name, phone, email and relation, or
+/// null when there is none.
 typedef VehicleDraft = ({
   String type,
   String plate,
   String make,
   String model,
   Map<String, String> details,
+  Map<String, String>? coOwner,
 });
 
 /// Edit Vehicle (`EditVehicle`): the New Vehicle sheet filled in from [v],
@@ -862,6 +867,7 @@ Future<Vehicle?> openEditVehicle(
         model: d.model,
         type: d.type,
         details: d.details,
+        coOwner: d.coOwner,
       );
   if (context.mounted) toast(context, '${formatPlate(saved.plate)} updated');
   return saved;
@@ -885,9 +891,20 @@ String? _bodyOf(GarageData data, Vehicle v) {
 
 const _fuels = ['Petrol', 'Diesel', 'CNG', 'Electric'];
 const _transmissions = ['Manual', 'Automatic'];
+const _relations = [
+  'Spouse',
+  'Parent',
+  'Child',
+  'Sibling',
+  'Driver',
+  'Business partner',
+  'Other',
+];
 
-/// New Vehicle sheet (`NewVehicleDrawer`): type, registration, make and
-/// model. Resolves to what was typed, or null when dismissed.
+/// New / Edit Vehicle sheet (`NewVehicleDrawer`): type, registration, make
+/// and model, then the vehicle's information, documents and an optional
+/// co-owner, as on the web. Resolves to what was typed, or null when
+/// dismissed.
 Future<VehicleDraft?> openVehicleSheet(
   BuildContext context,
   WidgetRef ref, {
@@ -922,6 +939,14 @@ Future<VehicleDraft?> openVehicleSheet(
       'pucExpiry': e.pucExpiry,
     },
   };
+  // The co-owner, as the web's Co-Owner section; null until added.
+  final oldCo = e?.raw['coOwner'];
+  Map<String, String>? coOwner = oldCo is Map
+      ? {
+          for (final k in const ['name', 'phone', 'email', 'relation'])
+            k: '${oldCo[k] ?? ''}',
+        }
+      : null;
   StateSetter? refresh;
   Future<void> pickExpiry(String key) async {
     final now = DateTime.now();
@@ -967,6 +992,9 @@ Future<VehicleDraft?> openVehicleSheet(
         make: make!,
         model: modelName(),
         details: {for (final x in details.entries) x.key: x.value.trim()},
+        coOwner: coOwner == null || coOwner!['name']!.trim().isEmpty
+            ? null
+            : {for (final x in coOwner!.entries) x.key: x.value.trim()},
       ));
     },
     body: (sheet) => StatefulBuilder(
@@ -1051,7 +1079,8 @@ Future<VehicleDraft?> openVehicleSheet(
             ],
             if (showErrors && make != null && modelName().isEmpty)
               const _FieldError('Add the model'),
-            if (e != null) ...[
+            // The rest, as the web's New Vehicle: optional, for the records.
+            ...[
               const SizedBox(height: 22),
               const _Subtitle('Vehicle Information'),
               AppInput(
@@ -1168,6 +1197,71 @@ Future<VehicleDraft?> openVehicleSheet(
                   ),
                 ],
               ),
+              const SizedBox(height: 22),
+              const _Subtitle('Co-Owner'),
+              if (coOwner == null)
+                _DashedButton(
+                  icon: LucideIcons.plus,
+                  label: 'Add Co-Owner',
+                  onTap: () => set(
+                    () => coOwner = {
+                      'name': '',
+                      'phone': '',
+                      'email': '',
+                      'relation': '',
+                    },
+                  ),
+                )
+              else ...[
+                AppInput(
+                  label: 'Co-Owner Name',
+                  hint: 'Enter name',
+                  initialValue: coOwner!['name'],
+                  onChanged: (v) => coOwner!['name'] = v,
+                ),
+                const SizedBox(height: 14),
+                AppInput(
+                  label: 'Contact Number',
+                  hint: '98765 43210',
+                  prefixText: '+91 ',
+                  keyboardType: TextInputType.phone,
+                  maxLength: 10,
+                  initialValue: coOwner!['phone'],
+                  onChanged: (v) =>
+                      coOwner!['phone'] = v.replaceAll(RegExp(r'\D'), ''),
+                ),
+                const SizedBox(height: 14),
+                AppInput(
+                  label: 'Email ID',
+                  hint: 'Enter email ID',
+                  keyboardType: TextInputType.emailAddress,
+                  initialValue: coOwner!['email'],
+                  onChanged: (v) => coOwner!['email'] = v,
+                ),
+                const SizedBox(height: 14),
+                AppDropdown<String>(
+                  label: 'Relation',
+                  icon: LucideIcons.users,
+                  hint: 'Select relation',
+                  value: (coOwner!['relation'] ?? '').isEmpty
+                      ? null
+                      : coOwner!['relation'],
+                  options: [for (final r in _relations) DropOption(r, r)],
+                  onChanged: (v) => set(() => coOwner!['relation'] = v),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => set(() => coOwner = null),
+                    icon: const Icon(LucideIcons.x, size: 16),
+                    label: const Text('Remove Co-Owner'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.red600,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ],
         );

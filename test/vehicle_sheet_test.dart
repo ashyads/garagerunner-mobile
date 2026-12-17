@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:garagerunner_mobile/core/theme/app_theme.dart';
 import 'package:garagerunner_mobile/garage/customers/customer_form.dart';
+import 'package:garagerunner_mobile/garage/data/garage_stores.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'support/garage_data.dart';
@@ -43,6 +44,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('New Vehicle'), findsOneWidget);
+    // As on the web: the vehicle's other details and a co-owner, when new too.
+    expect(
+      find.text('Vehicle Information', skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Documents & Renewals', skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(find.text('Add Co-Owner', skipOffstage: false), findsOneWidget);
 
     await tester.tap(find.text('SUV'));
     await tester.pumpAndSettle();
@@ -63,5 +74,46 @@ void main() {
 
     expect(find.text('New Vehicle'), findsNothing);
     expect(find.textContaining('Creta'), findsWidgets);
+  });
+
+  test('A new vehicle keeps its details and co-owner', () async {
+    await initializeDateFormatting('en_IN');
+    final container = ProviderContainer(overrides: [garageDataOverride]);
+    addTearDown(container.dispose);
+    final store = container.read(customersStore.notifier);
+    final owner = container.read(customersStore).customers.first;
+
+    final v = store.addVehicle(
+      customerId: owner.id,
+      plate: 'MH12ZZ0001',
+      make: 'Honda',
+      model: 'City',
+      type: 'Sedan',
+      details: const {'fuel': 'Petrol', 'odometer': '42000', 'colour': ''},
+      coOwner: const {
+        'name': 'Asha',
+        'phone': '9876543210',
+        'email': '',
+        'relation': 'Spouse',
+      },
+    );
+
+    expect(v.odometer, 42000);
+    expect(v.raw['fuel'], 'Petrol');
+    expect(v.raw.containsKey('colour'), isFalse);
+    final co = v.raw['coOwner'] as Map;
+    expect(co['name'], 'Asha');
+    expect(co['phone'], '+91 98765 43210');
+    expect(co['relation'], 'Spouse');
+
+    // Removing the co-owner on edit drops it from the record.
+    final edited = store.updateVehicle(
+      v.id,
+      plate: v.plate,
+      make: v.make,
+      model: v.model,
+      type: 'Sedan',
+    );
+    expect(edited.raw.containsKey('coOwner'), isFalse);
   });
 }

@@ -387,6 +387,8 @@ class _CustomerFormState extends ConsumerState<CustomerFormScreen> {
         make: v.make,
         model: v.model,
         type: v.type,
+        details: v.details,
+        coOwner: v.coOwner,
       );
     }
     Navigator.of(context).pop(c);

@@ -85,6 +85,7 @@ class CustomersStore extends Notifier<CustomersState> {
     required String model,
     required String type,
     Map<String, String> details = const {},
+    Map<String, String>? coOwner,
   }) {
     final old = state.vehicles.firstWhere((v) => v.id == id);
     final km = int.tryParse(details['odometer'] ?? '');
@@ -100,7 +101,8 @@ class CustomersStore extends Notifier<CustomersState> {
         ...old.raw,
         for (final d in details.entries)
           if (d.key != 'odometer') d.key: d.value,
-      },
+        'coOwner': ?_coOwnerRecord(coOwner, old.raw['coOwner']),
+      }..removeWhere((k, v) => k == 'coOwner' && coOwner == null),
     );
     state = CustomersState(
       customers: state.customers,
@@ -115,6 +117,8 @@ class CustomersStore extends Notifier<CustomersState> {
     required String make,
     required String model,
     required String type,
+    Map<String, String> details = const {},
+    Map<String, String>? coOwner,
   }) {
     final v = Vehicle(
       id: _nextId(state.vehicles.map((v) => v.id)),
@@ -123,6 +127,12 @@ class CustomersStore extends Notifier<CustomersState> {
       make: make,
       model: model,
       type: vehicleTypeOf(type),
+      odometer: int.tryParse(details['odometer'] ?? ''),
+      raw: {
+        for (final d in details.entries)
+          if (d.key != 'odometer' && d.value.isNotEmpty) d.key: d.value,
+        'coOwner': ?_coOwnerRecord(coOwner, null),
+      },
     );
     state = CustomersState(
       customers: state.customers,
@@ -130,6 +140,21 @@ class CustomersStore extends Notifier<CustomersState> {
     );
     return v;
   }
+}
+
+/// The co-owner as vehicle records keep it (the web's `coOwner`): the
+/// phone as "+91 98765 43210", and the date it was first added.
+Map<String, String>? _coOwnerRecord(Map<String, String>? c, Object? old) {
+  if (c == null) return null;
+  final p = c['phone'] ?? '';
+  final created = old is Map ? '${old['createdOn'] ?? ''}' : '';
+  return {
+    ...c,
+    'phone': p.length == 10 ? '+91 ${p.substring(0, 5)} ${p.substring(5)}' : p,
+    'createdOn': created.isNotEmpty
+        ? created
+        : DateFormat('d MMM yyyy').format(DateTime.now()),
+  };
 }
 
 final customersStore = NotifierProvider<CustomersStore, CustomersState>(
