@@ -135,7 +135,7 @@ final garageCheckoutSeed = Provider<CheckoutSeed>((ref) {
     reviewEdit: ref.read(billEditor).review,
     onEdit: ref.read(billEditor).save,
     newCustomer: (context, ref) async {
-      final c = await openCustomerForm(context);
+      final c = await openCustomerForm(context, offerJobCard: false);
       return c == null ? null : '${c.id}';
     },
     newVehicle: (context, ref, id) async {

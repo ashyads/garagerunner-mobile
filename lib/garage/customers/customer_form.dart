@@ -9,25 +9,37 @@ import '../../core/widgets/app_dropdown.dart';
 import '../../core/widgets/app_input.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/pinned_bar.dart';
+import '../../core/widgets/swipe_button.dart';
 import '../../features/clients/clients_widgets.dart';
 import '../data/garage_data.dart';
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
-import '../job_cards/job_card_form.dart' show VehicleDraft, openVehicleSheet;
+import '../job_cards/job_card_form.dart'
+    show JobCardFormScreen, VehicleDraft, openVehicleSheet;
 import '../widgets/garage_widgets.dart';
 
 /// New Customer, or Edit Customer for [editing] (the dashboard's
 /// `AddCustomer` / `EditCustomer`): Basic Information, Customer Address and,
-/// when new, the vehicles they bring in. Resolves to the saved customer.
-Future<Customer?> openCustomerForm(BuildContext context, {Customer? editing}) =>
-    Navigator.of(context).push<Customer>(
-      MaterialPageRoute(builder: (_) => CustomerFormScreen(editing: editing)),
-    );
+/// when new, the vehicles they bring in. Resolves to the saved customer
+/// (null after Create & Start Job Card, which opens the job card instead).
+/// [offerJobCard]: show Create & Start Job Card (new customers only; off
+/// where the caller needs the customer back, as in checkout).
+Future<Customer?> openCustomerForm(
+  BuildContext context, {
+  Customer? editing,
+  bool offerJobCard = true,
+}) => Navigator.of(context).push<Customer>(
+  MaterialPageRoute(
+    builder: (_) =>
+        CustomerFormScreen(editing: editing, offerJobCard: offerJobCard),
+  ),
+);
 
 class CustomerFormScreen extends ConsumerStatefulWidget {
-  const CustomerFormScreen({super.key, this.editing});
+  const CustomerFormScreen({super.key, this.editing, this.offerJobCard = true});
 
   final Customer? editing;
+  final bool offerJobCard;
 
   @override
   ConsumerState<CustomerFormScreen> createState() => _CustomerFormState();
@@ -102,185 +114,193 @@ class _CustomerFormState extends ConsumerState<CustomerFormScreen> {
                 : editing.name,
           ),
           Expanded(
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(
-                16,
-                16,
-                16,
-                pinnedBarInset(context, 96),
-              ),
-              children: [
-                FormCard(
-                  title: 'Basic Information',
-                  icon: LucideIcons.user,
-                  children: [
-                    AppInput(
-                      label: 'Contact Number',
-                      required: true,
-                      prefixText: '+91 ',
-                      hint: '10-digit mobile number',
-                      keyboardType: TextInputType.phone,
-                      maxLength: 10,
-                      initialValue: _phone,
-                      error: err && _phone.length != 10
-                          ? 'Enter a 10-digit number'
-                          : null,
-                      onChanged: (v) => setState(() => _phone = _digits(v)),
-                    ),
-                    const SizedBox(height: 14),
-                    AppInput(
-                      label: 'Customer Name',
-                      required: true,
-                      hint: 'Enter full name',
-                      initialValue: _name,
-                      error: err && _name.trim().isEmpty
-                          ? 'Name is required'
-                          : null,
-                      onChanged: (v) => setState(() => _name = v),
-                    ),
-                    const SizedBox(height: 14),
-                    const AppFieldLabel('Gender', required: true),
-                    EvenChoices(
-                      options: const [
-                        ('Male', null),
-                        ('Female', null),
-                        ('Other', null),
-                      ],
-                      selected: _gender,
-                      onTap: (g) => setState(() => _gender = g),
-                    ),
-                    if (err && _gender.isEmpty) const _FieldError('Pick one'),
-                    // Appears once a number is typed, as on the web.
-                    if (_phone.isNotEmpty) ...[
-                      const SizedBox(height: 14),
+            // The body's own context knows the pinned bar's height (it grows
+            // with Create & Start Job Card), so the last card clears it.
+            child: Builder(
+              builder: (context) => ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  pinnedBarInset(context, 32),
+                ),
+                children: [
+                  FormCard(
+                    title: 'Basic Information',
+                    icon: LucideIcons.user,
+                    children: [
                       AppInput(
-                        label: 'Secondary Contact',
+                        label: 'Contact Number',
+                        required: true,
                         prefixText: '+91 ',
-                        hint: 'Optional',
+                        hint: '10-digit mobile number',
                         keyboardType: TextInputType.phone,
                         maxLength: 10,
-                        initialValue: _secondary,
-                        onChanged: (v) => _secondary = _digits(v),
+                        initialValue: _phone,
+                        error: err && _phone.length != 10
+                            ? 'Enter a 10-digit number'
+                            : null,
+                        onChanged: (v) => setState(() => _phone = _digits(v)),
                       ),
-                    ],
-                    const SizedBox(height: 14),
-                    AppInput(
-                      label: 'Customer Email ID',
-                      hint: 'Enter email ID',
-                      keyboardType: TextInputType.emailAddress,
-                      initialValue: _email,
-                      error: err && !_emailOk ? 'Enter a valid email' : null,
-                      onChanged: (v) => setState(() => _email = v),
-                    ),
-                    const SizedBox(height: 14),
-                    AppDropdown<String>(
-                      label: 'Customer Group',
-                      icon: LucideIcons.folder,
-                      hint: 'Select group',
-                      value: _group,
-                      options: [
-                        for (final g in customerGroups) DropOption(g, g),
-                      ],
-                      onChanged: (v) => setState(() => _group = v),
-                    ),
-                  ],
-                ),
-                FormCard(
-                  title: 'Customer Address',
-                  icon: LucideIcons.mapPin,
-                  children: [
-                    AppInput(
-                      label: 'Address Line 1',
-                      hint: 'House / shop no., street, area',
-                      initialValue: _line1,
-                      onChanged: (v) => _line1 = v,
-                    ),
-                    const SizedBox(height: 14),
-                    AppInput(
-                      label: 'Address Line 2',
-                      hint: 'Landmark, sector (optional)',
-                      onChanged: (v) => _line2 = v,
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: AppInput(
-                            label: 'PIN Code',
-                            hint: '6 digits',
-                            keyboardType: TextInputType.number,
-                            maxLength: 6,
-                            error: err && _pin.isNotEmpty && _pin.length != 6
-                                ? 'Enter 6 digits'
-                                : null,
-                            onChanged: (v) => setState(
-                              () => _pin = v.replaceAll(RegExp(r'\D'), ''),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: AppInput(
-                            label: 'City',
-                            hint: 'Enter city',
-                            onChanged: (v) => _city = v,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    AppDropdown<String>(
-                      label: 'State',
-                      icon: LucideIcons.map,
-                      hint: 'Select state',
-                      value: _state,
-                      options: [for (final s in indianStates) DropOption(s, s)],
-                      onChanged: (v) => setState(() => _state = v),
-                    ),
-                    const SizedBox(height: 14),
-                    const AppInput(
-                      label: 'Country',
-                      initialValue: 'India',
-                      enabled: false,
-                    ),
-                  ],
-                ),
-                if (editing == null)
-                  FormCard(
-                    title: 'Vehicles',
-                    icon: LucideIcons.car,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Text(
-                          'Optional. Add the cars, bikes or scooters this '
-                          'customer brings in.',
-                          style: AppText.sm.copyWith(color: Tone.muted),
-                        ),
+                      const SizedBox(height: 14),
+                      AppInput(
+                        label: 'Customer Name',
+                        required: true,
+                        hint: 'Enter full name',
+                        initialValue: _name,
+                        error: err && _name.trim().isEmpty
+                            ? 'Name is required'
+                            : null,
+                        onChanged: (v) => setState(() => _name = v),
                       ),
-                      for (final (i, v) in _vehicles.indexed) ...[
-                        _DraftRow(
-                          vehicle: v,
-                          onRemove: () => setState(() => _vehicles.removeAt(i)),
+                      const SizedBox(height: 14),
+                      const AppFieldLabel('Gender', required: true),
+                      EvenChoices(
+                        options: const [
+                          ('Male', null),
+                          ('Female', null),
+                          ('Other', null),
+                        ],
+                        selected: _gender,
+                        onTap: (g) => setState(() => _gender = g),
+                      ),
+                      if (err && _gender.isEmpty) const _FieldError('Pick one'),
+                      // Appears once a number is typed, as on the web.
+                      if (_phone.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        AppInput(
+                          label: 'Secondary Contact',
+                          prefixText: '+91 ',
+                          hint: 'Optional',
+                          keyboardType: TextInputType.phone,
+                          maxLength: 10,
+                          initialValue: _secondary,
+                          onChanged: (v) => _secondary = _digits(v),
                         ),
-                        const SizedBox(height: 8),
                       ],
-                      _AddButton(
-                        label: 'Add New Vehicle',
-                        onTap: () async {
-                          final v = await openVehicleSheet(
-                            context,
-                            ref,
-                            ownerName: _name.trim(),
-                          );
-                          if (v != null) setState(() => _vehicles.add(v));
-                        },
+                      const SizedBox(height: 14),
+                      AppInput(
+                        label: 'Customer Email ID',
+                        hint: 'Enter email ID',
+                        keyboardType: TextInputType.emailAddress,
+                        initialValue: _email,
+                        error: err && !_emailOk ? 'Enter a valid email' : null,
+                        onChanged: (v) => setState(() => _email = v),
+                      ),
+                      const SizedBox(height: 14),
+                      AppDropdown<String>(
+                        label: 'Customer Group',
+                        icon: LucideIcons.folder,
+                        hint: 'Select group',
+                        value: _group,
+                        options: [
+                          for (final g in customerGroups) DropOption(g, g),
+                        ],
+                        onChanged: (v) => setState(() => _group = v),
                       ),
                     ],
                   ),
-              ],
+                  FormCard(
+                    title: 'Customer Address',
+                    icon: LucideIcons.mapPin,
+                    children: [
+                      AppInput(
+                        label: 'Address Line 1',
+                        hint: 'House / shop no., street, area',
+                        initialValue: _line1,
+                        onChanged: (v) => _line1 = v,
+                      ),
+                      const SizedBox(height: 14),
+                      AppInput(
+                        label: 'Address Line 2',
+                        hint: 'Landmark, sector (optional)',
+                        onChanged: (v) => _line2 = v,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: AppInput(
+                              label: 'PIN Code',
+                              hint: '6 digits',
+                              keyboardType: TextInputType.number,
+                              maxLength: 6,
+                              error: err && _pin.isNotEmpty && _pin.length != 6
+                                  ? 'Enter 6 digits'
+                                  : null,
+                              onChanged: (v) => setState(
+                                () => _pin = v.replaceAll(RegExp(r'\D'), ''),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: AppInput(
+                              label: 'City',
+                              hint: 'Enter city',
+                              onChanged: (v) => _city = v,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      AppDropdown<String>(
+                        label: 'State',
+                        icon: LucideIcons.map,
+                        hint: 'Select state',
+                        value: _state,
+                        options: [
+                          for (final s in indianStates) DropOption(s, s),
+                        ],
+                        onChanged: (v) => setState(() => _state = v),
+                      ),
+                      const SizedBox(height: 14),
+                      const AppInput(
+                        label: 'Country',
+                        initialValue: 'India',
+                        enabled: false,
+                      ),
+                    ],
+                  ),
+                  if (editing == null)
+                    FormCard(
+                      title: 'Vehicles',
+                      icon: LucideIcons.car,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Text(
+                            'Optional. Add the cars, bikes or scooters this '
+                            'customer brings in.',
+                            style: AppText.sm.copyWith(color: Tone.muted),
+                          ),
+                        ),
+                        for (final (i, v) in _vehicles.indexed) ...[
+                          _DraftRow(
+                            vehicle: v,
+                            onRemove: () =>
+                                setState(() => _vehicles.removeAt(i)),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        _AddButton(
+                          label: 'Add New Vehicle',
+                          onTap: () async {
+                            final v = await openVehicleSheet(
+                              context,
+                              ref,
+                              ownerName: _name.trim(),
+                            );
+                            if (v != null) setState(() => _vehicles.add(v));
+                          },
+                        ),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
         ],
@@ -321,13 +341,24 @@ class _CustomerFormState extends ConsumerState<CustomerFormScreen> {
                 ),
               ],
             ),
+            // A second way to create: straight on to a job card for them
+            // (the web's Create & Start Job Card), full width below.
+            if (editing == null && widget.offerJobCard) ...[
+              const SizedBox(height: 10),
+              // A swipe, not a tap: it saves and moves on in one go.
+              SwipeButton(
+                label: 'Swipe to Create & Start Job Card',
+                icon: LucideIcons.wrench,
+                onSwiped: () => _submit(startJob: true),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  void _submit() {
+  void _submit({bool startJob = false}) {
     setState(() => _showErrors = true);
     if (_missing.isNotEmpty ||
         !_emailOk ||
@@ -390,6 +421,19 @@ class _CustomerFormState extends ConsumerState<CustomerFormScreen> {
         details: v.details,
         coOwner: v.coOwner,
       );
+    }
+    if (startJob) {
+      // The job card takes this form's place (the caller gets no customer,
+      // so it doesn't open the profile on top).
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => JobCardFormScreen(customerId: c.id),
+        ),
+      );
+      messenger.showSnackBar(
+        SnackBar(content: Text('${c.name} added. Starting a job card…')),
+      );
+      return;
     }
     Navigator.of(context).pop(c);
     messenger.showSnackBar(SnackBar(content: Text('${c.name} added')));

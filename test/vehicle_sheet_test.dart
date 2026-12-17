@@ -39,6 +39,16 @@ void main() {
           .first,
     );
     await tester.ensureVisible(add);
+    // To the end of the form, so the button clears the pinned bar
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -600),
+    );
     await tester.pumpAndSettle();
     await tester.tap(add);
     await tester.pumpAndSettle();

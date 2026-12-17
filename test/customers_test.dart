@@ -5,7 +5,9 @@ import 'package:garagerunner_mobile/core/theme/app_theme.dart';
 import 'package:garagerunner_mobile/garage/customers/customer_detail_screen.dart';
 import 'package:garagerunner_mobile/garage/customers/customer_form.dart';
 import 'package:garagerunner_mobile/garage/customers/customers_screen.dart';
+import 'package:garagerunner_mobile/garage/data/garage_models.dart';
 import 'package:garagerunner_mobile/garage/data/garage_stores.dart';
+import 'package:garagerunner_mobile/garage/job_cards/job_card_form.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'support/garage_data.dart';
@@ -122,4 +124,82 @@ void main() {
     expect(added.gender, 'Male');
     expect(find.text('Ravi Teja added'), findsOneWidget);
   });
+
+  testWidgets('Create & Start Job Card saves, then opens a job card for them', (
+    tester,
+  ) async {
+    Customer? returned;
+    final c = await _pump(
+      tester,
+      Builder(
+        builder: (context) => Center(
+          child: TextButton(
+            onPressed: () async => returned = await openCustomerForm(context),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    // Below Cancel | Create Customer, on its own row
+    final cancel = tester.getRect(find.text('Cancel'));
+    final start = tester.getRect(find.text('Swipe to Create & Start Job Card'));
+    expect(start.top, greaterThan(cancel.bottom));
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '9876501234');
+    await tester.enterText(fields.at(1), 'Ravi Teja');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Male'));
+    await tester.pumpAndSettle();
+    // A tap does nothing: it has to be swiped
+    await tester.tap(find.byKey(const ValueKey('swipe-thumb')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomerFormScreen), findsOneWidget);
+    // Half way and let go: springs back
+    await tester.drag(
+      find.byKey(const ValueKey('swipe-thumb')),
+      const Offset(120, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomerFormScreen), findsOneWidget);
+    // All the way: creates and opens the job card
+    await tester.drag(
+      find.byKey(const ValueKey('swipe-thumb')),
+      const Offset(600, 0),
+    );
+    await tester.pumpAndSettle();
+
+    final added = c.read(customersStore).customers.first;
+    expect(added.name, 'Ravi Teja');
+    final form = tester.widget<JobCardFormScreen>(
+      find.byType(JobCardFormScreen),
+    );
+    expect(form.customerId, added.id);
+    expect(find.byType(CustomerFormScreen), findsNothing);
+    expect(returned, isNull);
+  });
+
+  testWidgets(
+    'Edit Customer and checkout\'s New Customer have no job card button',
+    (tester) async {
+      await _pump(
+        tester,
+        Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () => openCustomerForm(context, offerJobCard: false),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Swipe to Create & Start Job Card'), findsNothing);
+      expect(find.text('Create Customer'), findsOneWidget);
+    },
+  );
 }
