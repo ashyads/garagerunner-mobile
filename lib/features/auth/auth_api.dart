@@ -143,13 +143,13 @@ class DemoAuthApi implements AuthApi {
   @override
   Future<void> resendCode(String phone) async {}
 
-  /// The test login for now: this number only takes this code.
-  static const testPhone = '9988776655';
-  static const testCode = '9876';
+  /// The test logins for now: each number only takes its own code.
+  static const testAccounts = {'9988776655': '9876', '9458201982': '4321'};
 
   @override
   Future<SignIn> verify(String phone, String code) async {
-    if (phone == testPhone && code != testCode) {
+    final testCode = testAccounts[phone];
+    if (testCode != null && code != testCode) {
       throw const ApiException('Invalid OTP, please try again.');
     }
     return SignIn(account, SignInStage.ready);
