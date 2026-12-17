@@ -24,7 +24,7 @@ void checkoutNotReady(BuildContext context, String what) {
 /// Field label (`text-[10px] font-bold text-slate-500 uppercase
 /// tracking-wider`).
 class FieldLabel extends StatelessWidget {
-  const FieldLabel(this.text, {super.key, this.color = AppColors.slate500});
+  const FieldLabel(this.text, {super.key, this.color = Tone.muted});
 
   final String text;
   final Color color;
@@ -73,10 +73,10 @@ class BoxButton extends StatelessWidget {
     return Opacity(
       opacity: enabled ? 1 : 0.6,
       child: Material(
-        color: white ? AppColors.white : AppColors.slate50,
+        color: white ? AppColors.white : Tone.strip,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          side: const BorderSide(color: AppColors.slate200),
+          side: const BorderSide(color: Tone.hairline),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -88,7 +88,7 @@ class BoxButton extends StatelessWidget {
               child: Row(
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 14, color: AppColors.slate500),
+                    Icon(icon, size: 14, color: Tone.muted),
                     const SizedBox(width: 8),
                   ],
                   Expanded(
@@ -98,12 +98,12 @@ class BoxButton extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppText.xs.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.slate700,
+                        color: Tone.body,
                       ),
                     ),
                   ),
                   if (trailing != null)
-                    Icon(trailing, size: 16, color: AppColors.slate400),
+                    Icon(trailing, size: 16, color: Tone.faint),
                 ],
               ),
             ),
@@ -148,31 +148,29 @@ class NumberBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = AppText.sm.copyWith(color: AppColors.slate700);
+    final style = AppText.sm.copyWith(color: Tone.body);
     if (readOnlyText != null) {
       return Container(
         height: 38,
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: AppColors.slate100,
+          color: Tone.wash,
           borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: AppColors.slate200),
+          border: Border.all(color: Tone.hairline),
         ),
         child: Text(
           readOnlyText!.isEmpty ? '—' : readOnlyText!,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: style.copyWith(color: AppColors.slate600),
+          style: style.copyWith(color: Tone.body),
         ),
       );
     }
 
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(AppRadius.md),
-      borderSide: BorderSide(
-        color: warn ? AppColors.amber600 : AppColors.slate200,
-      ),
+      borderSide: BorderSide(color: warn ? AppColors.amber600 : Tone.hairline),
     );
     return SizedBox(
       height: 38,
@@ -192,9 +190,9 @@ class NumberBox extends StatelessWidget {
         decoration: InputDecoration(
           isDense: true,
           hintText: '0',
-          hintStyle: style.copyWith(color: AppColors.slate400),
+          hintStyle: style.copyWith(color: Tone.faint),
           filled: true,
-          fillColor: enabled ? AppColors.slate50 : AppColors.slate100,
+          fillColor: enabled ? Tone.strip : Tone.wash,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 12,
             vertical: 10,
@@ -223,13 +221,13 @@ class NumberBox extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: AppColors.white,
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppColors.slate200),
+                        border: Border.all(color: Tone.hairline),
                       ),
                       child: Text(
                         toggleLabel!,
                         style: AppText.xs.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: AppColors.slate700,
+                          color: Tone.body,
                         ),
                       ),
                     ),
@@ -288,17 +286,8 @@ BoxDecoration raisedDecoration({
 }) => BoxDecoration(
   color: color,
   borderRadius: BorderRadius.circular(radius),
-  border: Border.all(color: border ?? AppColors.slate200),
-  boxShadow: const [
-    // shadow-sm: 0 1px 3px 0 / 0 1px 2px -1px rgb(0 0 0 / 0.1).
-    BoxShadow(color: Color(0x1A000000), blurRadius: 3, offset: Offset(0, 1)),
-    BoxShadow(
-      color: Color(0x1A000000),
-      blurRadius: 2,
-      spreadRadius: -1,
-      offset: Offset(0, 1),
-    ),
-  ],
+  border: Border.all(color: border ?? const Color(0xFFE9ECF2)),
+  boxShadow: raisedShadows,
 );
 
 /// The big checkout card (`rounded-2xl border-slate-200 bg-white
@@ -317,9 +306,9 @@ class CheckoutCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       // Raised like every other card in the app.
-      decoration: raisedSurface(radius: 16),
+      decoration: raisedSurface(),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(17),
         child: Padding(padding: padding, child: child),
       ),
     );
@@ -411,13 +400,13 @@ class StepHeader extends StatelessWidget {
                   title,
                   style: AppText.base.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.slate900,
+                    color: Tone.ink,
                   ),
                 ),
                 if (subtitle != null)
                   Text(
                     subtitle!,
-                    style: AppText.xs.copyWith(color: AppColors.slate500),
+                    style: AppText.xs.copyWith(color: Tone.muted),
                   ),
               ],
             ),
@@ -476,7 +465,7 @@ Future<String?> pickOption(
                         size: 20,
                         color: value == selected
                             ? AppColors.blue600
-                            : AppColors.slate300,
+                            : Tone.line,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -487,15 +476,13 @@ Future<String?> pickOption(
                               label,
                               style: AppText.sm.copyWith(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.slate900,
+                                color: Tone.ink,
                               ),
                             ),
                             if (hint != null)
                               Text(
                                 hint,
-                                style: AppText.xs.copyWith(
-                                  color: AppColors.slate500,
-                                ),
+                                style: AppText.xs.copyWith(color: Tone.muted),
                               ),
                           ],
                         ),

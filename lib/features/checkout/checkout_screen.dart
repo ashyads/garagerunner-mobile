@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_tone.dart';
 import '../../core/widgets/app_dropdown.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
@@ -41,8 +42,8 @@ class CheckoutScreen extends ConsumerWidget {
     final itemCount = s.items.length;
 
     return ColoredBox(
-      // bg-slate-50, as the web checkout page.
-      color: AppColors.slate50,
+      // The app's canvas, as Customers and Vehicles.
+      color: Tone.canvas,
       child: Column(
         children: [
           PageHeader(
@@ -62,7 +63,7 @@ class CheckoutScreen extends ConsumerWidget {
                   icon: const Icon(
                     LucideIcons.fileText,
                     size: 20,
-                    color: AppColors.slate700,
+                    color: Tone.body,
                   ),
                 ),
               if (itemCount > 0)
@@ -88,7 +89,7 @@ class CheckoutScreen extends ConsumerWidget {
           Expanded(
             // The page scrolls behind the pinned pay bar.
             child: PinnedBarLayout(
-              background: AppColors.slate50,
+              background: Tone.canvas,
               bar: s.editing?.locked ?? false
                   ? _LockedBar(s.editing!)
                   : const _PayBar(),
@@ -230,7 +231,7 @@ class _PayBar extends ConsumerWidget {
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.6,
-                  color: AppColors.slate500,
+                  color: Tone.muted,
                 ),
               ),
               const SizedBox(width: 8),
@@ -242,7 +243,7 @@ class _PayBar extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppText.lg.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: AppColors.slate900,
+                    color: Tone.ink,
                   ),
                 ),
               ),
@@ -432,7 +433,7 @@ class _BillingContextCard extends ConsumerWidget {
                       'Workshop use: the items below are taken out of stock '
                       'for the workshop; no customer invoice or payment '
                       'is generated.',
-                      style: AppText.xs.copyWith(color: AppColors.slate600),
+                      style: AppText.xs.copyWith(color: Tone.body),
                     ),
                   ),
                 ],
@@ -442,7 +443,7 @@ class _BillingContextCard extends ConsumerWidget {
             const SizedBox(height: 24),
             const _ClientSection(),
             const SizedBox(height: 24),
-            const Divider(height: 1, color: AppColors.slate100),
+            const Divider(height: 1, color: Tone.wash),
           ],
           const SizedBox(height: 20),
           FieldLabel(clinic ? 'Internal Notes' : 'Comment / Notes'),
@@ -452,22 +453,22 @@ class _BillingContextCard extends ConsumerWidget {
             onChanged: store.setNotes,
             minLines: 4,
             maxLines: 8,
-            style: AppText.sm.copyWith(color: AppColors.slate700),
+            style: AppText.sm.copyWith(color: Tone.body),
             decoration: InputDecoration(
               hintText: clinic
                   ? 'Add internal notes about this usage...'
                   : 'Add any notes about this visit...',
-              hintStyle: AppText.sm.copyWith(color: AppColors.slate400),
+              hintStyle: AppText.sm.copyWith(color: Tone.faint),
               filled: true,
-              fillColor: AppColors.slate50,
+              fillColor: Tone.strip,
               contentPadding: const EdgeInsets.all(16),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.slate200),
+                borderSide: const BorderSide(color: Tone.hairline),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.slate200),
+                borderSide: const BorderSide(color: Tone.hairline),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -556,7 +557,7 @@ class _AppointmentBanner extends ConsumerWidget {
                       : 'Appointment #${a.bookingCode}',
                   style: AppText.sm.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.slate900,
+                    color: Tone.ink,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -566,9 +567,7 @@ class _AppointmentBanner extends ConsumerWidget {
                           ? 'Loading billing details...'
                           : 'Customer, vehicle and services from the job'),
                   style: AppText.xs.copyWith(
-                    color: error != null
-                        ? AppColors.red600
-                        : AppColors.slate600,
+                    color: error != null ? AppColors.red600 : Tone.body,
                   ),
                 ),
                 if (a.loading) ...[
@@ -586,11 +585,7 @@ class _AppointmentBanner extends ConsumerWidget {
           IconButton(
             tooltip: 'Start a new checkout',
             onPressed: store.exitAppointment,
-            icon: const Icon(
-              LucideIcons.x,
-              size: 18,
-              color: AppColors.slate500,
-            ),
+            icon: const Icon(LucideIcons.x, size: 18, color: Tone.muted),
           ),
         ],
       ),
@@ -607,76 +602,56 @@ class _ModeToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget seg(BillingMode m, IconData icon, String label) {
+    // The app's pills (as Customers' groups): the open one navy.
+    Widget pill(BillingMode m, IconData icon, String label) {
       final on = m == mode;
+      final fg = on ? Colors.white : Tone.body;
       return Expanded(
-        child: GestureDetector(
-          onTap: () => onChanged(m),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            height: 32,
-            decoration: BoxDecoration(
-              color: on ? AppColors.white : Colors.transparent,
-              borderRadius: BorderRadius.circular(99),
-              border: Border.all(
-                color: on
-                    ? AppColors.slate200.withValues(alpha: 0.5)
-                    : Colors.transparent,
-              ),
-              boxShadow: on
-                  ? const [
-                      BoxShadow(
-                        color: Color(0x14000000),
-                        blurRadius: 2,
-                        offset: Offset(0, 1),
-                      ),
-                    ]
-                  : null,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  size: 14,
-                  color: on ? AppColors.slate900 : AppColors.slate600,
-                ),
-                const SizedBox(width: 6),
-                // "Customer Bill" / "Workshop Use" shrink a touch on
-                // narrow phones rather than spill out of the pill.
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      style: AppText.xs.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: on ? AppColors.slate900 : AppColors.slate600,
+        child: Material(
+          color: on ? Tone.navy : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(99),
+            side: BorderSide(color: on ? Tone.navy : Tone.hairline),
+          ),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () => onChanged(m),
+            child: SizedBox(
+              height: 36,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 14, color: fg),
+                  const SizedBox(width: 6),
+                  // "Customer Bill" / "Workshop Use" shrink a touch on
+                  // narrow phones rather than spill out of the pill.
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        style: AppText.sm.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.slate100,
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: AppColors.slate200),
-      ),
-      child: Row(
-        children: [
-          seg(BillingMode.client, LucideIcons.user, 'Customer Bill'),
-          seg(BillingMode.clinic, LucideIcons.building2, 'Workshop Use'),
-        ],
-      ),
+    return Row(
+      children: [
+        pill(BillingMode.client, LucideIcons.user, 'Customer Bill'),
+        const SizedBox(width: 8),
+        pill(BillingMode.clinic, LucideIcons.building2, 'Workshop Use'),
+      ],
     );
   }
 }
@@ -696,7 +671,7 @@ class _ClientSection extends ConsumerWidget {
       fontSize: 11,
       fontWeight: FontWeight.w700,
       letterSpacing: 1.1,
-      color: AppColors.slate500,
+      color: Tone.muted,
     );
 
     return Column(
@@ -737,10 +712,10 @@ class _ClientSection extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Material(
-          color: AppColors.slate50,
+          color: Tone.strip,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppColors.slate200),
+            side: const BorderSide(color: Tone.hairline),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -758,15 +733,13 @@ class _ClientSection extends ConsumerWidget {
                           style: AppText.base.copyWith(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.slate900,
+                            color: Tone.ink,
                           ),
                           children: [
                             if (c != null)
                               TextSpan(
                                 text: '   ${c.phoneDisplay}',
-                                style: AppText.sm.copyWith(
-                                  color: AppColors.slate500,
-                                ),
+                                style: AppText.sm.copyWith(color: Tone.muted),
                               ),
                           ],
                         ),
@@ -782,7 +755,7 @@ class _ClientSection extends ConsumerWidget {
                           child: Icon(
                             LucideIcons.x,
                             size: 16,
-                            color: AppColors.slate400,
+                            color: Tone.faint,
                           ),
                         ),
                       ),
@@ -791,7 +764,7 @@ class _ClientSection extends ConsumerWidget {
                       const Icon(
                         LucideIcons.chevronsUpDown,
                         size: 16,
-                        color: AppColors.slate400,
+                        color: Tone.faint,
                       ),
                     ],
                   ],
@@ -803,10 +776,10 @@ class _ClientSection extends ConsumerWidget {
         if (c != null && c.due > 0) ...[
           const SizedBox(height: 12),
           Material(
-            color: AppColors.slate50,
+            color: Tone.strip,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.slate200),
+              side: const BorderSide(color: Tone.hairline),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
@@ -819,7 +792,7 @@ class _ClientSection extends ConsumerWidget {
                     const Icon(
                       LucideIcons.receiptText,
                       size: 20,
-                      color: AppColors.slate700,
+                      color: Tone.body,
                     ),
                     const SizedBox(width: 10),
                     Column(
@@ -830,7 +803,7 @@ class _ClientSection extends ConsumerWidget {
                           'Clear past dues',
                           style: AppText.sm.copyWith(
                             fontWeight: FontWeight.w600,
-                            color: AppColors.slate900,
+                            color: Tone.ink,
                           ),
                         ),
                         Text(
@@ -870,10 +843,10 @@ class _ClientSection extends ConsumerWidget {
           // Same tile as "Clear past dues" (`bg-slate-50 border-slate-200
           // rounded-[16px]`, slate icon, #F1F3F9 count badge).
           Material(
-            color: AppColors.slate50,
+            color: Tone.strip,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: AppColors.slate200),
+              side: const BorderSide(color: Tone.hairline),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
@@ -886,14 +859,14 @@ class _ClientSection extends ConsumerWidget {
                     const Icon(
                       LucideIcons.fileText,
                       size: 20,
-                      color: AppColors.slate700,
+                      color: Tone.body,
                     ),
                     const SizedBox(width: 10),
                     Text(
                       'Lab Requests',
                       style: AppText.sm.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.slate900,
+                        color: Tone.ink,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -943,13 +916,13 @@ class _ClientSection extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.slate50,
+                color: Tone.strip,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.slate200),
+                border: Border.all(color: Tone.hairline),
               ),
               child: Text(
                 'No vehicles on file for this customer.',
-                style: AppText.sm.copyWith(color: AppColors.slate500),
+                style: AppText.sm.copyWith(color: Tone.muted),
               ),
             )
           else ...[
@@ -1062,7 +1035,7 @@ class _PetSelectRow extends StatelessWidget {
     color: AppColors.white,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
-      side: const BorderSide(color: AppColors.slate200),
+      side: const BorderSide(color: Tone.hairline),
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -1073,7 +1046,7 @@ class _PetSelectRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              const Icon(LucideIcons.car, size: 18, color: AppColors.slate500),
+              const Icon(LucideIcons.car, size: 18, color: Tone.muted),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1081,20 +1054,16 @@ class _PetSelectRow extends StatelessWidget {
                   style: AppText.base.copyWith(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.slate900,
+                    color: Tone.ink,
                   ),
                 ),
               ),
               Text(
                 '$count vehicles',
-                style: AppText.sm.copyWith(color: AppColors.slate500),
+                style: AppText.sm.copyWith(color: Tone.muted),
               ),
               const SizedBox(width: 6),
-              const Icon(
-                LucideIcons.chevronDown,
-                size: 18,
-                color: AppColors.slate400,
-              ),
+              const Icon(LucideIcons.chevronDown, size: 18, color: Tone.faint),
             ],
           ),
         ),
@@ -1126,7 +1095,7 @@ class _PetCard extends StatelessWidget {
         color: selected ? const Color(0xFFF2F4FF) : AppColors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: selected ? AppColors.primary : AppColors.slate200,
+          color: selected ? AppColors.primary : Tone.hairline,
           width: selected ? 2 : 1,
         ),
         boxShadow: selected
@@ -1154,13 +1123,13 @@ class _PetCard extends StatelessWidget {
                   height: 48,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: selected ? AppColors.primary : AppColors.slate100,
+                    color: selected ? AppColors.primary : Tone.wash,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(
                     LucideIcons.car,
                     size: 22,
-                    color: selected ? AppColors.white : AppColors.slate500,
+                    color: selected ? AppColors.white : Tone.muted,
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -1175,7 +1144,7 @@ class _PetCard extends StatelessWidget {
                         style: AppText.base.copyWith(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.slate900,
+                          color: Tone.ink,
                         ),
                       ),
                       if (subtitle.isNotEmpty) ...[
@@ -1184,7 +1153,7 @@ class _PetCard extends StatelessWidget {
                           subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.sm.copyWith(color: AppColors.slate500),
+                          style: AppText.sm.copyWith(color: Tone.muted),
                         ),
                       ],
                     ],
@@ -1199,7 +1168,7 @@ class _PetCard extends StatelessWidget {
                     color: selected ? AppColors.primary : AppColors.white,
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: selected ? AppColors.primary : AppColors.slate300,
+                      color: selected ? AppColors.primary : Tone.line,
                       width: 2,
                     ),
                   ),
@@ -1234,7 +1203,7 @@ class _SetupNotice extends ConsumerWidget {
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.slate200),
+        border: Border.all(color: Tone.hairline),
       ),
       child: error == null
           ? Row(
@@ -1247,7 +1216,7 @@ class _SetupNotice extends ConsumerWidget {
                 const SizedBox(width: 12),
                 Text(
                   'Loading billing entities…',
-                  style: AppText.sm.copyWith(color: AppColors.slate500),
+                  style: AppText.sm.copyWith(color: Tone.muted),
                 ),
               ],
             )
@@ -1323,14 +1292,14 @@ class _LockedNotice extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.slate50,
+        color: Tone.strip,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.slate200),
+        border: Border.all(color: Tone.hairline),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(LucideIcons.lock, size: 18, color: AppColors.slate500),
+          const Icon(LucideIcons.lock, size: 18, color: Tone.muted),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -1340,14 +1309,11 @@ class _LockedNotice extends ConsumerWidget {
                   e.draft ? 'Draft #${e.number}' : 'Invoice #${e.number}',
                   style: AppText.sm.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.slate900,
+                    color: Tone.ink,
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  text,
-                  style: AppText.xs.copyWith(color: AppColors.slate500),
-                ),
+                Text(text, style: AppText.xs.copyWith(color: Tone.muted)),
               ],
             ),
           ),

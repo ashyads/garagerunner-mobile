@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_dropdown.dart';
 import '../clients/clients_store.dart' show draftStore;
@@ -132,7 +133,7 @@ class EditInvoiceBanner extends ConsumerWidget {
                   ].join(' '),
                   style: AppText.sm.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.slate900,
+                    color: Tone.ink,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -144,9 +145,7 @@ class EditInvoiceBanner extends ConsumerWidget {
                           ? 'Change the items, discount or due, then update.'
                           : facts.join(' · ')),
                   style: AppText.xs.copyWith(
-                    color: error != null
-                        ? AppColors.red600
-                        : AppColors.slate600,
+                    color: error != null ? AppColors.red600 : Tone.body,
                   ),
                 ),
                 if (e.loading) ...[
@@ -165,11 +164,7 @@ class EditInvoiceBanner extends ConsumerWidget {
           IconButton(
             tooltip: 'Stop editing and start a new checkout',
             onPressed: store.clear,
-            icon: const Icon(
-              LucideIcons.x,
-              size: 18,
-              color: AppColors.slate500,
-            ),
+            icon: const Icon(LucideIcons.x, size: 18, color: Tone.muted),
           ),
         ],
       ),
@@ -277,7 +272,7 @@ Future<void> _openReview(
                     Expanded(
                       child: Text(
                         m,
-                        style: AppText.xs.copyWith(color: AppColors.slate700),
+                        style: AppText.xs.copyWith(color: Tone.body),
                       ),
                     ),
                   ],
@@ -289,7 +284,7 @@ Future<void> _openReview(
                 child: Text(
                   '${c.label}: ${c.before.isEmpty ? '—' : c.before} → '
                   '${c.after.isEmpty ? '—' : c.after}',
-                  style: AppText.xs.copyWith(color: AppColors.slate600),
+                  style: AppText.xs.copyWith(color: Tone.body),
                 ),
               ),
             for (final e in preview.entities) ...[
@@ -297,9 +292,9 @@ Future<void> _openReview(
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.slate50,
+                  color: Tone.strip,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.slate200),
+                  border: Border.all(color: Tone.hairline),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,7 +303,7 @@ Future<void> _openReview(
                       e.name,
                       style: AppText.sm.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.slate900,
+                        color: Tone.ink,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -395,7 +390,7 @@ class _Line extends StatelessWidget {
           child: Text(
             label,
             style: AppText.xs.copyWith(
-              color: strong ? AppColors.amber600 : AppColors.slate600,
+              color: strong ? AppColors.amber600 : Tone.body,
               fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
             ),
           ),
@@ -404,7 +399,7 @@ class _Line extends StatelessWidget {
           value,
           style: AppText.xs.copyWith(
             fontWeight: FontWeight.w700,
-            color: strong ? AppColors.amber600 : AppColors.slate800,
+            color: strong ? AppColors.amber600 : Tone.ink,
           ),
         ),
       ],

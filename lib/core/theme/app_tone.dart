@@ -15,6 +15,12 @@ abstract final class Tone {
   static const wash = Color(0xFFF3F5F9);
   static const hairline = Color(0xFFE7E9EE);
 
+  /// The grey strip along a card's foot (stats, totals) and field fills.
+  static const strip = Color(0xFFF8F9FB);
+
+  /// A firmer line, for borders that must show on [strip].
+  static const line = Color(0xFFD9DDE6);
+
   /// Background of a selected row (pickers, menus).
   static const selectedWash = Color(0xFFF2F4FF);
 

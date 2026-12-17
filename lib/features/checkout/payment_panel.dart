@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
@@ -41,9 +42,9 @@ class CombinedEstimateBanner extends ConsumerWidget {
       padding: const EdgeInsets.all(16),
       // bg-slate-100 border-slate-300 rounded-xl shadow-sm.
       decoration: raisedDecoration(
-        color: AppColors.slate100,
+        color: Tone.wash,
         radius: 12,
-        border: AppColors.slate300,
+        border: Tone.line,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -54,7 +55,7 @@ class CombinedEstimateBanner extends ConsumerWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.slate200,
+                  color: Tone.hairline,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(LucideIcons.printer, size: 24, color: blue),
@@ -68,12 +69,12 @@ class CombinedEstimateBanner extends ConsumerWidget {
                       'Combined Estimate',
                       style: AppText.base.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.slate900,
+                        color: Tone.ink,
                       ),
                     ),
                     Text(
                       'Print $names and grand total in one document.',
-                      style: AppText.sm.copyWith(color: AppColors.slate500),
+                      style: AppText.sm.copyWith(color: Tone.muted),
                     ),
                   ],
                 ),
@@ -82,7 +83,7 @@ class CombinedEstimateBanner extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
           Material(
-            color: disabled ? AppColors.slate200 : blue,
+            color: disabled ? Tone.hairline : blue,
             borderRadius: BorderRadius.circular(8),
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
@@ -95,13 +96,13 @@ class CombinedEstimateBanner extends ConsumerWidget {
                     Icon(
                       LucideIcons.printer,
                       size: 16,
-                      color: disabled ? AppColors.slate400 : AppColors.white,
+                      color: disabled ? Tone.faint : AppColors.white,
                     ),
                     const SizedBox(width: 8),
                     Text(
                       'Print Combined',
                       style: AppText.buttonPositive.copyWith(
-                        color: disabled ? AppColors.slate400 : AppColors.white,
+                        color: disabled ? Tone.faint : AppColors.white,
                       ),
                     ),
                   ],
@@ -192,24 +193,22 @@ class PaymentCommandCenter extends ConsumerWidget {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppColors.slate50,
+                        color: Tone.strip,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.slate200),
+                        border: Border.all(color: Tone.hairline),
                       ),
                       child: Row(
                         children: [
                           const Icon(
                             LucideIcons.wallet,
                             size: 18,
-                            color: AppColors.slate400,
+                            color: Tone.faint,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'Add items or past dues to collect payment.',
-                              style: AppText.xs.copyWith(
-                                color: AppColors.slate500,
-                              ),
+                              style: AppText.xs.copyWith(color: Tone.muted),
                             ),
                           ),
                         ],
@@ -220,7 +219,7 @@ class PaymentCommandCenter extends ConsumerWidget {
                     const SizedBox(height: 14),
                   ],
                   const SizedBox(height: 4),
-                  const Divider(height: 1, color: AppColors.slate100),
+                  const Divider(height: 1, color: Tone.wash),
                   InkWell(
                     onTap: store.toggleBreakdown,
                     child: Padding(
@@ -234,7 +233,7 @@ class PaymentCommandCenter extends ConsumerWidget {
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 0.5,
-                                color: AppColors.slate400,
+                                color: Tone.faint,
                               ),
                             ),
                           ),
@@ -243,7 +242,7 @@ class PaymentCommandCenter extends ConsumerWidget {
                                 ? LucideIcons.chevronUp
                                 : LucideIcons.chevronDown,
                             size: 14,
-                            color: AppColors.slate400,
+                            color: Tone.faint,
                           ),
                         ],
                       ),
@@ -759,14 +758,14 @@ class _FurrCrewCard extends ConsumerWidget {
                       style: AppText.xs.copyWith(
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.4,
-                        color: AppColors.slate800,
+                        color: Tone.ink,
                       ),
                     ),
                     Text(
                       'Common payment across both ledgers',
                       style: AppText.xs.copyWith(
                         fontSize: 10,
-                        color: AppColors.slate500,
+                        color: Tone.muted,
                       ),
                     ),
                   ],
@@ -794,7 +793,7 @@ class _FurrCrewCard extends ConsumerWidget {
                           '${formatAmount(s.prepaidToApply)}',
                           style: AppText.xs.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: AppColors.slate800,
+                            color: Tone.ink,
                           ),
                         ),
                         Text(
@@ -802,7 +801,7 @@ class _FurrCrewCard extends ConsumerWidget {
                           style: AppText.xs.copyWith(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.slate500,
+                            color: Tone.muted,
                           ),
                         ),
                       ],
@@ -836,7 +835,7 @@ class _FurrCrewCard extends ConsumerWidget {
                     icon: const Icon(
                       LucideIcons.x,
                       size: 16,
-                      color: AppColors.slate400,
+                      color: Tone.faint,
                     ),
                   ),
                 ],
@@ -989,7 +988,7 @@ class _AdvanceCard extends ConsumerWidget {
                 'Apply',
                 style: AppText.xs.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: AppColors.slate700,
+                  color: Tone.body,
                 ),
               ),
               Checkbox(
@@ -1109,7 +1108,7 @@ class _Hint extends StatelessWidget {
         style: AppText.xs.copyWith(
           fontSize: 10,
           fontWeight: FontWeight.w500,
-          color: AppColors.slate400,
+          color: Tone.faint,
         ),
       ),
     );
@@ -1170,7 +1169,7 @@ class _SharePreview extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: AppColors.slate100,
+                color: Tone.wash,
                 borderRadius: BorderRadius.circular(99),
               ),
               child: Text(
@@ -1178,7 +1177,7 @@ class _SharePreview extends StatelessWidget {
                 style: AppText.xs.copyWith(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.slate600,
+                  color: Tone.body,
                 ),
               ),
             ),
@@ -1206,9 +1205,9 @@ class _SplitPanel extends StatelessWidget {
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.slate50,
+        color: Tone.strip,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.slate100),
+        border: Border.all(color: Tone.wash),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1222,7 +1221,7 @@ class _SplitPanel extends StatelessWidget {
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.5,
-                    color: AppColors.slate400,
+                    color: Tone.faint,
                   ),
                 ),
               ),
@@ -1231,7 +1230,7 @@ class _SplitPanel extends StatelessWidget {
                 style: AppText.xs.copyWith(
                   fontSize: 10,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.slate400,
+                  color: Tone.faint,
                 ),
               ),
             ],
@@ -1292,7 +1291,7 @@ class _SplitRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: AppText.xs.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: AppColors.slate700,
+                  color: Tone.body,
                 ),
               ),
               if (max != null)
@@ -1301,7 +1300,7 @@ class _SplitRow extends StatelessWidget {
                   style: AppText.xs.copyWith(
                     fontSize: 10,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.slate400,
+                    color: Tone.faint,
                   ),
                 ),
             ],
@@ -1350,9 +1349,9 @@ class _LedgerPaymentCard extends ConsumerWidget {
         decoration: enabled
             ? raisedDecoration()
             : BoxDecoration(
-                color: AppColors.slate50,
+                color: Tone.strip,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.slate100),
+                border: Border.all(color: Tone.wash),
               ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1375,7 +1374,7 @@ class _LedgerPaymentCard extends ConsumerWidget {
                     style: AppText.xs.copyWith(
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.3,
-                      color: AppColors.slate800,
+                      color: Tone.ink,
                     ),
                   ),
                 ),
@@ -1384,7 +1383,7 @@ class _LedgerPaymentCard extends ConsumerWidget {
                   formatAmount(c.toPay),
                   style: AppText.base.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: AppColors.slate800,
+                    color: Tone.ink,
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -1432,14 +1431,14 @@ class _LedgerPaymentCard extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       'Balance to collect',
-                      style: AppText.xs.copyWith(color: AppColors.slate600),
+                      style: AppText.xs.copyWith(color: Tone.body),
                     ),
                   ),
                   Text(
                     formatAmount(c.toPay - c.advance),
                     style: AppText.xs.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: AppColors.slate700,
+                      color: Tone.body,
                     ),
                   ),
                 ],
@@ -1471,7 +1470,7 @@ class _LedgerPaymentCard extends ConsumerWidget {
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.5,
-                  color: AppColors.slate400,
+                  color: Tone.faint,
                 ),
               ),
               const SizedBox(height: 8),
@@ -1499,7 +1498,7 @@ class _LedgerPaymentCard extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   'Not collected now stays due on the invoice.',
-                  style: AppText.xs.copyWith(color: AppColors.slate500),
+                  style: AppText.xs.copyWith(color: Tone.muted),
                 ),
               ],
             ],
@@ -1532,7 +1531,7 @@ class _CoverRow extends StatelessWidget {
               label,
               style: AppText.xs.copyWith(
                 fontWeight: FontWeight.w600,
-                color: AppColors.slate600,
+                color: Tone.body,
               ),
             ),
           ),
@@ -1540,7 +1539,7 @@ class _CoverRow extends StatelessWidget {
             formatAmount(amount),
             style: AppText.xs.copyWith(
               fontWeight: FontWeight.w800,
-              color: AppColors.slate800,
+              color: Tone.ink,
             ),
           ),
         ],
@@ -1593,19 +1592,15 @@ class _ModeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? AppColors.white : AppColors.slate600;
+    final fg = selected ? AppColors.white : Tone.body;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 120),
       decoration: selected
-          ? raisedDecoration(
-              color: AppColors.slate900,
-              radius: 12,
-              border: AppColors.slate900,
-            )
+          ? raisedDecoration(color: Tone.ink, radius: 12, border: Tone.ink)
           : BoxDecoration(
               color: AppColors.white,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.slate200),
+              border: Border.all(color: Tone.hairline),
             ),
       child: Material(
         color: Colors.transparent,
@@ -1647,11 +1642,8 @@ class _Breakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = AppText.xs.copyWith(color: AppColors.slate500);
-    final bold = style.copyWith(
-      fontWeight: FontWeight.w700,
-      color: AppColors.slate700,
-    );
+    final style = AppText.xs.copyWith(color: Tone.muted);
+    final bold = style.copyWith(fontWeight: FontWeight.w700, color: Tone.body);
     Widget line(String a, String v, {TextStyle? st}) => Padding(
       padding: const EdgeInsets.only(top: 3),
       child: Row(
@@ -1666,7 +1658,7 @@ class _Breakdown extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.only(left: 8),
       decoration: const BoxDecoration(
-        border: Border(left: BorderSide(color: AppColors.slate100, width: 2)),
+        border: Border(left: BorderSide(color: Tone.wash, width: 2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1678,7 +1670,7 @@ class _Breakdown extends StatelessWidget {
                 fontSize: 9,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.5,
-                color: AppColors.slate400,
+                color: Tone.faint,
               ),
             ),
           line('Subtotal', formatAmount(c.payable)),
@@ -1704,7 +1696,7 @@ class _Breakdown extends StatelessWidget {
               st: style.copyWith(color: AppColors.emerald600),
             ),
           const SizedBox(height: 4),
-          const Divider(height: 1, color: AppColors.slate100),
+          const Divider(height: 1, color: Tone.wash),
           line(
             'Grand Total (to pay)',
             formatAmount(c.toPay - c.advance),
@@ -1744,16 +1736,13 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
               formatAmount(v),
               style: AppText.base.copyWith(
                 fontWeight: FontWeight.w700,
-                color: AppColors.slate900,
+                color: Tone.ink,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               '$n entries',
-              style: AppText.xs.copyWith(
-                fontSize: 10,
-                color: AppColors.slate500,
-              ),
+              style: AppText.xs.copyWith(fontSize: 10, color: Tone.muted),
             ),
           ],
         ),
@@ -1762,11 +1751,8 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
 
     Widget row(String a, double v, {bool bold = false}) {
       final st = bold
-          ? AppText.base.copyWith(
-              fontWeight: FontWeight.w700,
-              color: AppColors.slate900,
-            )
-          : AppText.sm.copyWith(color: AppColors.slate500);
+          ? AppText.base.copyWith(fontWeight: FontWeight.w700, color: Tone.ink)
+          : AppText.sm.copyWith(color: Tone.muted);
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
@@ -1774,7 +1760,7 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
             Expanded(child: Text(a, style: st)),
             Text(
               formatAmount(v),
-              style: bold ? st : st.copyWith(color: AppColors.slate900),
+              style: bold ? st : st.copyWith(color: Tone.ink),
             ),
           ],
         ),
@@ -1811,27 +1797,24 @@ class ClinicDispenseCommandCenter extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                const Divider(height: 1, color: AppColors.slate200),
+                const Divider(height: 1, color: Tone.hairline),
                 const SizedBox(height: 8),
                 row('Sub total', net),
                 row('GST (informational)', total - net),
-                const Divider(height: 16, color: AppColors.slate200),
+                const Divider(height: 16, color: Tone.hairline),
                 row('Total usage value', total, bold: true),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.slate50,
+                    color: Tone.strip,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.slate200),
+                    border: Border.all(color: Tone.hairline),
                   ),
                   child: Text(
                     'This record is for internal stock and accounting only. '
                     'No customer invoice or payment will be created.',
-                    style: AppText.xs.copyWith(
-                      height: 1.6,
-                      color: AppColors.slate500,
-                    ),
+                    style: AppText.xs.copyWith(height: 1.6, color: Tone.muted),
                   ),
                 ),
               ],

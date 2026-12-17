@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_tone.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
@@ -77,7 +78,7 @@ class _PetList extends ConsumerWidget {
             child: Text(
               'No result found',
               textAlign: TextAlign.center,
-              style: AppText.sm.copyWith(color: AppColors.slate500),
+              style: AppText.sm.copyWith(color: Tone.muted),
             ),
           ),
         for (final p in list)
@@ -215,7 +216,7 @@ class _ClientList extends ConsumerWidget {
                 Text(
                   search.error!,
                   textAlign: TextAlign.center,
-                  style: AppText.sm.copyWith(color: AppColors.slate500),
+                  style: AppText.sm.copyWith(color: Tone.muted),
                 ),
                 const SizedBox(height: 12),
                 AppButton.negative(
@@ -233,7 +234,7 @@ class _ClientList extends ConsumerWidget {
             child: Text(
               'No result found',
               textAlign: TextAlign.center,
-              style: AppText.sm.copyWith(color: AppColors.slate500),
+              style: AppText.sm.copyWith(color: Tone.muted),
             ),
           ),
         for (final c in list)
@@ -294,7 +295,7 @@ class _CatalogList extends ConsumerWidget {
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: AppText.sm.copyWith(color: AppColors.slate500),
+        style: AppText.sm.copyWith(color: Tone.muted),
       ),
     );
 
@@ -378,7 +379,7 @@ class _CatalogList extends ConsumerWidget {
         formatAmount(c.rate),
         style: AppText.sm.copyWith(
           fontWeight: FontWeight.w600,
-          color: AppColors.slate900,
+          color: Tone.ink,
         ),
       ),
     );
@@ -406,7 +407,7 @@ class _ProductHeader extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: AppText.sm.copyWith(
               fontWeight: FontWeight.w700,
-              color: AppColors.slate900,
+              color: Tone.ink,
             ),
           ),
         ),
@@ -414,7 +415,7 @@ class _ProductHeader extends StatelessWidget {
           '$batches ${batches == 1 ? 'Batch' : 'Batches'}',
           style: AppText.xs.copyWith(
             fontWeight: FontWeight.w600,
-            color: AppColors.slate500,
+            color: Tone.muted,
           ),
         ),
       ],
@@ -516,10 +517,10 @@ class _IconAvatar extends StatelessWidget {
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: AppColors.slate100,
+        color: Tone.wash,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
-      child: Icon(icon, size: 18, color: AppColors.slate600),
+      child: Icon(icon, size: 18, color: Tone.body),
     );
   }
 }
@@ -594,7 +595,7 @@ class _PastDuesList extends ConsumerWidget {
       children: [
         Text(
           'Tap an entity to collect that due in it. Tap it again to remove.',
-          style: AppText.xs.copyWith(color: AppColors.slate500),
+          style: AppText.xs.copyWith(color: Tone.muted),
         ),
         const SizedBox(height: 16),
         for (final inv in invoices)
@@ -770,9 +771,7 @@ class _EntityChip extends StatelessWidget {
     return Material(
       color: selected ? AppColors.blue600 : AppColors.white,
       shape: StadiumBorder(
-        side: BorderSide(
-          color: selected ? AppColors.blue600 : AppColors.slate200,
-        ),
+        side: BorderSide(color: selected ? AppColors.blue600 : Tone.hairline),
       ),
       child: InkWell(
         customBorder: const StadiumBorder(),
@@ -790,14 +789,14 @@ class _EntityChip extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: selected
                       ? AppColors.white.withValues(alpha: 0.2)
-                      : AppColors.slate100,
+                      : Tone.wash,
                 ),
                 child: Text(
                   ledger.name.substring(0, 1),
                   style: AppText.xs.copyWith(
                     fontSize: 9,
                     fontWeight: FontWeight.w700,
-                    color: selected ? AppColors.white : AppColors.slate600,
+                    color: selected ? AppColors.white : Tone.body,
                   ),
                 ),
               ),
@@ -806,7 +805,7 @@ class _EntityChip extends StatelessWidget {
                 ledger.name,
                 style: AppText.xs.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: selected ? AppColors.white : AppColors.slate600,
+                  color: selected ? AppColors.white : Tone.body,
                 ),
               ),
               if (selected) ...[
@@ -854,31 +853,27 @@ class _LabRequestList extends ConsumerWidget {
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: AppColors.slate50,
+            color: Tone.strip,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.slate100),
+            border: Border.all(color: Tone.wash),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                LucideIcons.fileText,
-                size: 32,
-                color: AppColors.slate300,
-              ),
+              const Icon(LucideIcons.fileText, size: 32, color: Tone.line),
               const SizedBox(height: 12),
               Text(
                 'No eligible lab requests found.',
                 style: AppText.sm.copyWith(
                   fontWeight: FontWeight.w500,
-                  color: AppColors.slate600,
+                  color: Tone.body,
                 ),
               ),
               Text(
                 "Completed lab requests that haven't been billed yet will "
                 'appear here.',
                 textAlign: TextAlign.center,
-                style: AppText.xs.copyWith(color: AppColors.slate500),
+                style: AppText.xs.copyWith(color: Tone.muted),
               ),
             ],
           ),
@@ -916,13 +911,13 @@ class _LabRequestTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = request;
-    final muted = AppText.sm.copyWith(color: AppColors.slate500);
+    final muted = AppText.sm.copyWith(color: Tone.muted);
     return Material(
       color: selected ? const Color(0xFFF2F7FD) : AppColors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: selected ? AppColors.petSelected : AppColors.slate200,
+          color: selected ? AppColors.petSelected : Tone.hairline,
         ),
       ),
       child: InkWell(
@@ -936,7 +931,7 @@ class _LabRequestTile extends StatelessWidget {
               Icon(
                 selected ? LucideIcons.squareCheck : LucideIcons.square,
                 size: 20,
-                color: selected ? AppColors.petSelected : AppColors.slate400,
+                color: selected ? AppColors.petSelected : Tone.faint,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -947,7 +942,7 @@ class _LabRequestTile extends StatelessWidget {
                       r.number,
                       style: AppText.base.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.slate900,
+                        color: Tone.ink,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -964,13 +959,13 @@ class _LabRequestTile extends StatelessWidget {
                       'Linked Services:',
                       style: AppText.xs.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.slate700,
+                        color: Tone.body,
                       ),
                     ),
                     for (final (name, price) in r.services)
                       Text(
                         '•  $name - ${formatAmount(price)}',
-                        style: AppText.xs.copyWith(color: AppColors.slate600),
+                        style: AppText.xs.copyWith(color: Tone.body),
                       ),
                   ],
                 ),
@@ -979,7 +974,7 @@ class _LabRequestTile extends StatelessWidget {
                 formatAmount(r.total),
                 style: AppText.sm.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: AppColors.slate900,
+                  color: Tone.ink,
                 ),
               ),
             ],
@@ -997,7 +992,7 @@ void openEstimateSheet(BuildContext context, Ledger? ledger) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.slate100,
+    backgroundColor: Tone.wash,
     builder: (_) => SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.88,
       child: _EstimatePreview(ledger: ledger),
@@ -1018,7 +1013,7 @@ class _EstimatePreview extends ConsumerWidget {
         : [ledger!];
     final c = s.customer;
     final pet = c?.pets.where((p) => p.id == s.petId).firstOrNull;
-    final small = AppText.xs.copyWith(color: AppColors.slate500);
+    final small = AppText.xs.copyWith(color: Tone.muted);
     final grand = ledgers.fold<double>(0, (a, l) => a + s.subtotalOf(l));
 
     return Column(
@@ -1028,7 +1023,7 @@ class _EstimatePreview extends ConsumerWidget {
         Expanded(
           // The estimate scrolls behind the pinned Share / Print bar.
           child: PinnedBarLayout(
-            background: AppColors.slate100,
+            background: Tone.wash,
             bar: PinnedActionBar(
               child: Row(
                 children: [
@@ -1075,7 +1070,7 @@ class _EstimatePreview extends ConsumerWidget {
                                     style: AppText.lg.copyWith(
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: 1,
-                                      color: AppColors.slate900,
+                                      color: Tone.ink,
                                     ),
                                   ),
                                   Text(
@@ -1095,7 +1090,7 @@ class _EstimatePreview extends ConsumerWidget {
                         Text(
                           'Bill to: ${c?.name ?? 'Walk-in Customer'}'
                           '${c == null ? '' : ' · ${c.phoneDisplay}'}',
-                          style: AppText.sm.copyWith(color: AppColors.slate700),
+                          style: AppText.sm.copyWith(color: Tone.body),
                         ),
                         if (pet != null)
                           Text(
@@ -1141,7 +1136,7 @@ class _EstimatePreview extends ConsumerWidget {
                                         Text(
                                           i.name,
                                           style: AppText.sm.copyWith(
-                                            color: AppColors.slate900,
+                                            color: Tone.ink,
                                           ),
                                         ),
                                         Text(
@@ -1158,7 +1153,7 @@ class _EstimatePreview extends ConsumerWidget {
                                     formatAmount(i.total),
                                     style: AppText.sm.copyWith(
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.slate900,
+                                      color: Tone.ink,
                                     ),
                                   ),
                                 ],
@@ -1180,7 +1175,7 @@ class _EstimatePreview extends ConsumerWidget {
                                   formatAmount(s.subtotalOf(l)),
                                   style: AppText.sm.copyWith(
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.slate900,
+                                    color: Tone.ink,
                                   ),
                                 ),
                               ],
@@ -1195,7 +1190,7 @@ class _EstimatePreview extends ConsumerWidget {
                                 'Grand total',
                                 style: AppText.base.copyWith(
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.slate900,
+                                  color: Tone.ink,
                                 ),
                               ),
                             ),
@@ -1203,7 +1198,7 @@ class _EstimatePreview extends ConsumerWidget {
                               formatAmount(grand),
                               style: AppText.lg.copyWith(
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.slate900,
+                                color: Tone.ink,
                               ),
                             ),
                           ],

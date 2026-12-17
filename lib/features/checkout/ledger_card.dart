@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_tone.dart';
 import '../../core/widgets/app_dropdown.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
@@ -129,7 +130,7 @@ class LedgerCard extends ConsumerWidget {
           ),
           // Body
           Container(
-            color: AppColors.slate50,
+            color: Tone.strip,
             padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -148,20 +149,20 @@ class LedgerCard extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color: AppColors.white,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.slate300),
+                      border: Border.all(color: Tone.line),
                     ),
                     child: Column(
                       children: [
                         Icon(
                           isGst ? LucideIcons.package : LucideIcons.wrench,
                           size: 28,
-                          color: AppColors.slate300,
+                          color: Tone.line,
                         ),
                         const SizedBox(height: 8),
                         Text(
                           'No items yet. Add an item here.',
                           textAlign: TextAlign.center,
-                          style: AppText.sm.copyWith(color: AppColors.slate500),
+                          style: AppText.sm.copyWith(color: Tone.muted),
                         ),
                       ],
                     ),
@@ -188,14 +189,14 @@ class LedgerCard extends ConsumerWidget {
                             const Icon(
                               LucideIcons.plus,
                               size: 16,
-                              color: AppColors.slate700,
+                              color: Tone.body,
                             ),
                             const SizedBox(width: 8),
                             Text(
                               'Add Item',
                               style: AppText.sm.copyWith(
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.slate700,
+                                color: Tone.body,
                               ),
                             ),
                           ],
@@ -210,7 +211,7 @@ class LedgerCard extends ConsumerWidget {
           // Footer
           Container(
             decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: AppColors.slate200)),
+              border: Border(top: BorderSide(color: Tone.hairline)),
             ),
             padding: const EdgeInsets.all(16),
             child: Wrap(
@@ -225,7 +226,7 @@ class LedgerCard extends ConsumerWidget {
                   'Total: ${formatAmount(subtotal)}',
                   style: AppText.base.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.slate900,
+                    color: Tone.ink,
                   ),
                 ),
               ],
@@ -252,13 +253,13 @@ class _BlankLine extends ConsumerWidget {
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.slate200),
+        border: Border.all(color: Tone.hairline),
       ),
       child: Row(
         children: [
           Expanded(
             child: Material(
-              color: AppColors.slate50,
+              color: Tone.strip,
               borderRadius: BorderRadius.circular(10),
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
@@ -268,14 +269,14 @@ class _BlankLine extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.slate200),
+                    border: Border.all(color: Tone.hairline),
                   ),
                   child: Row(
                     children: [
                       const Icon(
                         LucideIcons.search,
                         size: 16,
-                        color: AppColors.slate400,
+                        color: Tone.faint,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -285,7 +286,7 @@ class _BlankLine extends ConsumerWidget {
                               : 'Search product or service...',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppText.sm.copyWith(color: AppColors.slate400),
+                          style: AppText.sm.copyWith(color: Tone.faint),
                         ),
                       ),
                     ],
@@ -299,11 +300,7 @@ class _BlankLine extends ConsumerWidget {
             onPressed: () => ref
                 .read(checkoutStore.notifier)
                 .setBlankLine(ledger.id, open: false),
-            icon: const Icon(
-              LucideIcons.trash2,
-              size: 18,
-              color: AppColors.slate400,
-            ),
+            icon: const Icon(LucideIcons.trash2, size: 18, color: Tone.faint),
           ),
         ],
       ),
@@ -322,13 +319,13 @@ class _FooterAmount extends StatelessWidget {
     return Text.rich(
       TextSpan(
         text: '$label: ',
-        style: AppText.sm.copyWith(color: AppColors.slate500),
+        style: AppText.sm.copyWith(color: Tone.muted),
         children: [
           TextSpan(
             text: formatAmount(value),
             style: const TextStyle(
               fontWeight: FontWeight.w600,
-              color: AppColors.slate700,
+              color: Tone.body,
             ),
           ),
         ],
@@ -364,7 +361,7 @@ class LedgerItemCard extends ConsumerWidget {
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.slate200),
+        border: Border.all(color: Tone.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -387,7 +384,7 @@ class LedgerItemCard extends ConsumerWidget {
                     child: Icon(
                       LucideIcons.arrowRightLeft,
                       size: 16,
-                      color: AppColors.slate400,
+                      color: Tone.faint,
                     ),
                   ),
                 ),
@@ -398,7 +395,7 @@ class LedgerItemCard extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: AppColors.slate200),
+                    border: Border.all(color: Tone.hairline),
                   ),
                   child: Text(
                     i.name,
@@ -406,7 +403,7 @@ class LedgerItemCard extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppText.xs.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: AppColors.slate700,
+                      color: Tone.body,
                     ),
                   ),
                 ),
@@ -417,7 +414,7 @@ class LedgerItemCard extends ConsumerWidget {
                 icon: const Icon(
                   LucideIcons.trash2,
                   size: 16,
-                  color: AppColors.slate400,
+                  color: Tone.faint,
                 ),
               ),
             ],
@@ -586,9 +583,7 @@ class LedgerItemCard extends ConsumerWidget {
                   children: [
                     FieldLabel(
                       'Rate',
-                      color: i.aboveMrp
-                          ? AppColors.amber600
-                          : AppColors.slate500,
+                      color: i.aboveMrp ? AppColors.amber600 : Tone.muted,
                     ),
                     NumberBox(
                       fieldId: '${i.id}-rate-${i.byPack}',
@@ -693,7 +688,7 @@ class LedgerItemCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
-          const Divider(height: 1, color: AppColors.slate100),
+          const Divider(height: 1, color: Tone.wash),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -718,7 +713,7 @@ class LedgerItemCard extends ConsumerWidget {
                 formatAmount(i.total),
                 style: AppText.sm.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: AppColors.slate900,
+                  color: Tone.ink,
                 ),
               ),
             ],
@@ -741,7 +736,7 @@ class _Figure extends StatelessWidget {
       fontSize: 11,
       fontWeight: FontWeight.w700,
       letterSpacing: 0.5,
-      color: AppColors.slate400,
+      color: Tone.faint,
     );
     return Text.rich(
       TextSpan(
@@ -750,7 +745,7 @@ class _Figure extends StatelessWidget {
         children: [
           TextSpan(
             text: value,
-            style: const TextStyle(color: AppColors.slate600),
+            style: const TextStyle(color: Tone.body),
           ),
         ],
       ),
