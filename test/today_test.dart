@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:garagerunner_mobile/core/location/location_fix.dart';
 import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/features/settings/attendance_actions.dart';
 import 'package:garagerunner_mobile/features/settings/settings_store.dart';
 import 'package:garagerunner_mobile/garage/data/garage_data.dart';
 import 'package:garagerunner_mobile/garage/data/job_board_store.dart';
@@ -149,6 +151,22 @@ void main() {
     expect(find.text("You Haven't Checked In"), findsOneWidget);
     expect(find.text('Location needed to check in'), findsOneWidget);
     expect(find.text('Check In'), findsOneWidget);
+
+    // Once the app may use the location, the line goes away
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('flutter.baseflow.com/permissions/methods'),
+      (call) async => call.method == 'checkPermissionStatus' ? 1 : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flutter.baseflow.com/permissions/methods'),
+        null,
+      ),
+    );
+    c.invalidate(locationAllowed);
+    await tester.pumpAndSettle();
+    expect(find.text('Location needed to check in'), findsNothing);
+    expect(find.text("You Haven't Checked In"), findsOneWidget);
 
     const here = GeoFix(28.4, 77.0, 10);
     c.read(settingsStore.notifier).checkIn(here);

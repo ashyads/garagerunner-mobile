@@ -51,7 +51,7 @@ void main() {
     await boot(tester);
 
     // The pill's row opens the attendance sheet.
-    await tester.tap(find.text('Not checked in yet'));
+    await tester.tap(find.text("You Haven't Checked In"));
     await settle(tester);
     expect(find.text("You haven't checked in today"), findsOneWidget);
 
@@ -82,7 +82,10 @@ void main() {
     final firstIn = container.read(settingsStore).today()!.checkIn;
 
     // Checked out by mistake: undo it, keeping the original check-in.
-    await tester.tap(find.text('Check In Again'));
+    // (The pill behind the sheet offers it too.)
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('Check In Again')),
+    );
     await settle(tester);
     final day = container.read(settingsStore).today()!;
     expect(todayState(day), TodayState.checkedIn);

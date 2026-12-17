@@ -178,7 +178,11 @@ class _CheckInPill extends ConsumerWidget {
       TodayState.checkedOut => 'Checked Out',
     };
     final detail = switch (state) {
-      TodayState.notIn => 'Location needed to check in',
+      // Only while the app may not use the location yet
+      TodayState.notIn =>
+        ref.watch(locationAllowed).value == true
+            ? null
+            : 'Location needed to check in',
       TodayState.checkedIn =>
         'Since ${fmtTime(day!.checkIn!)} · ${_duration(now.difference(day.checkIn!))}',
       TodayState.checkedOut =>
@@ -237,17 +241,19 @@ class _CheckInPill extends ConsumerWidget {
                           color: _gray900,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        detail,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.xs.copyWith(
-                          height: 1.25,
-                          color: _gray500,
-                          fontFeatures: tabular,
+                      if (detail != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.xs.copyWith(
+                            height: 1.25,
+                            color: _gray500,
+                            fontFeatures: tabular,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

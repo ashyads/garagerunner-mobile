@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/location/location_fix.dart';
+import '../../core/permissions/device_permission.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tone.dart';
@@ -42,6 +43,15 @@ final attendanceBusy = Provider<bool>(
 final canResumeDay = Provider<bool>(
   (ref) => ref.watch(attendanceApiProvider) == null,
 );
+
+/// True once the app may already use the location, so check-in won't ask.
+/// Read again after each check-in / check-out and whenever the app comes
+/// back to the front (location may have been changed in Settings).
+final locationAllowed = FutureProvider.autoDispose<bool>((ref) {
+  final listener = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(listener.dispose);
+  return DevicePermission.isAllowed(DeviceAccess.location);
+});
 
 /// Ticks every second while something shows the running timer.
 final secondTicker = StreamProvider.autoDispose<DateTime>(
@@ -84,6 +94,7 @@ Future<void> markAttendance(BuildContext context, WidgetRef ref) async {
     }
   } finally {
     draft.set('locating', false);
+    ref.invalidate(locationAllowed);
   }
 }
 

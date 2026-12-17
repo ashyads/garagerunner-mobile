@@ -73,6 +73,16 @@ class DevicePermission {
     return _ok(status);
   }
 
+  /// Already allowed, so using it won't ask. False when it can't be told
+  /// (no plugin, as in tests).
+  static Future<bool> isAllowed(DeviceAccess access) async {
+    try {
+      return _ok(await _status(access));
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<PermissionStatus> _status(DeviceAccess access) async {
     final s = await access.permission.status;
     if (access == DeviceAccess.photos && !_ok(s)) {
