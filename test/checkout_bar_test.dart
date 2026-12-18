@@ -37,7 +37,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Always there, even empty: the swipe is off until there's a bill
+    // A card at the end of the form, even empty: the swipe is off until
+    // there's a bill
+    await tester.scrollUntilVisible(
+      find.text('Swipe to Generate Invoice'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     final draft = find.text('Save Draft');
     final clear = find.text('Clear');
     final swipe = find.text('Swipe to Generate Invoice');
@@ -63,6 +70,13 @@ void main() {
       );
     }
     final on = c.read(checkoutStore).canGenerate;
+    // The item card pushed the pay card down: scroll to it again
+    await tester.scrollUntilVisible(
+      find.byType(SwipeButton),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(tester.widget<SwipeButton>(find.byType(SwipeButton)).enabled, on);
 
     // Clear empties it again

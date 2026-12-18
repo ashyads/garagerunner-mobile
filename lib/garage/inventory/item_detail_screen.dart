@@ -492,61 +492,69 @@ class _Gauge extends StatelessWidget {
         'Healthy stock level',
       ),
     };
-    return SizedBox(
-      width: 168,
-      height: 168,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: frac),
-              duration: const Duration(milliseconds: 700),
-              curve: Curves.easeOutCubic,
-              builder: (_, v, _) => CustomPaint(painter: _RingPainter(v, ring)),
-            ),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
+    // The status sits under the ring: inside it, the longer ones ran over
+    // the stroke.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 168,
+          height: 168,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              Text(
-                qty == qty.roundToDouble() ? '${qty.round()}' : '$qty',
-                style: AppText.xl.copyWith(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  color: Tone.navy,
-                  fontFeatures: tabular,
+              Positioned.fill(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: frac),
+                  duration: const Duration(milliseconds: 700),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, v, _) =>
+                      CustomPaint(painter: _RingPainter(v, ring)),
                 ),
               ),
-              Text(
-                '${p.dispenseUom}s in stock'.toUpperCase(),
-                style: AppText.xs.copyWith(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                  color: Tone.faint,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: pillBg,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  text,
-                  style: AppText.xs.copyWith(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: pillFg,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    qty == qty.roundToDouble() ? '${qty.round()}' : '$qty',
+                    style: AppText.xl.copyWith(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      color: Tone.navy,
+                      fontFeatures: tabular,
+                    ),
                   ),
-                ),
+                  Text(
+                    '${p.dispenseUom}s in stock'.toUpperCase(),
+                    style: AppText.xs.copyWith(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: Tone.faint,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: pillBg,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Text(
+            text,
+            style: AppText.xs.copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: pillFg,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

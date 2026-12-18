@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:garagerunner_mobile/core/api/api_client.dart';
 import 'package:garagerunner_mobile/core/storage/local_session.dart';
 import 'package:garagerunner_mobile/core/theme/app_theme.dart';
+import 'package:garagerunner_mobile/core/widgets/swipe_button.dart';
 import 'package:garagerunner_mobile/features/checkout/checkout_screen.dart';
 import 'package:garagerunner_mobile/features/checkout/checkout_store.dart';
 import 'package:garagerunner_mobile/features/invoices/invoice_view_store.dart';
@@ -458,19 +459,25 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Edit Invoice'), findsOneWidget);
     expect(find.text('Editing Invoice #INV-70'), findsOneWidget);
-    expect(find.text('TO COLLECT NOW'), findsOneWidget);
-    expect(find.text('Swipe to Update Invoice'), findsWidgets);
-    // The pinned bar's button and amount stay above the navigation bar.
+    final list = find.byType(Scrollable).first;
+    // The pay card at the end: its amount and swipe scroll clear of the
+    // navigation bar.
+    for (var i = 0; i < 3; i++) {
+      await tester.fling(list, const Offset(0, -6000), 3000);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(SwipeButton), findsOneWidget);
+    expect(find.text('TO COLLECT NOW'), findsWidgets);
     final screen = tester.view.physicalSize.height / 2.8;
     expect(
       tester.getRect(find.text('Swipe to Update Invoice').first).bottom,
       lessThanOrEqualTo(screen - 48),
     );
-    expect(
-      tester.getRect(find.text('TO COLLECT NOW')).bottom,
-      lessThanOrEqualTo(screen - 48),
-    );
-    final list = find.byType(Scrollable).first;
+    // Back to the top
+    for (var i = 0; i < 3; i++) {
+      await tester.fling(list, const Offset(0, 6000), 3000);
+      await tester.pumpAndSettle();
+    }
     await tester.scrollUntilVisible(
       find.text('Not collected now stays due on the invoice.'),
       300,

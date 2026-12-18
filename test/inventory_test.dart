@@ -174,6 +174,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Item Details'), findsOneWidget);
     expect(find.text('Low · Reorder soon'), findsOneWidget);
+    // The tabs sit under the gauge, built once scrolled to
+    await tester.scrollUntilVisible(
+      find.text('Overview'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await _tapIn(tester, find.text('Overview'));
     expect(find.text('Auto Procure · GST Ledger'), findsOneWidget);
     Navigator.of(tester.element(find.text('Item Details'))).pop();
