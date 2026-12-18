@@ -298,12 +298,13 @@ class _HelpState extends State<HelpScreen> {
 
   Widget _quick() {
     Widget card(IconData icon, String title, String hint, VoidCallback onTap) =>
-        Material(
-          color: Colors.transparent,
-          child: Ink(
-            decoration: raisedSurface(radius: 16),
+        DecoratedBox(
+          decoration: raisedSurface(radius: 16),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
               onTap: onTap,
               child: Padding(
                 padding: const EdgeInsets.all(16),
