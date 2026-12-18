@@ -46,3 +46,4 @@ app.*.map.json
 
 # Kotlin compiler daemon session files
 /android/.kotlin/
+.claude/
