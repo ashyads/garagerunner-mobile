@@ -834,11 +834,16 @@ class _NoteCardState extends ConsumerState<_NoteCard> {
                       child: AppButton.positive(
                         label: 'Save Note',
                         expand: true,
-                        onPressed: () {
-                          ref
-                              .read(customersStore.notifier)
-                              .updateCustomer(c.copyWith(note: _text.trim()));
-                          setState(() => _editing = false);
+                        onPressed: () async {
+                          try {
+                            await ref
+                                .read(customersStore.notifier)
+                                .updateCustomer(c.copyWith(note: _text.trim()));
+                          } on Exception catch (e) {
+                            if (context.mounted) toast(context, '$e');
+                            return;
+                          }
+                          if (mounted) setState(() => _editing = false);
                         },
                       ),
                     ),

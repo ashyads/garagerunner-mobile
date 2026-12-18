@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/api/api_config.dart';
+import 'customers_api.dart';
 import 'garage_api.dart';
 import 'garage_data.dart';
 import 'garage_models.dart';
@@ -31,15 +32,51 @@ class CustomersState {
 class CustomersStore extends Notifier<CustomersState> {
   @override
   CustomersState build() {
+    if (ref.watch(garageApiProvider) != null) {
+      Future.microtask(reload);
+      return const CustomersState(customers: [], vehicles: []);
+    }
     final data = ref.watch(garageDataProvider);
     return CustomersState(customers: data.customers, vehicles: data.vehicles);
+  }
+
+  GarageApi? get _api => ref.read(garageApiProvider);
+
+  /// Loads customers and vehicles from the server again (real sessions).
+  Future<void> reload() async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      final all = {'limit': 200};
+      final cs = await api.page(
+        GarageEndpoints.customers,
+        customerFromApi,
+        query: all,
+      );
+      final vs = await api.page(
+        GarageEndpoints.vehicles,
+        vehicleFromApi,
+        query: all,
+      );
+      state = CustomersState(customers: cs.items, vehicles: vs.items);
+    } on Exception catch (e) {
+      ref.read(jobBoardError.notifier).say('$e');
+    }
+  }
+
+  /// After a save on the server: the lists, and the job cards, which carry
+  /// customer and vehicle names.
+  Future<void> _refresh() async {
+    await reload();
+    await ref.read(jobCardsStore.notifier).reload();
   }
 
   int _nextId(Iterable<int> ids) =>
       ids.fold<int>(0, (m, id) => id > m ? id : m) + 1;
 
-  /// Adds a customer; new ones go to the top of the list.
-  Customer addCustomer({
+  /// Adds a customer; new ones go to the top of the list. On the server in
+  /// a real session, which numbers them.
+  Future<Customer> addCustomer({
     required String name,
     required String phone,
     String email = '',
@@ -47,7 +84,7 @@ class CustomersStore extends Notifier<CustomersState> {
     String gender = '',
     List<String> groups = const [],
     List<CustomerAddress> addresses = const [],
-  }) {
+  }) async {
     final c = Customer(
       id: _nextId(state.customers.map((c) => c.id)),
       name: name,
@@ -59,6 +96,16 @@ class CustomersStore extends Notifier<CustomersState> {
       addresses: addresses,
       createdOn: DateFormat('dd MMM yyyy').format(DateTime.now()),
     );
+    final api = _api;
+    if (api != null) {
+      final saved = await api.post(
+        GarageEndpoints.customers,
+        customerToApi(c),
+        (j) => customerFromApi(Map<String, dynamic>.from(j! as Map)),
+      );
+      await reload();
+      return saved;
+    }
     state = CustomersState(
       customers: [c, ...state.customers],
       vehicles: state.vehicles,
@@ -66,23 +113,51 @@ class CustomersStore extends Notifier<CustomersState> {
     return c;
   }
 
-  void updateCustomer(Customer c) => state = CustomersState(
-    customers: [for (final x in state.customers) x.id == c.id ? c : x],
-    vehicles: state.vehicles,
-  );
+  Future<void> updateCustomer(Customer c) async {
+    final api = _api;
+    if (api != null) {
+      await api.patch(
+        GarageEndpoints.customer('${c.id}'),
+        customerToApi(c),
+        (_) {},
+      );
+      await _refresh();
+      return;
+    }
+    state = CustomersState(
+      customers: [for (final x in state.customers) x.id == c.id ? c : x],
+      vehicles: state.vehicles,
+    );
+  }
 
-  void deleteCustomer(int id) => state = CustomersState(
-    customers: [...state.customers.where((c) => c.id != id)],
-    vehicles: [...state.vehicles.where((v) => v.customerId != id)],
-  );
+  Future<void> deleteCustomer(int id) async {
+    final api = _api;
+    if (api != null) {
+      await api.delete(GarageEndpoints.customer('$id'));
+      await _refresh();
+      return;
+    }
+    state = CustomersState(
+      customers: [...state.customers.where((c) => c.id != id)],
+      vehicles: [...state.vehicles.where((v) => v.customerId != id)],
+    );
+  }
 
-  void deleteVehicle(int id) => state = CustomersState(
-    customers: state.customers,
-    vehicles: [...state.vehicles.where((v) => v.id != id)],
-  );
+  Future<void> deleteVehicle(int id) async {
+    final api = _api;
+    if (api != null) {
+      await api.delete(GarageEndpoints.vehicle('$id'));
+      await _refresh();
+      return;
+    }
+    state = CustomersState(
+      customers: state.customers,
+      vehicles: [...state.vehicles.where((v) => v.id != id)],
+    );
+  }
 
   /// Edit Vehicle: the basics, and [details] merged into the record.
-  Vehicle updateVehicle(
+  Future<Vehicle> updateVehicle(
     int id, {
     required String plate,
     required String make,
@@ -90,7 +165,24 @@ class CustomersStore extends Notifier<CustomersState> {
     required String type,
     Map<String, String> details = const {},
     Map<String, String>? coOwner,
-  }) {
+  }) async {
+    final api = _api;
+    if (api != null) {
+      final saved = await api.patch(
+        GarageEndpoints.vehicle('$id'),
+        vehicleToApi(
+          type: type,
+          plate: plate,
+          make: make,
+          model: model,
+          details: details,
+          coOwner: coOwner,
+        ),
+        (j) => vehicleFromApi(Map<String, dynamic>.from(j! as Map)),
+      );
+      await _refresh();
+      return saved;
+    }
     final old = state.vehicles.firstWhere((v) => v.id == id);
     final km = int.tryParse(details['odometer'] ?? '');
     final v = Vehicle(
@@ -115,7 +207,7 @@ class CustomersStore extends Notifier<CustomersState> {
     return v;
   }
 
-  Vehicle addVehicle({
+  Future<Vehicle> addVehicle({
     required int customerId,
     required String plate,
     required String make,
@@ -123,7 +215,27 @@ class CustomersStore extends Notifier<CustomersState> {
     required String type,
     Map<String, String> details = const {},
     Map<String, String>? coOwner,
-  }) {
+  }) async {
+    final api = _api;
+    if (api != null) {
+      final saved = await api.post(
+        GarageEndpoints.vehicles,
+        {
+          ...vehicleToApi(
+            type: type,
+            plate: plate,
+            make: make,
+            model: model,
+            details: details,
+            coOwner: coOwner,
+          ),
+          'customer_id': '$customerId',
+        },
+        (j) => vehicleFromApi(Map<String, dynamic>.from(j! as Map)),
+      );
+      await reload();
+      return saved;
+    }
     final v = Vehicle(
       id: _nextId(state.vehicles.map((v) => v.id)),
       customerId: customerId,
@@ -227,6 +339,26 @@ class JobCardsStore extends Notifier<List<JobCard>> {
       status: JobCardStatus.received,
     );
     state = [card, ...state];
+    return card;
+  }
+
+  /// Opens a job card ([id] null) or saves changes to one, on the server.
+  /// Null in a sample session (the caller keeps it in memory). The lists,
+  /// the board and Today's numbers reload after.
+  Future<JobCard?> saveOnServer(Map<String, dynamic> body, {String? id}) async {
+    final api = ref.read(garageApiProvider);
+    if (api == null) return null;
+    JobCard parse(Object? j) =>
+        jobCardFromApi(Map<String, dynamic>.from(j! as Map));
+    final card = id == null
+        ? await api.post(GarageEndpoints.jobCards, body, parse)
+        : await api.patch(GarageEndpoints.jobCard(id), body, parse);
+    ref.invalidate(todayNumbersProvider);
+    await Future.wait([
+      reload(),
+      ref.read(jobBoardStore.notifier).reload(),
+      ref.read(customersStore.notifier).reload(),
+    ]);
     return card;
   }
 

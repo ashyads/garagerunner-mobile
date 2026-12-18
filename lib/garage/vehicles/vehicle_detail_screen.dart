@@ -78,7 +78,13 @@ void vehicleActions(
         message: '${formatPlate(v.plate)} will be removed from its owner.',
       );
       if (!ok || !context.mounted) return;
-      ref.read(customersStore.notifier).deleteVehicle(v.id);
+      try {
+        await ref.read(customersStore.notifier).deleteVehicle(v.id);
+      } on Exception catch (e) {
+        if (context.mounted) toast(context, '$e');
+        return;
+      }
+      if (!context.mounted) return;
       toast(context, '${formatPlate(v.plate)} deleted');
       onDeleted?.call();
     }, danger: true),

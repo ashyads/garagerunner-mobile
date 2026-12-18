@@ -49,7 +49,13 @@ void customerActions(
         message: '${c.name} and their vehicles will be removed.',
       );
       if (!ok || !context.mounted) return;
-      ref.read(customersStore.notifier).deleteCustomer(c.id);
+      try {
+        await ref.read(customersStore.notifier).deleteCustomer(c.id);
+      } on Exception catch (e) {
+        if (context.mounted) toast(context, '$e');
+        return;
+      }
+      if (!context.mounted) return;
       toast(context, '${c.name} deleted');
       onDeleted?.call();
     }, danger: true),

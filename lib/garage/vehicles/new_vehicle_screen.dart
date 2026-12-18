@@ -235,7 +235,7 @@ class _NewVehicleState extends ConsumerState<NewVehicleScreen> {
     );
   }
 
-  void _submit(Customer? owner, String? draftFor) {
+  Future<void> _submit(Customer? owner, String? draftFor) async {
     setState(() => _f.showErrors = true);
     if (!_f.valid()) return;
     final d = _f.draft();
@@ -245,17 +245,24 @@ class _NewVehicleState extends ConsumerState<NewVehicleScreen> {
       return;
     }
     if (owner == null) return;
-    final v = ref
-        .read(customersStore.notifier)
-        .addVehicle(
-          customerId: owner.id,
-          plate: d.plate,
-          make: d.make,
-          model: d.model,
-          type: d.type,
-          details: d.details,
-          coOwner: d.coOwner,
-        );
+    final Vehicle v;
+    try {
+      v = await ref
+          .read(customersStore.notifier)
+          .addVehicle(
+            customerId: owner.id,
+            plate: d.plate,
+            make: d.make,
+            model: d.model,
+            type: d.type,
+            details: d.details,
+            coOwner: d.coOwner,
+          );
+    } on Exception catch (e) {
+      if (mounted) toast(context, '$e');
+      return;
+    }
+    if (!mounted) return;
     toast(context, '${formatPlate(v.plate)} added to ${owner.name}');
     Navigator.of(context).pop(v);
   }

@@ -96,7 +96,7 @@ void main() {
     final store = container.read(customersStore.notifier);
     final owner = container.read(customersStore).customers.first;
 
-    final v = store.addVehicle(
+    final v = await store.addVehicle(
       customerId: owner.id,
       plate: 'MH12ZZ0001',
       make: 'Honda',
@@ -120,7 +120,7 @@ void main() {
     expect(co['relation'], 'Spouse');
 
     // Removing the co-owner on edit drops it from the record.
-    final edited = store.updateVehicle(
+    final edited = await store.updateVehicle(
       v.id,
       plate: v.plate,
       make: v.make,

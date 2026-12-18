@@ -357,7 +357,8 @@ class _CustomerFormState extends ConsumerState<CustomerFormScreen> {
     );
   }
 
-  void _submit({bool startJob = false}) {
+  Future<void> _submit({bool startJob = false}) async {
+    if (_saving) return;
     setState(() => _showErrors = true);
     if (_missing.isNotEmpty ||
         !_emailOk ||
@@ -393,7 +394,8 @@ class _CustomerFormState extends ConsumerState<CustomerFormScreen> {
                 ...editing.addresses.where((a) => !a.primary),
               ],
       );
-      store.updateCustomer(updated);
+      if (!await _save(() => store.updateCustomer(updated))) return;
+      if (!mounted) return;
       Navigator.of(context).pop(updated);
       messenger.showSnackBar(
         SnackBar(content: Text('${updated.name} updated')),
@@ -401,26 +403,30 @@ class _CustomerFormState extends ConsumerState<CustomerFormScreen> {
       return;
     }
 
-    final c = store.addCustomer(
-      name: _name.trim(),
-      phone: _fmt(_phone),
-      gender: _gender,
-      secondaryPhone: _secondary.isEmpty ? '' : _fmt(_secondary),
-      email: _email.trim(),
-      groups: [?_group],
-      addresses: addresses,
-    );
-    for (final v in _vehicles) {
-      store.addVehicle(
-        customerId: c.id,
-        plate: v.plate,
-        make: v.make,
-        model: v.model,
-        type: v.type,
-        details: v.details,
-        coOwner: v.coOwner,
+    late Customer c;
+    final ok = await _save(() async {
+      c = await store.addCustomer(
+        name: _name.trim(),
+        phone: _fmt(_phone),
+        gender: _gender,
+        secondaryPhone: _secondary.isEmpty ? '' : _fmt(_secondary),
+        email: _email.trim(),
+        groups: [?_group],
+        addresses: addresses,
       );
-    }
+      for (final v in _vehicles) {
+        await store.addVehicle(
+          customerId: c.id,
+          plate: v.plate,
+          make: v.make,
+          model: v.model,
+          type: v.type,
+          details: v.details,
+          coOwner: v.coOwner,
+        );
+      }
+    });
+    if (!ok || !mounted) return;
     if (startJob) {
       // The job card takes this form's place (the caller gets no customer,
       // so it doesn't open the profile on top).
@@ -436,6 +442,23 @@ class _CustomerFormState extends ConsumerState<CustomerFormScreen> {
     }
     Navigator.of(context).pop(c);
     messenger.showSnackBar(SnackBar(content: Text('${c.name} added')));
+  }
+
+  bool _saving = false;
+
+  /// Runs a save (on the server, in a real session); says what went wrong
+  /// and returns false when it fails.
+  Future<bool> _save(Future<void> Function() run) async {
+    setState(() => _saving = true);
+    try {
+      await run();
+      return true;
+    } on Exception catch (e) {
+      if (mounted) toast(context, '$e');
+      return false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }
 

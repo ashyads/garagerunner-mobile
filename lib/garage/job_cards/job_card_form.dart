@@ -17,6 +17,7 @@ import '../../features/clients/clients_widgets.dart';
 import '../data/garage_data.dart';
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
+import '../data/garage_api.dart';
 import '../data/job_board_store.dart';
 import '../vehicles/new_vehicle_screen.dart' show openNewVehicle;
 import '../widgets/garage_widgets.dart';
@@ -624,13 +625,15 @@ class _JobCardFormState extends ConsumerState<JobCardFormScreen> {
     if (v != null) setState(() => _vehicleId = v.id);
   }
 
-  void _submit({
+  bool _saving = false;
+
+  Future<void> _submit({
     required Customer? owner,
     required Vehicle? vehicle,
     required List<CatalogItem> picked,
     required num estimate,
     required List<String> missing,
-  }) {
+  }) async {
     setState(() => _showErrors = true);
     if (owner == null || vehicle == null || missing.isNotEmpty) {
       final key =
@@ -676,6 +679,60 @@ class _JobCardFormState extends ConsumerState<JobCardFormScreen> {
     final manager = _manager.isEmpty ? 'Unassigned' : _manager;
     final plate = formatPlate(vehicle.plate);
     final messenger = ScaffoldMessenger.of(context);
+
+    // A real session saves on the server, which numbers new cards and names
+    // the vehicle, plate and customer itself.
+    if (ref.read(garageApiProvider) != null) {
+      if (_saving) return;
+      final day = _deliveryDate;
+      final at = _deliveryTime ?? const TimeOfDay(hour: 18, minute: 0);
+      final body = <String, dynamic>{
+        if (workChanged) ...{
+          'service': service,
+          'concerns': _concerns,
+          'concern_note': _concernNote.trim().isEmpty
+              ? null
+              : _concernNote.trim(),
+          if (estimate > 0) 'estimated_cost': estimate,
+        },
+        'priority': priority.name,
+        'odometer': ?int.tryParse(_odometer),
+        if (day != null)
+          'promised_at': DateTime(
+            day.year,
+            day.month,
+            day.day,
+            at.hour,
+            at.minute,
+          ).toUtc().toIso8601String(),
+        if (editing != null) 'status': _status.stage.id,
+        if (editing == null) 'vehicle_id': '${vehicle.id}',
+      };
+      setState(() => _saving = true);
+      final JobCard? card;
+      try {
+        card = await ref
+            .read(jobCardsStore.notifier)
+            .saveOnServer(body, id: editing?.id);
+      } on Exception catch (e) {
+        if (mounted) messenger.showSnackBar(SnackBar(content: Text('$e')));
+        return;
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+      if (!mounted || card == null) return;
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            editing == null
+                ? '${card.id} opened for $plate'
+                : '${card.id} updated',
+          ),
+        ),
+      );
+      return;
+    }
 
     if (editing == null) {
       final card = ref
@@ -746,18 +803,25 @@ Future<Customer?> openQuickCustomer(BuildContext context, WidgetRef ref) {
     icon: LucideIcons.userPlus,
     tall: false,
     primary: 'Save Customer',
-    onSubmit: () {
+    onSubmit: () async {
       final digits = phone.replaceAll(RegExp(r'\D'), '');
       if (name.trim().isEmpty || digits.length != 10) {
         refresh?.call(() => showErrors = true);
         return;
       }
-      final c = ref
-          .read(customersStore.notifier)
-          .addCustomer(
-            name: name.trim(),
-            phone: '+91 ${digits.substring(0, 5)} ${digits.substring(5)}',
-          );
+      final Customer c;
+      try {
+        c = await ref
+            .read(customersStore.notifier)
+            .addCustomer(
+              name: name.trim(),
+              phone: '+91 ${digits.substring(0, 5)} ${digits.substring(5)}',
+            );
+      } on Exception catch (e) {
+        if (context.mounted) toast(context, '$e');
+        return;
+      }
+      if (!context.mounted) return;
       Navigator.of(context).pop(c);
       toast(context, '${c.name} added');
     },
@@ -840,17 +904,23 @@ Future<Vehicle?> openEditVehicle(
     editing: v,
   );
   if (d == null) return null;
-  final saved = ref
-      .read(customersStore.notifier)
-      .updateVehicle(
-        v.id,
-        plate: d.plate,
-        make: d.make,
-        model: d.model,
-        type: d.type,
-        details: d.details,
-        coOwner: d.coOwner,
-      );
+  final Vehicle saved;
+  try {
+    saved = await ref
+        .read(customersStore.notifier)
+        .updateVehicle(
+          v.id,
+          plate: d.plate,
+          make: d.make,
+          model: d.model,
+          type: d.type,
+          details: d.details,
+          coOwner: d.coOwner,
+        );
+  } on Exception catch (e) {
+    if (context.mounted) toast(context, '$e');
+    return null;
+  }
   if (context.mounted) toast(context, '${formatPlate(saved.plate)} updated');
   return saved;
 }
