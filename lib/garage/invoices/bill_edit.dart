@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,8 @@ import '../inventory/inventory_data.dart' show inventoryStore, partItemId;
 import '../payments/garage_payments.dart' show paymentsStore;
 import '../returns/garage_returns.dart' show GarageReturns, garageReturnsStore;
 import '../services/services_data.dart' show servicesStore;
+import '../data/garage_api.dart' show garageApiProvider;
+import 'bills_api.dart';
 import 'garage_invoices.dart';
 
 // Edit Invoice on the workshop's own bills, as Furcrew's checkout edits an
@@ -97,7 +100,11 @@ class BillEditor {
     final inv = ref.read(inventoryStore);
     final services = ref.read(servicesStore);
     final staff = {for (final x in seed.staff) x.name: x.id};
+    final server = ref.read(garageApiProvider) == null
+        ? null
+        : ref.read(serverBillingProvider).value;
     int? itemOf(BillLine l) {
+      if (server != null) return server.itemIdOf(l.itemId);
       if (l.product) {
         final p = inv.product(l.itemId);
         return p == null ? null : partItemId(p);
@@ -247,7 +254,7 @@ class BillEditor {
   }
 
   /// Saves form [s] over bill [id]; the reason when it can't.
-  String? save(
+  FutureOr<String?> save(
     int id,
     CheckoutState s, {
     required bool draft,
@@ -260,6 +267,9 @@ class BillEditor {
     }
     if (editBlockOf(current, ref.read(garageReturnsStore)) case final b?) {
       return b;
+    }
+    if (ref.read(garageApiProvider) != null) {
+      return _saveOnServer(kept, s, draft: draft);
     }
     // A draft is finished (or saved again) like a new bill, under its own
     // number; drafts have no edit history.
@@ -391,6 +401,78 @@ class BillEditor {
           ),
         );
     return null;
+  }
+}
+
+extension on BillEditor {
+  /// A real session: the edit goes to the server, with the money taken
+  /// now (a draft's payments when it's finished, else what's collected).
+  Future<String?> _saveOnServer(
+    GarageBill kept,
+    CheckoutState s, {
+    required bool draft,
+  }) async {
+    final now = DateTime.now();
+    final modes = {for (final m in s.paymentModes) m.id: m.label};
+    GarageBill bill;
+    List<BillPayment> payments;
+    if (kept.draft) {
+      bill = _store.billFrom(
+        s,
+        draft: draft,
+        id: kept.id,
+        no: kept.no,
+        stock: false,
+      );
+      payments = bill.payments;
+    } else {
+      final plan = _plan(kept.id, s)!;
+      final probe = _store.billFrom(
+        s,
+        draft: true,
+        id: kept.id,
+        no: kept.no,
+        stock: false,
+      );
+      bill = GarageBill(
+        id: kept.id,
+        no: kept.no,
+        at: kept.at,
+        channel: probe.channel,
+        customerId: probe.customerId,
+        vehicleId: probe.vehicleId,
+        lines: probe.lines,
+        overallDiscount: probe.overallDiscount,
+        due: _r2(plan.due.values.fold(0.0, (a, b) => a + b)),
+        notes: s.notes,
+      );
+      payments = [
+        for (final c in s.calcs)
+          if ((plan.collect[c.ledger.id] ?? 0) > 0.004)
+            for (final e in s.sharesOf(c).entries)
+              if (e.value > 0.004)
+                BillPayment(
+                  modes[e.key] ?? 'Cash',
+                  _r2(e.value),
+                  ledger: c.ledger.id,
+                  at: now,
+                ),
+      ];
+    }
+    try {
+      await ref
+          .read(billsServer)
+          .editBill(
+            kept.no,
+            bill,
+            wasDraft: kept.draft,
+            draft: draft,
+            payments: payments,
+          );
+      return null;
+    } on Object catch (e) {
+      return apiError(e);
+    }
   }
 }
 

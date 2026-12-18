@@ -60,7 +60,7 @@ class CheckoutSeed {
 
   /// Saves the edited invoice; the reason when it can't be. [excess] are
   /// the review's choices for money paid beyond the new total.
-  final String? Function(
+  final FutureOr<String?> Function(
     int invoiceId,
     CheckoutState s, {
     required bool draft,
@@ -90,8 +90,10 @@ class CheckoutSeed {
   /// The number the next invoice gets (`CO-<n>`).
   final int nextInvoiceNo;
 
-  /// Records a generated invoice; returns its number.
-  final String Function(CheckoutState s, {required bool draft})? onInvoice;
+  /// Records a generated invoice; returns its number. Throws when the
+  /// server refuses it.
+  final FutureOr<String> Function(CheckoutState s, {required bool draft})?
+  onInvoice;
 }
 
 final checkoutSeedProvider = Provider<CheckoutSeed?>((_) => null);
@@ -2416,7 +2418,13 @@ class CheckoutStore extends Notifier<CheckoutState> {
       if (error != null) return fail(error);
       state = s.copyWith(generating: true);
       await Future<void>.delayed(const Duration(milliseconds: 400));
-      lastInvoiceNo = seed.onInvoice?.call(s, draft: draft);
+      try {
+        lastInvoiceNo = await seed.onInvoice?.call(s, draft: draft);
+      } on Object catch (e) {
+        if (ref.mounted) state = state.copyWith(generating: false);
+        return fail(e is ApiException ? e.message : '$e');
+      }
+      if (!ref.mounted) return (invoiceId: 0, error: null);
       _furrcrewTimer?.cancel();
       state = _fresh();
       return (invoiceId: 0, error: null);
@@ -2501,12 +2509,13 @@ class CheckoutStore extends Notifier<CheckoutState> {
       state = s.copyWith(generating: true);
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (!ref.mounted) return fail('Closed before saving.');
-      final err = seed.onEdit?.call(
+      final err = await seed.onEdit?.call(
         e.invoiceId,
         state,
         draft: draft,
         excess: excess,
       );
+      if (!ref.mounted) return fail('Closed before saving.');
       if (err != null) {
         state = state.copyWith(generating: false);
         return fail(err);

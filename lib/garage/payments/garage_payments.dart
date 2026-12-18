@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/garage_api.dart' show garageApiProvider;
 import '../data/garage_data.dart';
 import '../data/garage_stores.dart';
 import '../invoices/garage_invoices.dart';
@@ -208,6 +209,9 @@ final laterBillPayments = Provider<Map<int, List<BillPayment>>>(
 class PaymentsStore extends Notifier<PaymentsBook> {
   @override
   PaymentsBook build() {
+    // Advances and refunds aren't on the server here yet; their samples
+    // point at sample bills, so a real session starts with none.
+    if (ref.watch(garageApiProvider) != null) return const PaymentsBook();
     final raw = (ref.read(garageDataProvider).raw['payments'] as Map?) ?? {};
     return PaymentsBook(
       advances: [

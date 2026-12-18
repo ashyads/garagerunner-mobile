@@ -15,6 +15,8 @@ import '../../features/documents/pdf_viewer_screen.dart';
 import '../../features/invoices/invoice_view_screen.dart' show openInvoiceView;
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
+import '../data/garage_api.dart' show garageApiProvider;
+import '../invoices/bills_api.dart';
 import '../invoices/garage_invoices.dart';
 import '../invoices/garage_pdf.dart';
 import '../widgets/garage_widgets.dart';
@@ -295,7 +297,11 @@ Future<void> openRecordPayment(
             if (f.customerId == null) 'customer',
             if (p.amount <= 0) 'amount',
           ];
-          final ready = missing.isEmpty && !p.over;
+          // Money beyond the bills becomes an advance, which a real
+          // session can't take yet
+          final real = ref.watch(garageApiProvider) != null;
+          final tooMuch = real && p.extra > 0.5;
+          final ready = missing.isEmpty && !p.over && !tooMuch;
           return _footer(
             sheet,
             ready: ready,
@@ -305,12 +311,40 @@ Future<void> openRecordPayment(
                       : 'Ready to save'
                 : p.over
                 ? 'Bill amounts add up to more than received'
+                : tooMuch
+                ? "That's ${formatInr(p.extra)} more than the bills owe"
                 : 'Add the ${missing.join(' and ')}',
             label: p.amount > 0
                 ? 'Receive ${formatInr(p.amount)}'
                 : 'Receive Payment',
             icon: LucideIcons.indianRupee,
-            onSubmit: () {
+            onSubmit: () async {
+              if (real) {
+                final bills = ref.read(garageBillsProvider);
+                String noOf(int id) => bills.firstWhere((b) => b.id == id).no;
+                try {
+                  final receipts = await ref
+                      .read(billsServer)
+                      .collect(
+                        {
+                          for (final e in p.allocation.entries)
+                            noOf(e.key): e.value,
+                        },
+                        mode: f.mode,
+                        reference: f.reference.trim(),
+                        note: f.note.trim(),
+                      );
+                  if (!sheet.mounted) return;
+                  toast(
+                    sheet,
+                    '${formatInr(p.amount)} received · ${receipts.join(', ')}',
+                  );
+                  Navigator.of(sheet).pop(receipts.firstOrNull);
+                } on Object catch (e) {
+                  if (sheet.mounted) toast(sheet, apiError(e));
+                }
+                return;
+              }
               final res = ref
                   .read(paymentsStore.notifier)
                   .recordPayment(

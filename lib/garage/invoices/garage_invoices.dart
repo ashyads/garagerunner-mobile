@@ -14,7 +14,9 @@ import '../data/garage_stores.dart';
 import '../inventory/inventory_data.dart' show inventoryStore;
 import '../payments/garage_payments.dart' show laterBillPayments, paymentsStore;
 import '../returns/garage_returns.dart' show garageReturnsStore;
+import '../data/garage_api.dart' show garageApiProvider;
 import 'bill_edit.dart' show billHistoryStore, editBlockOf;
+import 'bills_api.dart';
 import 'garage_pdf.dart' show garageInvoicePdfUrl, garageReceiptPdfUrl;
 import '../services/services_data.dart';
 
@@ -365,6 +367,21 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
     return ids.isEmpty ? 1001 : ids.reduce(math.max) + 1;
   }
 
+  /// Saves a bill generated (or saved as a draft) in Checkout on the
+  /// server, for the job card it was opened from; its number.
+  Future<String> recordOnServer(CheckoutState s, {required bool draft}) => ref
+      .read(billsServer)
+      .createBill(
+        billFrom(s, draft: draft, id: 0, no: '', stock: false),
+        draft: draft,
+        jobCard: ref.read(checkoutJobCard),
+      );
+
+  /// The server's billing records in a real session; null on sample data.
+  ServerBilling? get _server => ref.read(garageApiProvider) == null
+      ? null
+      : ref.read(serverBillingProvider).value;
+
   /// Keeps a bill generated (or saved as a draft) in Checkout; its number.
   String record(CheckoutState s, {required bool draft}) {
     final id = nextId;
@@ -382,6 +399,8 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
     required int id,
     required String no,
     DateTime? at,
+    // False when the server takes the stock (a real session)
+    bool stock = true,
   }) {
     final people = ref.read(customersStore);
     final customer = people.customer(int.tryParse(s.customer?.id ?? '') ?? -1);
@@ -390,7 +409,7 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
         : people.vehicles.where((v) => v.id == s.petId).firstOrNull;
     final modes = {for (final m in s.paymentModes) m.id: m.label};
     final calcs = s.isClinic ? const [] : s.calcs;
-    final taken = draft ? const <List<BillBatch>>[] : takeStock(s);
+    final taken = draft || !stock ? const <List<BillBatch>>[] : takeStock(s);
     at ??= DateTime.now();
     return GarageBill(
       id: id,
@@ -465,6 +484,7 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
   /// The bill as kept (a phone bill, else the sample), without payments
   /// recorded later from Payments.
   GarageBill? saved(int id) =>
+      _server?.bills.where((b) => b.id == id).firstOrNull ??
       state.where((b) => b.id == id).firstOrNull ??
       _sampleBills(
         ref.read(garageDataProvider),
@@ -485,6 +505,9 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
   /// The catalog id a checkout line came from: the product (`P-07`) or
   /// the labour item (`L-02`).
   String _itemKey(CartItem i) {
+    if (_server case final server?) {
+      return server.catalogIdOf(i.itemId) ?? '';
+    }
     if (i.type == ItemType.product) {
       return ref.read(inventoryStore).productOfItem(i.itemId)?.id ?? '';
     }
@@ -564,6 +587,10 @@ class _NullifiedBills extends Notifier<Map<int, BillNullified>> {
 
 /// Every invoice on file, newest first.
 final garageBillsProvider = Provider<List<GarageBill>>((ref) {
+  // A real session: the server's bills (none while they load)
+  if (ref.watch(garageApiProvider) != null) {
+    return ref.watch(serverBillingProvider).value?.bills ?? const [];
+  }
   final gone = ref.watch(_discardedSamples);
   final voided = ref.watch(garageNullifiedStore);
   // Money received after a bill was saved (Payments → Record Payment).
@@ -751,6 +778,11 @@ final garageInvoicesSeed = Provider<InvoicesSeed>((ref) {
     ],
     receipts: receiptRowsOf(bills),
     discard: (id) {
+      if (ref.read(garageApiProvider) != null) {
+        final b = ref.read(garageBillsProvider).where((b) => b.id == id);
+        if (b.isNotEmpty) ref.read(billsServer).discardDraft(b.first.no);
+        return;
+      }
       if (ref.read(garageBillsStore).any((b) => b.id == id)) {
         ref.read(garageBillsStore.notifier).discard(id);
       } else {
@@ -762,6 +794,9 @@ final garageInvoicesSeed = Provider<InvoicesSeed>((ref) {
       names: _ledgerNames(ref),
     ),
     nullify: (id, {required remarks, disposition, refund, reference = ''}) {
+      if (ref.read(garageApiProvider) != null) {
+        return 'Nullifying an invoice is not available yet.';
+      }
       final b = ref
           .read(garageBillsProvider)
           .where((b) => b.id == id)
