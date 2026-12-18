@@ -48,7 +48,7 @@ void main() {
     expect(server.paths, ['/api/auth/csrf', '/api/ping', '/api/ping']);
     final h = server.calls.last.headers;
     expect(h['X-XSRF-TOKEN'], 'tok123');
-    expect(h['X-Client-Type'], 'web');
+    expect(h['X-Client-Type'], 'mobile');
   });
 
   test('shows the first validation error, then the message', () async {

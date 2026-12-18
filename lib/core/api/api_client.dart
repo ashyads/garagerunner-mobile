@@ -47,7 +47,7 @@ class ApiClient {
            headers: const {
              'Accept': 'application/json',
              'Content-Type': 'application/json',
-             'X-Client-Type': 'web',
+             'X-Client-Type': 'mobile',
            },
          ),
        ) {

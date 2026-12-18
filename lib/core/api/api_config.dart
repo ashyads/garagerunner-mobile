@@ -147,3 +147,64 @@ abstract final class Endpoints {
   static String attendanceCheckOut(String ws, Object recordId) =>
       '${attendance(ws)}/$recordId/check-out';
 }
+
+/// The GarageRunner backend's paths (`garagerunner_backend`, see its
+/// `docs/api-map.md`), for the garage screens. Ids are MongoDB id strings.
+abstract final class GarageEndpoints {
+  // ── Workspace ──
+  static const garage = '/api/garage';
+  static const billingEntities = '/api/garage/billing-entities';
+  static const today = '/api/dashboard/today';
+  static const referenceLists = '/api/reference/lists';
+  static const vehicleModels = '/api/reference/vehicle-models';
+
+  // ── Staff and attendance ──
+  static const staff = '/api/staff';
+  static const staffOptions = '/api/staff/options';
+  static String staffMember(String id) => '$staff/$id';
+  static const attendance = '/api/attendance';
+  static const attendanceMe = '/api/attendance/me';
+  static const checkIn = '/api/attendance/check-in';
+  static const checkOut = '/api/attendance/check-out';
+
+  // ── Job cards ──
+  static const jobCards = '/api/job-cards';
+  static const jobBoard = '/api/job-cards/board';
+  static String jobCard(String id) => '$jobCards/$id';
+  static String jobCardMove(String id) => '${jobCard(id)}/move';
+
+  // ── Customers and vehicles ──
+  static const customers = '/api/customers';
+  static String customer(String id) => '$customers/$id';
+  static String customerSummary(String id) => '${customer(id)}/summary';
+  static String customerActivity(String id) => '${customer(id)}/activity';
+  static const vehicles = '/api/vehicles';
+  static String vehicle(String id) => '$vehicles/$id';
+  static String vehicleHistory(String id) => '${vehicle(id)}/history';
+
+  // ── Catalog ──
+  static const catalog = '/api/catalog';
+  static String catalogItem(String id) => '$catalog/$id';
+
+  // ── Checkout, invoices and receipts ──
+  static const checkoutOptions = '/api/checkout/options';
+  static String checkoutCustomer(String id) => '/api/checkout/customers/$id';
+  static const invoices = '/api/invoices';
+  static String invoice(String id) => '$invoices/$id';
+  static String invoiceFinalize(String id) => '${invoice(id)}/finalize';
+  static String invoicePayments(String id) => '${invoice(id)}/payments';
+  static String invoiceReturnable(String id) => '${invoice(id)}/returnable';
+  static const receipts = '/api/receipts';
+  static String receipt(String id) => '$receipts/$id';
+
+  // ── Money ──
+  static const advances = '/api/advances';
+  static String advanceRefund(String id) => '$advances/$id/refund';
+  static const refunds = '/api/refunds';
+  static const collections = '/api/payments/collections';
+
+  // ── Returns ──
+  static const returns = '/api/returns';
+  static String returnOf(String id) => '$returns/$id';
+  static String returnCancel(String id) => '${returnOf(id)}/cancel';
+}

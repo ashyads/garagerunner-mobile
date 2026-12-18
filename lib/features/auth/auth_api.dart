@@ -30,6 +30,8 @@ class HttpAuthApi implements AuthApi {
     'phone': phone,
     'deviceId': _deviceId,
     'code': ?code,
+    // Sessions show on Settings > Security as the app, not the web.
+    if (code != null) 'client': 'mobile',
   };
 
   @override
@@ -58,6 +60,8 @@ class HttpAuthApi implements AuthApi {
     'email': email,
     'deviceId': _deviceId,
     'code': ?code,
+    // Sessions show on Settings > Security as the app, not the web.
+    if (code != null) 'client': 'mobile',
   };
 
   @override
