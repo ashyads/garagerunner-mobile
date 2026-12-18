@@ -18,6 +18,7 @@ import '../today/estimate_data.dart' show workshopCatalogProvider;
 import 'business_data.dart' show garageFirmProvider;
 import 'garage_settings_screen.dart' show saveBar;
 import 'print_templates.dart';
+import 'garage_subscription_screen.dart';
 
 /// Settings > Print Templates (the dashboard's `/settings/print-templates`):
 /// how each document prints. For the document picked from the chips: its
@@ -99,9 +100,27 @@ class _PrintTemplatesState extends ConsumerState<PrintTemplatesScreen> {
             expand: true,
             onPressed: () => Navigator.of(sheet).pop(true),
           ),
+          TextButton(
+            onPressed: () => Navigator.of(sheet).pop(false),
+            child: Text(
+              'See Plans and Add-ons',
+              style: AppText.sm.copyWith(
+                color: Tone.accent,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         ],
       ),
     );
+    if (classic == false && mounted) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const GarageSubscriptionScreen(),
+        ),
+      );
+      return;
+    }
     if (classic != true) return;
     _commit({
       for (final MapEntry(:key, :value) in _drafts.entries)
@@ -1037,7 +1056,7 @@ class _PremiumBody extends StatelessWidget {
         ),
       const SizedBox(height: 4),
       Text(
-        'Premium will be on Settings > Subscription, which is coming soon. Your colour, switches, fields and text are free and can be saved now.',
+        'Premium Print Templates is an add-on, coming soon to your subscription. Your colour, switches, fields and text are free and can be saved now.',
         style: AppText.xs.copyWith(color: Tone.muted),
       ),
     ],

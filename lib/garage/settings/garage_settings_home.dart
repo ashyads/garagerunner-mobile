@@ -21,6 +21,7 @@ import 'business_data.dart';
 import 'garage_settings_screen.dart';
 import 'security_screen.dart';
 import 'print_templates_screen.dart';
+import 'garage_subscription_screen.dart';
 
 /// Settings home (the dashboard's `/settings`, phone view): the garage
 /// banner with Edit Profile and My Profile, then the settings in groups.
@@ -167,10 +168,10 @@ class _HomeState extends ConsumerState<GarageSettingsHome> {
           (
             icon: LucideIcons.creditCard,
             title: 'Subscription',
-            desc: 'Your plan and GarageRunner bills',
-            meta: null,
-            keywords: 'plan billing',
-            open: null,
+            desc: 'Your plan and add-ons',
+            meta: '${garageSubscription.plan} · Active',
+            keywords: 'plan billing addon premium upgrade',
+            open: () => _push(const GarageSubscriptionScreen()),
           ),
           (
             icon: LucideIcons.headphones,
