@@ -583,6 +583,13 @@ class ReturnsApi {
     ),
   );
 
+  /// Whether a sales return can be cancelled here (refund kept back, stock
+  /// taken out again).
+  bool get canCancel => false;
+
+  Future<ClientReturn> cancelClientReturn(String ws, int id) async =>
+      throw const ApiException('Cancelling a return is not available.');
+
   Future<List<GrnOption>> grns(String ws) async {
     final res = await _api.get(
       '/api/workspaces/$ws/grns',

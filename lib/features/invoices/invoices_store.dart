@@ -28,8 +28,9 @@ class InvoicesSeed {
   /// What nullifying an invoice settles, worked out on the phone.
   final NullifyPreview Function(int invoiceId)? nullifyPreview;
 
-  /// Nullifies an invoice kept on the phone; an error message, or null.
-  final String? Function(
+  /// Nullifies an invoice kept on the phone (or by the app's own server
+  /// layer); an error message, or null.
+  final FutureOr<String?> Function(
     int invoiceId, {
     required String remarks,
     String? disposition,
@@ -424,7 +425,7 @@ class InvoicesStore extends Notifier<InvoicesState> {
     String reference = '',
   }) async {
     if (ref.read(invoicesSeedProvider)?.nullify case final local?) {
-      final err = local(
+      final err = await local(
         invoiceId,
         remarks: remarks.trim(),
         disposition: disposition,

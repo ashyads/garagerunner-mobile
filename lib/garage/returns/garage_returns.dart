@@ -5,9 +5,11 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../../core/api/api_client.dart' show ApiException;
 import '../../features/returns/returns_api.dart';
+import '../data/garage_api.dart' show garageApiProvider;
 import '../data/garage_data.dart';
 import '../inventory/inventory_data.dart' show Batch, Product, inventoryStore;
 import '../inventory/procurement_data.dart' show procurementStore;
+import '../invoices/bills_api.dart';
 import '../invoices/garage_invoices.dart';
 import '../services/services_data.dart';
 
@@ -41,14 +43,24 @@ class GarageReturnsStore extends Notifier<GarageReturns> {
   @override
   GarageReturns build() {
     final raw = (ref.read(garageDataProvider).raw['returns'] as Map?) ?? {};
+    // A real session: the server's sales returns. Returns to suppliers come
+    // with inventory, so they stay the sample's for now.
+    final real = ref.watch(garageApiProvider) != null;
     return GarageReturns(
-      client: _maps(raw['CLIENT_RETURNS']),
+      client: real
+          ? ref.watch(serverBillingProvider).value?.returns ?? const []
+          : _maps(raw['CLIENT_RETURNS']),
       supplier: _maps(raw['SUPPLIER_RETURNS']),
     );
   }
 
   void addClient(ReturnRecord r) => state = GarageReturns(
     client: [r, ...state.client],
+    supplier: state.supplier,
+  );
+
+  void replaceClient(ReturnRecord r) => state = GarageReturns(
+    client: [for (final x in state.client) x['id'] == r['id'] ? r : x],
     supplier: state.supplier,
   );
 
@@ -114,7 +126,19 @@ class GarageReturnsApi implements ReturnsApi {
     ];
   }
 
-  List<ReturnRecord> get _sources => _maps(_data['REFUND_SOURCES']);
+  bool get _real => ref.read(garageApiProvider) != null;
+
+  /// Where refunds are paid from: the garage's pay modes in a real session.
+  List<ReturnRecord> get _sources {
+    if (!_real) return _maps(_data['REFUND_SOURCES']);
+    final server = ref.read(serverBillingProvider).value;
+    final entity = '${server?.ledgers.firstOrNull?['name'] ?? ''}';
+    return [
+      for (final m in server?.modes ?? const <String>[])
+        {'id': refundSourceOf(m), 'mode': m, 'label': m, 'entity': entity},
+    ];
+  }
+
   List<ReturnRecord> get _catalog => _maps(ref.read(servicesStore));
 
   GarageBill? _bill(int id) => _bills.where((b) => b.id == id).firstOrNull;
@@ -487,6 +511,7 @@ class GarageReturnsApi implements ReturnsApi {
   Future<ClientReturn> createClientReturn(String ws, ReturnRecord body) async {
     final b = _bill(_i(body['invoiceId']));
     if (b == null) throw const ApiException('Invoice not found');
+    if (_real) return _client(await _createOnServer(b, body));
     final all = _returns.client;
     final id = all.fold(0, (a, r) => math.max(a, _i(r['id']))) + 1;
     final day = _day(body['returnDate']) ?? DateTime.now();
@@ -553,6 +578,74 @@ class GarageReturnsApi implements ReturnsApi {
     }
     ref.read(garageReturnsStore.notifier).addClient(r);
     return _client(r);
+  }
+
+  Future<ReturnRecord> _createOnServer(GarageBill b, ReturnRecord body) async {
+    final pays = _maps(body['refundPayments']);
+    if (body['action'] == 'CASH_REFUND' && pays.length > 1) {
+      throw const ApiException('Refund the money in one payment mode.');
+    }
+    final items = <String, double>{};
+    for (final i in _maps(body['items'])) {
+      final l = b.lines.elementAtOrNull(_i(i['invoiceDetailId']) - 1);
+      if (l == null || _d(i['quantity']) <= 0) continue;
+      items[l.lineId] = (items[l.lineId] ?? 0) + _d(i['quantity']);
+    }
+    final source = pays.isEmpty
+        ? null
+        : _sources.elementAtOrNull(_i(pays.first['paymentSourceId']) - 1);
+    try {
+      return await ref
+          .read(billsServer)
+          .recordReturn(
+            invoiceNo: b.no,
+            action: '${body['action']}',
+            reason: '${body['reason'] ?? ''}',
+            notes: '${body['notes'] ?? ''}',
+            restock: body['restockSellable'] == true,
+            items: items,
+            refundMode: source?['mode'] as String?,
+          );
+    } on ApiException {
+      rethrow;
+    } on Object catch (e) {
+      throw ApiException(apiError(e));
+    }
+  }
+
+  @override
+  bool get canCancel => true;
+
+  @override
+  Future<ClientReturn> cancelClientReturn(String ws, int id) async {
+    final r = _returns.client.where((r) => _i(r['id']) == id).firstOrNull;
+    if (r == null) throw const ApiException('Return not found');
+    if (_real) {
+      try {
+        await ref.read(billsServer).cancelReturn('${r['no']}');
+      } on ApiException {
+        rethrow;
+      } on Object catch (e) {
+        throw ApiException(apiError(e));
+      }
+      return clientReturn(ws, id);
+    }
+    if (r['action'] == 'CASH_REFUND') {
+      throw const ApiException(
+        "A cash refund has been paid out and can't be cancelled",
+      );
+    }
+    // Restocked parts leave stock again.
+    for (final i in _maps(r['items'])) {
+      if (i['restocked'] == true && i['batchId'] != null) {
+        ref
+            .read(inventoryStore.notifier)
+            .adjustBatch('${i['batchId']}', -_d(i['qty']));
+      }
+    }
+    final done = {...r, 'status': 'CANCELLED'};
+    ref.read(garageReturnsStore.notifier).replaceClient(done);
+    return _client(done);
   }
 
   // ── New return to supplier ──────────────────────────────────────────

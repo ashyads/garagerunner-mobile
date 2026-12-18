@@ -264,6 +264,23 @@ class ClientReturnDetail extends Notifier<DetailState<ClientReturn>> {
     return const DetailState();
   }
 
+  /// Cancels this return: stock goes back out and an unused credit note is
+  /// voided. An error message, or null.
+  Future<String?> cancel() async {
+    final api = ref.read(returnsApiProvider), ws = _wsOf(ref);
+    if (api == null || ws == null) return 'Connect to the internet.';
+    try {
+      final v = await api.cancelClientReturn(ws, id);
+      if (ref.mounted) state = DetailState(loading: false, value: v);
+      if (ref.exists(returnsStore)) {
+        await ref.read(returnsStore.notifier).reload();
+      }
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
   Future<void> load() async {
     final api = ref.read(returnsApiProvider), ws = _wsOf(ref);
     if (api == null || ws == null) {

@@ -12,7 +12,7 @@ import '../data/garage_data.dart';
 import '../checkout/garage_checkout.dart' show labourItemBase;
 import '../data/garage_stores.dart';
 import '../inventory/inventory_data.dart' show inventoryStore;
-import '../payments/garage_payments.dart' show laterBillPayments, paymentsStore;
+import '../payments/garage_payments.dart' show laterBillPayments, payModeOf, paymentsStore;
 import '../returns/garage_returns.dart' show garageReturnsStore;
 import '../data/garage_api.dart' show garageApiProvider;
 import 'bill_edit.dart' show billHistoryStore, editBlockOf;
@@ -793,39 +793,59 @@ final garageInvoicesSeed = Provider<InvoicesSeed>((ref) {
       ref.read(garageBillsProvider).firstWhere((b) => b.id == id),
       names: _ledgerNames(ref),
     ),
-    nullify: (id, {required remarks, disposition, refund, reference = ''}) {
-      if (ref.read(garageApiProvider) != null) {
-        return 'Nullifying an invoice is not available yet.';
-      }
-      final b = ref
-          .read(garageBillsProvider)
-          .where((b) => b.id == id)
-          .firstOrNull;
-      if (b == null) return 'Invoice not found.';
-      if (b.nullified != null) return 'This invoice is already nullified.';
-      final p = nullifyPreviewOf(b);
-      final pay = ref.read(paymentsStore.notifier);
-      for (final x in b.payments.where((x) => x.fromAdvance.isNotEmpty)) {
-        pay.restoreAdvance(x.fromAdvance, x.amount);
-      }
-      String? refundNo;
-      if (disposition == 'CASH_REFUND' && p.paymentsToSettle > 0) {
-        refundNo = pay
-            .recordRefund(
-              customerId: b.customerId,
-              amount: p.paymentsToSettle,
-              reason: 'Invoice ${b.no} nullified: $remarks',
-              mode: refund?.split(':').last ?? 'Cash',
-              ledger: b.payments.firstOrNull?.ledger ?? 1,
-              against: b.no,
-            )
-            .no;
-      }
-      ref
-          .read(garageNullifiedStore.notifier)
-          .add(id, BillNullified(remarks, DateTime.now(), refundNo: refundNo));
-      return null;
-    },
+    nullify:
+        (id, {required remarks, disposition, refund, reference = ''}) async {
+          if (ref.read(garageApiProvider) != null) {
+            final b = ref.read(garageBillsProvider).where((b) => b.id == id);
+            if (b.isEmpty) return 'Invoice not found.';
+            try {
+              await ref
+                  .read(billsServer)
+                  .nullify(
+                    b.first.no,
+                    reason: remarks,
+                    refundMode: disposition == 'CASH_REFUND'
+                        ? payModeOf(refund?.split(':').last ?? 'Cash')
+                        : null,
+                    reference: reference,
+                  );
+              return null;
+            } on Object catch (e) {
+              return apiError(e);
+            }
+          }
+          final b = ref
+              .read(garageBillsProvider)
+              .where((b) => b.id == id)
+              .firstOrNull;
+          if (b == null) return 'Invoice not found.';
+          if (b.nullified != null) return 'This invoice is already nullified.';
+          final p = nullifyPreviewOf(b);
+          final pay = ref.read(paymentsStore.notifier);
+          for (final x in b.payments.where((x) => x.fromAdvance.isNotEmpty)) {
+            pay.restoreAdvance(x.fromAdvance, x.amount);
+          }
+          String? refundNo;
+          if (disposition == 'CASH_REFUND' && p.paymentsToSettle > 0) {
+            refundNo = pay
+                .recordRefund(
+                  customerId: b.customerId,
+                  amount: p.paymentsToSettle,
+                  reason: 'Invoice ${b.no} nullified: $remarks',
+                  mode: refund?.split(':').last ?? 'Cash',
+                  ledger: b.payments.firstOrNull?.ledger ?? 1,
+                  against: b.no,
+                )
+                .no;
+          }
+          ref
+              .read(garageNullifiedStore.notifier)
+              .add(
+                id,
+                BillNullified(remarks, DateTime.now(), refundNo: refundNo),
+              );
+          return null;
+        },
   );
 });
 

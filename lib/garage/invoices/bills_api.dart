@@ -6,6 +6,7 @@ import '../data/customers_api.dart' show vehicleNo;
 import '../data/garage_api.dart';
 import '../data/garage_data.dart' show formatPlate;
 import '../data/garage_stores.dart';
+import '../payments/garage_payments.dart' show Advance, Refund, openBills;
 import 'garage_invoices.dart';
 
 // Bills, receipts and what checkout needs, from the GarageRunner API in a
@@ -40,7 +41,23 @@ class ServerBilling {
     required this.mechanics,
     required this.channels,
     required this.jobs,
+    this.modes = const [],
+    this.advances = const [],
+    this.refunds = const [],
+    this.returns = const [],
   });
+
+  /// The garage's pay modes.
+  final List<String> modes;
+
+  /// Advances and credit notes (voided ones left out), newest first.
+  final List<Advance> advances;
+
+  /// Refunds not made on a return (those are on the return).
+  final List<Refund> refunds;
+
+  /// Sales returns, as the returns screens keep them.
+  final List<Map<String, dynamic>> returns;
 
   /// Bills for customers, newest first (workshop use left out).
   final List<GarageBill> bills;
@@ -134,7 +151,103 @@ GarageBill billFromApi(Map<String, dynamic> b) {
               : '',
         ),
     ],
+    nullified: switch (b['nullified']) {
+      final Map n => BillNullified(
+        '${n['reason'] ?? ''}',
+        at(n['at']),
+        refundNo: n['refund_number'] as String?,
+      ),
+      _ => null,
+    },
   );
+}
+
+DateTime _atOf(Object? iso) =>
+    DateTime.tryParse('${iso ?? ''}')?.toLocal() ?? DateTime.now();
+
+/// Credit notes are numbered apart from advances (CN-1001, ADV-1001): keep
+/// their ids apart too.
+const _creditNoteIds = 500000;
+
+Advance advanceFromApi(Map<String, dynamic> a) {
+  final credit = a['source'] == 'credit_note';
+  return Advance(
+    id: billIdOf('${a['number']}') + (credit ? _creditNoteIds : 0),
+    no: '${a['number']}',
+    at: _atOf(a['at']),
+    customerId: (a['customer_code'] as num?)?.toInt() ?? 0,
+    mode: credit ? 'Credit Note' : '${a['mode']}',
+    ledger: ledgerIdOf['${a['ledger']}'] ?? 1,
+    amount: _d(a['amount']),
+    used: _d(a['used']),
+    refunded: _d(a['refunded']),
+    reference: '${a['reference'] ?? ''}',
+    note: '${a['note'] ?? ''}',
+  );
+}
+
+Refund refundFromApi(Map<String, dynamic> f) => Refund(
+  id: billIdOf('${f['number']}'),
+  no: '${f['number']}',
+  at: _atOf(f['at']),
+  customerId: (f['customer_code'] as num?)?.toInt(),
+  mode: '${f['mode']}',
+  ledger: ledgerIdOf['${f['ledger']}'] ?? 1,
+  amount: _d(f['amount']),
+  reason: '${f['reason'] ?? ''}',
+  against: '${f['against'] ?? ''}',
+  reference: '${f['reference'] ?? ''}',
+);
+
+/// Refund sources are the garage's pay modes; a refund comes from one.
+String refundSourceOf(String mode) => mode.toLowerCase();
+
+/// A sales return as the returns screens keep them (the dashboard's
+/// `ClientReturn`), with [refunds] by number for its refund receipt.
+Map<String, dynamic> returnFromApi(
+  Map<String, dynamic> r,
+  Map<String, Map<String, dynamic>> refunds,
+  List<Map<String, dynamic>> catalog,
+) {
+  final refund = refunds['${r['refund_number']}'];
+  final at = _atOf(r['created_at']);
+  String two(int n) => '$n'.padLeft(2, '0');
+  return {
+    'id': billIdOf('${r['number']}'),
+    'no': '${r['number']}',
+    'invoiceId': billIdOf('${r['invoice_number']}'),
+    'date': '${at.year}-${two(at.month)}-${two(at.day)}',
+    'action': '${r['action']}',
+    'status': '${r['status']}',
+    'reason': '${r['reason'] ?? ''}',
+    'notes': '${r['notes'] ?? ''}',
+    'restock': r['restock'] == true,
+    'items': [
+      for (final i in (r['items'] as List? ?? const []).cast<Map>())
+        {
+          'lineId': '${i['line_id']}',
+          'name': '${i['name']}',
+          'kind': '${i['kind']}',
+          'code':
+              catalog
+                  .where((c) => c['id'] == i['item_id'])
+                  .firstOrNull?['code'] ??
+              '',
+          'qty': _d(i['qty']),
+          'unitRefund': _d(i['unit_refund']),
+          if (i['kind'] == 'part') 'restocked': r['restock'] == true,
+        },
+    ],
+    'receipts': [
+      if (refund != null)
+        {
+          'no': '${refund['number']}',
+          'sourceId': refundSourceOf('${refund['mode']}'),
+          'amount': _d(refund['amount']),
+          if (refund['reference'] != null) 'reference': refund['reference'],
+        },
+    ],
+  };
 }
 
 /// Bill [b] as the server takes it (without payments). Rates go back
@@ -213,14 +326,19 @@ Future<List<Map<String, dynamic>>> _every(
 final serverBillingProvider = FutureProvider<ServerBilling?>((ref) async {
   final api = ref.watch(garageApiProvider);
   if (api == null) return null;
-  final (opts, catalog, raw) = await (
+  final (opts, catalog, raw, advances, refunds, returns) = await (
     api.get(
       GarageEndpoints.checkoutOptions,
       (j) => Map<String, dynamic>.from(j as Map),
     ),
     _every(api, GarageEndpoints.catalog, {'include_inactive': true}),
     _every(api, GarageEndpoints.invoices, {'full': true}),
+    _every(api, GarageEndpoints.advances),
+    _every(api, GarageEndpoints.refunds),
+    _every(api, GarageEndpoints.returns),
   ).wait;
+  final byNo = {for (final f in refunds) '${f['number']}': f};
+  final onReturns = {for (final r in returns) '${r['refund_number']}'};
   final billed = [
     for (final b in raw)
       if (b['channel'] != workshopUse) b,
@@ -245,6 +363,16 @@ final serverBillingProvider = FutureProvider<ServerBilling?>((ref) async {
         if (b['job_card_number'] != null)
           billIdOf('${b['number']}'): '${b['job_card_number']}',
     },
+    modes: [for (final m in opts['payment_modes'] as List? ?? const []) '$m'],
+    advances: [
+      for (final a in advances)
+        if (a['void'] != true) advanceFromApi(a),
+    ],
+    refunds: [
+      for (final f in refunds)
+        if (!onReturns.contains('${f['number']}')) refundFromApi(f),
+    ],
+    returns: [for (final r in returns) returnFromApi(r, byNo, catalog)],
   );
 });
 
@@ -366,6 +494,126 @@ class BillsServer {
       await refresh();
     }
     return receipts;
+  }
+}
+
+extension MoneyOnServer on BillsServer {
+  Map<String, dynamic> _json(Object? j) => Map<String, dynamic>.from(j as Map);
+  GarageApi get _api => ref.read(garageApiProvider)!;
+
+  Future<Advance> takeAdvance({
+    required int customerId,
+    required double amount,
+    required String mode,
+    int? ledger,
+    String reference = '',
+    String note = '',
+  }) async {
+    final out = await _api.post(GarageEndpoints.advances, {
+      'customer_id': '$customerId',
+      'amount': _r2(amount),
+      'mode': mode,
+      if (ledger != null) 'ledger': ledgerSlotOf(ledger),
+      'reference': reference.isEmpty ? null : reference,
+      'note': note.isEmpty ? null : note,
+    }, _json);
+    await refresh();
+    return advanceFromApi(out);
+  }
+
+  Future<Refund> refundAdvance(
+    Advance a,
+    double amount,
+    String mode,
+    String reason, {
+    String reference = '',
+  }) async {
+    final out = await _api.post(GarageEndpoints.advanceRefund(a.no), {
+      'amount': _r2(amount),
+      'mode': mode,
+      'reason': reason,
+      'reference': reference.isEmpty ? null : reference,
+    }, _json);
+    await refresh();
+    return refundFromApi(out);
+  }
+
+  /// Pays the customer's open bills, oldest first, from what their
+  /// advances and credit notes hold. What was used.
+  Future<double> payFromAdvances(int customerId) async {
+    final server = await ref.read(serverBillingProvider.future);
+    var left = (server?.advances ?? const <Advance>[])
+        .where((a) => a.customerId == customerId)
+        .fold(0.0, (s, a) => s + a.left);
+    var used = 0.0;
+    final open = openBills(server?.bills ?? const [], customerId: customerId);
+    try {
+      for (final o in open) {
+        final take = _r2(left < o.outstanding ? left : o.outstanding);
+        if (take <= 0) break;
+        await _api.post(GarageEndpoints.invoicePayments(o.bill.no), {
+          'payments': [
+            {'mode': 'Advance', 'amount': take},
+          ],
+        }, _json);
+        left = _r2(left - take);
+        used = _r2(used + take);
+      }
+    } finally {
+      await refresh();
+    }
+    return used;
+  }
+
+  /// A sales return on bill [invoiceNo]; the return as the screens keep
+  /// it.
+  Future<Map<String, dynamic>> recordReturn({
+    required String invoiceNo,
+    required String action,
+    required String reason,
+    required String notes,
+    required bool restock,
+    required Map<String, double> items,
+    String? refundMode,
+  }) async {
+    final out = await _api.post(GarageEndpoints.returns, {
+      'invoice_id': invoiceNo,
+      'action': action,
+      'reason': reason,
+      'notes': notes.isEmpty ? null : notes,
+      'restock': restock,
+      'items': [
+        for (final MapEntry(key: line, value: qty) in items.entries)
+          {'line_id': line, 'qty': qty},
+      ],
+      'refund_mode': action == 'CASH_REFUND' ? refundMode : null,
+    }, _json);
+    await refresh();
+    final server = await ref.read(serverBillingProvider.future);
+    return server?.returns.where((r) => r['no'] == out['number']).firstOrNull ??
+        returnFromApi(out, const {}, const []);
+  }
+
+  Future<void> cancelReturn(String no) async {
+    await _api.post(GarageEndpoints.returnCancel(no), const {}, _json);
+    await refresh();
+  }
+
+  /// Nullifies bill [no]: refunds the money paid in [refundMode], or keeps
+  /// it.
+  Future<void> nullify(
+    String no, {
+    required String reason,
+    String? refundMode,
+    String reference = '',
+  }) async {
+    await _api.post(GarageEndpoints.invoiceNullify(no), {
+      'reason': reason,
+      'settle': refundMode == null ? 'none' : 'refund',
+      'refund_mode': refundMode,
+      'refund_reference': reference.isEmpty ? null : reference,
+    }, _json);
+    await refresh();
   }
 }
 

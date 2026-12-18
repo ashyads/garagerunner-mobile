@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show RequestOptions;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:garagerunner_mobile/core/api/api_client.dart';
@@ -60,6 +61,13 @@ Map<String, Object?> upi(double amount, String receipt) => {
   'at': '2026-12-18T13:34:00Z',
   'receipt_no': receipt,
   'advance_allocations': null,
+};
+
+/// A garage with no advances, refunds or returns yet.
+final noMoney = <String, Reply Function(RequestOptions)>{
+  'GET ${GarageEndpoints.advances}': (_) => ok(page([])),
+  'GET ${GarageEndpoints.refunds}': (_) => ok(page([])),
+  'GET ${GarageEndpoints.returns}': (_) => ok(page([])),
 };
 
 Map<String, Object?> page(List<Object?> items) => {
@@ -171,6 +179,7 @@ void main() {
         },
         'GET ${GarageEndpoints.customers}': (_) => ok(page([])),
         'GET ${GarageEndpoints.vehicles}': (_) => ok(page([])),
+        ...noMoney,
         'POST ${GarageEndpoints.invoicePayments('CO-1001')}': (o) {
           final p = ((o.data as Map)['payments'] as List).single as Map;
           expect((p['mode'], p['amount']), ('Cash', 770.0));

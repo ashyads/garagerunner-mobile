@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/garage_api.dart' show garageApiProvider;
 import '../data/garage_data.dart';
 import '../data/garage_stores.dart';
+import '../invoices/bills_api.dart' show serverBillingProvider;
 import '../invoices/garage_invoices.dart';
 import '../returns/garage_returns.dart';
 
@@ -209,9 +210,14 @@ final laterBillPayments = Provider<Map<int, List<BillPayment>>>(
 class PaymentsStore extends Notifier<PaymentsBook> {
   @override
   PaymentsBook build() {
-    // Advances and refunds aren't on the server here yet; their samples
-    // point at sample bills, so a real session starts with none.
-    if (ref.watch(garageApiProvider) != null) return const PaymentsBook();
+    // A real session: the server's advances, credit notes and refunds.
+    if (ref.watch(garageApiProvider) != null) {
+      final server = ref.watch(serverBillingProvider).value;
+      return PaymentsBook(
+        advances: server?.advances ?? const [],
+        refunds: server?.refunds ?? const [],
+      );
+    }
     final raw = (ref.read(garageDataProvider).raw['payments'] as Map?) ?? {};
     return PaymentsBook(
       advances: [
@@ -627,7 +633,8 @@ List<MoneyRow> moneyRows(
       );
     }
   }
-  for (final a in book.advances) {
+  // A credit note (from a return) was never paid in, so it isn't a receipt.
+  for (final a in book.advances.where((a) => a.mode != 'Credit Note')) {
     final p = party(a.customerId);
     rows.add(
       MoneyRow(

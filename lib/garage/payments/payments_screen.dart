@@ -1244,13 +1244,13 @@ class _DueCard extends ConsumerWidget {
                           icon: LucideIcons.wallet,
                           size: AppButtonSize.small,
                           expand: true,
-                          onPressed: () {
-                            final used = ref
-                                .read(paymentsStore.notifier)
-                                .applyAdvances(
-                                  ref.read(garageBillsProvider),
-                                  d.customerId!,
-                                );
+                          onPressed: () async {
+                            final used = await payFromAdvance(
+                              context,
+                              ref,
+                              d.customerId!,
+                            );
+                            if (used == null || !context.mounted) return;
                             toast(
                               context,
                               '${formatInr(used)} of advance set against '
@@ -1410,13 +1410,13 @@ class _AdvanceCard extends ConsumerWidget {
                     expand: true,
                     onPressed: openBills == 0
                         ? null
-                        : () {
-                            final used = ref
-                                .read(paymentsStore.notifier)
-                                .applyAdvances(
-                                  ref.read(garageBillsProvider),
-                                  a.customerId,
-                                );
+                        : () async {
+                            final used = await payFromAdvance(
+                              context,
+                              ref,
+                              a.customerId,
+                            );
+                            if (used == null || !context.mounted) return;
                             toast(
                               context,
                               '${formatInr(used)} set against $openBills '

@@ -9,9 +9,11 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/widgets/common.dart' show AppSearchField;
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/action_menu.dart' show showConfirmSheet;
 import '../../core/widgets/app_button.dart';
+import '../../core/widgets/pinned_bar.dart';
 import '../checkout/checkout_widgets.dart' show formatAmount;
-import '../clients/clients_widgets.dart' show ClientAvatar;
+import '../clients/clients_widgets.dart' show ClientAvatar, toast;
 import '../invoices/invoice_view_screen.dart'
     show
         ViewCell,
@@ -997,6 +999,37 @@ ListView _detailList(BuildContext context, List<Widget> children) => ListView(
   children: children,
 );
 
+/// Cancel Return, pinned to the bottom: stock goes back out and an unused
+/// credit note is voided.
+class _CancelReturnBar extends ConsumerWidget {
+  const _CancelReturnBar(this.id, this.r);
+  final int id;
+  final ClientReturn r;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PinnedActionBar(
+    child: AppButton.positive(
+      label: 'Cancel Return',
+      icon: LucideIcons.ban,
+      expand: true,
+      onPressed: () async {
+        final ok = await showConfirmSheet(
+          context,
+          title: 'Cancel ${r.number}?',
+          message: r.action == 'CREDIT_NOTE'
+              ? "The credit note is voided and returned parts leave stock again. This can't be undone."
+              : "Returned parts leave stock again. This can't be undone.",
+          yes: 'Cancel Return',
+          no: 'Keep It',
+        );
+        if (!ok) return;
+        final err = await ref.read(clientReturnDetail(id).notifier).cancel();
+        if (context.mounted) toast(context, err ?? '${r.number} cancelled');
+      },
+    ),
+  );
+}
+
 class ClientReturnScreen extends ConsumerWidget {
   const ClientReturnScreen({super.key, required this.id, this.number = ''});
   final int id;
@@ -1010,8 +1043,16 @@ class ClientReturnScreen extends ConsumerWidget {
     final clientId = invoiceId == null
         ? null
         : ref.watch(returnClientId(invoiceId)).value;
+    // A cash refund has been paid out, so only other returns can be undone
+    final cancellable =
+        r != null &&
+        r.status == 'COMPLETED' &&
+        r.action != 'CASH_REFUND' &&
+        (ref.watch(returnsApiProvider)?.canCancel ?? false);
     return Scaffold(
       backgroundColor: Tone.canvas,
+      extendBody: true,
+      bottomNavigationBar: cancellable ? _CancelReturnBar(id, r) : null,
       appBar: PageHeader(
         title: r?.number ?? (number.isEmpty ? 'Return' : number),
         showBack: true,

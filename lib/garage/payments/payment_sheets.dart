@@ -40,6 +40,7 @@ IconData modeIcon(String mode) => switch (mode) {
   'UPI' => LucideIcons.smartphone,
   'Cash' => LucideIcons.banknote,
   'Card' => LucideIcons.creditCard,
+  'Credit Note' => LucideIcons.receiptText,
   _ => LucideIcons.landmark,
 };
 
@@ -297,11 +298,10 @@ Future<void> openRecordPayment(
             if (f.customerId == null) 'customer',
             if (p.amount <= 0) 'amount',
           ];
-          // Money beyond the bills becomes an advance, which a real
-          // session can't take yet
+          // A real session saves to the server; money beyond the bills
+          // becomes an advance there too
           final real = ref.watch(garageApiProvider) != null;
-          final tooMuch = real && p.extra > 0.5;
-          final ready = missing.isEmpty && !p.over && !tooMuch;
+          final ready = missing.isEmpty && !p.over;
           return _footer(
             sheet,
             ready: ready,
@@ -311,8 +311,6 @@ Future<void> openRecordPayment(
                       : 'Ready to save'
                 : p.over
                 ? 'Bill amounts add up to more than received'
-                : tooMuch
-                ? "That's ${formatInr(p.extra)} more than the bills owe"
                 : 'Add the ${missing.join(' and ')}',
             label: p.amount > 0
                 ? 'Receive ${formatInr(p.amount)}'
@@ -322,24 +320,34 @@ Future<void> openRecordPayment(
               if (real) {
                 final bills = ref.read(garageBillsProvider);
                 String noOf(int id) => bills.firstWhere((b) => b.id == id).no;
+                final server = ref.read(billsServer);
                 try {
-                  final receipts = await ref
-                      .read(billsServer)
-                      .collect(
-                        {
-                          for (final e in p.allocation.entries)
-                            noOf(e.key): e.value,
-                        },
-                        mode: f.mode,
-                        reference: f.reference.trim(),
-                        note: f.note.trim(),
-                      );
+                  final receipts = await server.collect(
+                    {
+                      for (final e in p.allocation.entries)
+                        noOf(e.key): e.value,
+                    },
+                    mode: f.mode,
+                    reference: f.reference.trim(),
+                    note: f.note.trim(),
+                  );
+                  final kept = p.extra > 0.5
+                      ? await server.takeAdvance(
+                          customerId: f.customerId!,
+                          amount: p.extra,
+                          mode: f.mode,
+                          reference: f.reference.trim(),
+                          note: f.note.trim(),
+                        )
+                      : null;
+                  final nos = [...receipts, ?kept?.no];
                   if (!sheet.mounted) return;
                   toast(
                     sheet,
-                    '${formatInr(p.amount)} received · ${receipts.join(', ')}',
+                    '${formatInr(p.amount)} received · ${nos.join(', ')}'
+                    '${kept == null ? '' : '. ${formatInr(kept.amount)} kept as advance'}',
                   );
-                  Navigator.of(sheet).pop(receipts.firstOrNull);
+                  Navigator.of(sheet).pop(nos.firstOrNull);
                 } on Object catch (e) {
                   if (sheet.mounted) toast(sheet, apiError(e));
                 }
@@ -486,14 +494,14 @@ class _RecordBody extends ConsumerWidget {
                     'From Advance First',
                 icon: LucideIcons.wallet,
                 expand: true,
-                onPressed: () {
-                  final used = ref
-                      .read(paymentsStore.notifier)
-                      .applyAdvances(
-                        ref.read(garageBillsProvider),
-                        cid!,
-                        at: _withNow(f.date),
-                      );
+                onPressed: () async {
+                  final used = await payFromAdvance(
+                    context,
+                    ref,
+                    cid!,
+                    at: _withNow(f.date),
+                  );
+                  if (used == null || !context.mounted) return;
                   f.set(() => f.alloc = {});
                   toast(
                     context,
@@ -850,17 +858,37 @@ Future<void> openTakeAdvance(BuildContext context, WidgetRef ref) async {
                 : 'Enter the amount',
             label: amt > 0 ? 'Take ${formatInr(amt)}' : 'Take Advance',
             icon: LucideIcons.wallet,
-            onSubmit: () {
-              final a = ref
-                  .read(paymentsStore.notifier)
-                  .takeAdvance(
-                    customerId: f.customerId!,
-                    amount: amt,
-                    mode: f.mode,
-                    ledger: f.ledger,
-                    reference: f.reference.trim(),
-                    note: f.note.trim(),
-                  );
+            onSubmit: () async {
+              final Advance a;
+              if (ref.read(garageApiProvider) != null) {
+                try {
+                  a = await ref
+                      .read(billsServer)
+                      .takeAdvance(
+                        customerId: f.customerId!,
+                        amount: amt,
+                        mode: f.mode,
+                        ledger: f.ledger,
+                        reference: f.reference.trim(),
+                        note: f.note.trim(),
+                      );
+                } on Object catch (e) {
+                  if (sheet.mounted) toast(sheet, apiError(e));
+                  return;
+                }
+              } else {
+                a = ref
+                    .read(paymentsStore.notifier)
+                    .takeAdvance(
+                      customerId: f.customerId!,
+                      amount: amt,
+                      mode: f.mode,
+                      ledger: f.ledger,
+                      reference: f.reference.trim(),
+                      note: f.note.trim(),
+                    );
+              }
+              if (!sheet.mounted) return;
               toast(
                 sheet,
                 'Advance ${formatInr(amt)} received · ${a.no}. It will be '
@@ -889,7 +917,7 @@ Future<void> openRefundAdvance(
 ) async {
   final customer = ref.read(customersStore).customer(a.customerId);
   var amount = _plain(a.left);
-  var mode = a.mode;
+  var mode = a.mode == 'Credit Note' ? 'Cash' : a.mode;
   var reason = '';
   var reference = '';
   final changed = ValueNotifier(0);
@@ -970,16 +998,35 @@ Future<void> openRefundAdvance(
               : 'Add a reason',
           label: amt > 0 ? 'Refund ${formatInr(amt)}' : 'Refund',
           icon: LucideIcons.undo2,
-          onSubmit: () {
-            final f = ref
-                .read(paymentsStore.notifier)
-                .refundAdvance(
-                  a,
-                  amt,
-                  mode,
-                  reason.trim(),
-                  reference: reference.trim(),
-                );
+          onSubmit: () async {
+            final Refund f;
+            if (ref.read(garageApiProvider) != null) {
+              try {
+                f = await ref
+                    .read(billsServer)
+                    .refundAdvance(
+                      a,
+                      amt,
+                      mode,
+                      reason.trim(),
+                      reference: reference.trim(),
+                    );
+              } on Object catch (e) {
+                if (sheet.mounted) toast(sheet, apiError(e));
+                return;
+              }
+            } else {
+              f = ref
+                  .read(paymentsStore.notifier)
+                  .refundAdvance(
+                    a,
+                    amt,
+                    mode,
+                    reason.trim(),
+                    reference: reference.trim(),
+                  );
+            }
+            if (!sheet.mounted) return;
             toast(sheet, '${formatInr(amt)} refunded · ${f.no}');
             Navigator.of(sheet).pop();
           },
@@ -988,6 +1035,28 @@ Future<void> openRefundAdvance(
     ),
   );
   changed.dispose();
+}
+
+/// Pays customer [customerId]'s open bills from their advances, oldest
+/// first: on the server in a real session. What was used, or null when the
+/// server refused (the reason is shown).
+Future<double?> payFromAdvance(
+  BuildContext context,
+  WidgetRef ref,
+  int customerId, {
+  DateTime? at,
+}) async {
+  if (ref.read(garageApiProvider) == null) {
+    return ref
+        .read(paymentsStore.notifier)
+        .applyAdvances(ref.read(garageBillsProvider), customerId, at: at);
+  }
+  try {
+    return await ref.read(billsServer).payFromAdvances(customerId);
+  } on Object catch (e) {
+    if (context.mounted) toast(context, apiError(e));
+    return null;
+  }
 }
 
 // ── Receipt ─────────────────────────────────────────────────────────────

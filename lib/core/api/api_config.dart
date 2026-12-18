@@ -194,6 +194,7 @@ abstract final class GarageEndpoints {
   static String invoiceFinalize(String id) => '${invoice(id)}/finalize';
   static String invoicePayments(String id) => '${invoice(id)}/payments';
   static String invoiceReturnable(String id) => '${invoice(id)}/returnable';
+  static String invoiceNullify(String id) => '${invoice(id)}/nullify';
   static const receipts = '/api/receipts';
   static String receipt(String id) => '$receipts/$id';
 
