@@ -18,7 +18,12 @@ class ImagePick {
   static const _maxSide = 1600.0;
   static const _quality = 85;
 
-  static Future<String?> one(BuildContext context, ImageSource source) async {
+  static Future<String?> one(
+    BuildContext context,
+    ImageSource source, {
+    double? maxSide,
+    int? quality,
+  }) async {
     final access = source == ImageSource.camera
         ? DeviceAccess.camera
         : DeviceAccess.photos;
@@ -27,9 +32,9 @@ class ImagePick {
     try {
       final f = await _picker.pickImage(
         source: source,
-        maxWidth: _maxSide,
-        maxHeight: _maxSide,
-        imageQuality: _quality,
+        maxWidth: maxSide ?? _maxSide,
+        maxHeight: maxSide ?? _maxSide,
+        imageQuality: quality ?? _quality,
         preferredCameraDevice: CameraDevice.front,
       );
       return f?.path;
@@ -63,16 +68,28 @@ class ImagePick {
     required String title,
     required ValueChanged<String> onPicked,
     List<MenuAction> extra = const [],
+    double? maxSide,
+    int? quality,
   }) => showActionMenu(
     context,
     title: title,
     actions: [
       MenuAction('Take Photo', LucideIcons.camera, () async {
-        final p = await one(context, ImageSource.camera);
+        final p = await one(
+          context,
+          ImageSource.camera,
+          maxSide: maxSide,
+          quality: quality,
+        );
         if (p != null) onPicked(p);
       }),
       MenuAction('Choose from Library', LucideIcons.image, () async {
-        final p = await one(context, ImageSource.gallery);
+        final p = await one(
+          context,
+          ImageSource.gallery,
+          maxSide: maxSide,
+          quality: quality,
+        );
         if (p != null) onPicked(p);
       }),
       ...extra,

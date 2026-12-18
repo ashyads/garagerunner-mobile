@@ -262,12 +262,9 @@ class _Logo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final file = firm.logo.isEmpty ? null : File(firm.logo);
-    if (file != null && file.existsSync()) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.file(file, width: 48, height: 48, fit: BoxFit.cover),
-      );
+    final logo = logoImage(firm.logo, size: 48);
+    if (logo != null) {
+      return ClipRRect(borderRadius: BorderRadius.circular(8), child: logo);
     }
     final initials = firm.name
         .split(RegExp(r'\s+'))

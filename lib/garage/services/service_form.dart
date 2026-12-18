@@ -70,7 +70,15 @@ class _ServiceFormState extends ConsumerState<ServiceFormScreen> {
     String s(String k) => '${c[k] ?? ''}';
     _name = s('name');
     _category = s('category').isEmpty ? null : s('category');
-    _duration = s('duration').isEmpty ? null : s('duration');
+    // Saved as "1.5 Hrs" by older data; the options read "1.5 hrs".
+    final saved = s('duration').toLowerCase();
+    _duration = saved.isEmpty
+        ? null
+        : ref
+              .read(serviceOptionsProvider)
+              .durations
+              .where((d) => d.toLowerCase() == saved)
+              .firstOrNull;
     _code = s('code').isEmpty ? '998714' : s('code');
     _description = s('description');
     _rate = _num((c['rate'] as num?) ?? 0);
@@ -416,7 +424,11 @@ class _ServiceFormState extends ConsumerState<ServiceFormScreen> {
     );
   }
 
-  void _submit(Map<String, String> errors, double gst, double rate) {
+  Future<void> _submit(
+    Map<String, String> errors,
+    double gst,
+    double rate,
+  ) async {
     setState(() => _tried = true);
     if (errors.isNotEmpty) {
       toast(context, errors.values.first);
@@ -440,7 +452,9 @@ class _ServiceFormState extends ConsumerState<ServiceFormScreen> {
       'vehicleTypes': _vehicleTypes.isEmpty ? null : _vehicleTypes,
       'active': _active,
     }..removeWhere((_, v) => v == null);
-    store.save(item);
+    final err = await store.save(item, isNew: old == null);
+    if (!mounted) return;
+    if (err != null) return toast(context, err);
     toast(
       context,
       '${item['name']} ${old != null ? 'saved' : 'added'} · '

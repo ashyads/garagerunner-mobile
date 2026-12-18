@@ -63,8 +63,10 @@ class _PrintTemplatesState extends ConsumerState<PrintTemplatesScreen> {
     );
   }
 
-  void _commit(Map<DocKind, PrintTemplate> next) {
-    ref.read(printTemplatesStore.notifier).saveAll(next);
+  Future<void> _commit(Map<DocKind, PrintTemplate> next) async {
+    final err = await ref.read(printTemplatesStore.notifier).saveAll(next);
+    if (!mounted) return;
+    if (err != null) return toast(context, err);
     setState(() {
       _drafts = {...ref.read(printTemplatesStore)};
       _round++;
@@ -73,7 +75,10 @@ class _PrintTemplatesState extends ConsumerState<PrintTemplatesScreen> {
   }
 
   void _save() {
-    if (!_premiumPicked) return _commit(_drafts);
+    if (!_premiumPicked) {
+      _commit(_drafts);
+      return;
+    }
     _unlock();
   }
 

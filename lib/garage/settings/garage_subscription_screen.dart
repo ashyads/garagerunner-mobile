@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -6,6 +7,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/page_header.dart';
 import '../../features/clients/clients_widgets.dart';
+import 'settings_api.dart' show subscriptionProvider;
 
 /// The garage's GarageRunner plan (the dashboard's `src/data/subscription.ts`):
 /// sample data until billing is wired up; buying add-ons is Coming Soon.
@@ -58,6 +60,14 @@ class GarageSubscription {
 
   int get daysLeft => expiry.difference(DateTime.now()).inHours ~/ 24;
 }
+
+/// The icon for an add-on's tag (SEATS, PRINT, MESSAGING).
+IconData addonIcon(String type) => switch (type) {
+  'SEATS' => LucideIcons.users,
+  'PRINT' => LucideIcons.printer,
+  'MESSAGING' => LucideIcons.messageCircle,
+  _ => LucideIcons.package,
+};
 
 GarageSubscription get garageSubscription {
   final now = DateTime.now();
@@ -135,12 +145,12 @@ final _day = DateFormat('dd MMM yyyy');
 /// Settings > Subscription (the dashboard's `/settings/subscription`): the
 /// current plan on a navy card, what it includes, the add-ons it has, and
 /// the add-ons the garage can buy (Coming Soon).
-class GarageSubscriptionScreen extends StatelessWidget {
+class GarageSubscriptionScreen extends ConsumerWidget {
   const GarageSubscriptionScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final sub = garageSubscription;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sub = ref.watch(subscriptionProvider);
     return Scaffold(
       backgroundColor: Tone.canvas,
       body: Column(

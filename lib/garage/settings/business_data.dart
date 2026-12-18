@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/api/api_client.dart';
+import '../data/garage_api.dart';
 import '../data/garage_data.dart';
+import 'settings_api.dart';
 import '../invoices/garage_pdf.dart' show GarageFirm;
 
 /// The garage's own details, as the dashboard's `data/business.ts`: the
@@ -12,6 +15,11 @@ import '../invoices/garage_pdf.dart' show GarageFirm;
 class BusinessStore extends Notifier<Map<String, dynamic>> {
   @override
   Map<String, dynamic> build() {
+    // A real session's settings are on the server (saves go through
+    // `settingsServer`, then they load again).
+    if (ref.watch(garageApiProvider) != null) {
+      return ref.watch(serverSettingsProvider).value?.business ?? _blank;
+    }
     final raw = ref.watch(garageDataProvider).raw['business'] as Map? ?? {};
     // A deep copy, so edits never touch the shared sample data.
     return jsonDecode(jsonEncode(raw)) as Map<String, dynamic>;
@@ -20,21 +28,52 @@ class BusinessStore extends Notifier<Map<String, dynamic>> {
   Map<String, dynamic> get garage =>
       Map<String, dynamic>.from(state['GARAGE'] as Map? ?? const {});
 
-  void saveGarage(Map<String, dynamic> garage) =>
-      state = {...state, 'GARAGE': garage};
+  // Each save goes to the server in a real session (then settings load
+  // again) and returns its error, if any; a sample session saves here.
+  Future<String?> _server(Future<void> Function(SettingsServer s) run) async {
+    final s = ref.read(settingsServer);
+    if (s == null) return null;
+    try {
+      await run(s);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
 
-  void saveHours(List<Map<String, dynamic>> hours) =>
-      state = {...state, 'HOURS': hours};
+  bool get _real => ref.read(settingsServer) != null;
 
-  void setVehicleTypes(List<String> types) =>
-      state = {...state, 'VEHICLE_TYPES': types};
+  Future<String?> saveGarage(Map<String, dynamic> garage) async {
+    if (_real) return _server((s) => s.saveGarage(garage));
+    state = {...state, 'GARAGE': garage};
+    return null;
+  }
+
+  Future<String?> saveHours(List<Map<String, dynamic>> hours) async {
+    if (_real) return _server((s) => s.saveHours(hours));
+    state = {...state, 'HOURS': hours};
+    return null;
+  }
+
+  Future<String?> setVehicleTypes(List<String> types) async {
+    if (_real) return _server((s) => s.setVehicleTypes(types));
+    state = {...state, 'VEHICLE_TYPES': types};
+    return null;
+  }
 
   /// Puts [type] back at the end (Undo after a remove).
-  void addVehicleType(String type) =>
+  Future<String?> addVehicleType(String type) =>
       setVehicleTypes([...vehicleTypesOf(state), type]);
 
+  List<Map> get _entities => [
+    for (final x in state['ENTITIES'] as List? ?? const []) x as Map,
+  ];
+
   /// Saves [e] into its slot (adds it when the slot is new), active.
-  void saveEntity(Map<String, dynamic> e) {
+  Future<String?> saveEntity(Map<String, dynamic> e) async {
+    if (_real) {
+      return _server((s) => s.saveEntity({...e, 'active': true}, _entities));
+    }
     final list = [
       for (final x in state['ENTITIES'] as List? ?? const [])
         Map<String, dynamic>.from(x as Map),
@@ -47,10 +86,20 @@ class BusinessStore extends Notifier<Map<String, dynamic>> {
       list.add(next);
     }
     state = {...state, 'ENTITIES': list};
+    return null;
   }
 
   /// Removed entities stay on file so past invoices keep their details.
-  void removeEntity(String slot) => state = {
+  Future<String?> removeEntity(String slot) async {
+    if (_real) {
+      final e = _entities.firstWhere((x) => x['slot'] == slot);
+      return _server((s) => s.saveEntity({...e, 'active': false}, _entities));
+    }
+    _removeHere(slot);
+    return null;
+  }
+
+  void _removeHere(String slot) => state = {
     ...state,
     'ENTITIES': [
       for (final x in state['ENTITIES'] as List? ?? const [])
@@ -60,6 +109,21 @@ class BusinessStore extends Notifier<Map<String, dynamic>> {
     ],
   };
 }
+
+/// Until the server's settings load.
+const _blank = <String, dynamic>{
+  'GARAGE': {
+    'name': '',
+    'phone': '',
+    'email': '',
+    'address': {'line1': '', 'line2': '', 'city': '', 'state': '', 'pin': ''},
+    'mapsUrl': '',
+    'logo': '',
+  },
+  'HOURS': <Map>[],
+  'VEHICLE_TYPES': <String>[],
+  'ENTITIES': <Map>[],
+};
 
 final businessStore = NotifierProvider<BusinessStore, Map<String, dynamic>>(
   BusinessStore.new,

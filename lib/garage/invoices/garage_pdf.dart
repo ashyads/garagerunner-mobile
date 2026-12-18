@@ -1,6 +1,7 @@
 import '../payments/garage_payments.dart';
+import '../settings/logo_image.dart';
 import '../today/estimate_data.dart';
-import 'dart:io' show File, ZLibEncoder;
+import 'dart:io' show ZLibEncoder;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;

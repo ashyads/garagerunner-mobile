@@ -41,12 +41,12 @@ Future<ProviderContainer> _pump(WidgetTester tester, Widget home) async {
 
 void main() {
   group('Service Management', () {
-    test('a new service is added at the end and reaches checkout', () {
+    test('a new service is added at the end and reaches checkout', () async {
       final c = _container();
       final before = c.read(servicesStore).length;
       final id = c.read(servicesStore.notifier).nextId();
       expect(id, 'L-08');
-      c.read(servicesStore.notifier).save({
+      await c.read(servicesStore.notifier).save(isNew: true, {
         'id': id,
         'kind': 'labour',
         'name': 'Wheel Balancing',
@@ -66,7 +66,7 @@ void main() {
         isTrue,
       );
 
-      c.read(servicesStore.notifier).toggle(id);
+      await c.read(servicesStore.notifier).toggle(id);
       expect(c.read(servicesStore).last['active'], isFalse);
     });
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:garagerunner_mobile/core/theme/app_theme.dart';
 import 'package:garagerunner_mobile/garage/settings/garage_subscription_screen.dart';
@@ -9,9 +10,11 @@ void main() {
     tester.view.devicePixelRatio = 2.8;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: const GarageSubscriptionScreen(),
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const GarageSubscriptionScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();

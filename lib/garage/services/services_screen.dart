@@ -36,8 +36,10 @@ bool _on(Map<String, dynamic> c) => c['active'] != false;
 num _rate(Map<String, dynamic> c) => (c['rate'] as num?) ?? 0;
 
 /// Active ⇄ Inactive, with the web's toast.
-void toggleService(BuildContext context, WidgetRef ref, Map c) {
-  ref.read(servicesStore.notifier).toggle('${c['id']}');
+Future<void> toggleService(BuildContext context, WidgetRef ref, Map c) async {
+  final err = await ref.read(servicesStore.notifier).toggle('${c['id']}');
+  if (!context.mounted) return;
+  if (err != null) return toast(context, err);
   final now = c['active'] == false;
   toast(
     context,

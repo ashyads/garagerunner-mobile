@@ -487,7 +487,7 @@ class _EntityFormState extends ConsumerState<EntityFormScreen> {
     );
   }
 
-  void _submit(Map<String, String> err) {
+  Future<void> _submit(Map<String, String> err) async {
     setState(() => _tried = true);
     if (err.isNotEmpty) return;
     final d = _e;
@@ -502,7 +502,9 @@ class _EntityFormState extends ConsumerState<EntityFormScreen> {
       'pan': d.gst && gstinRe.hasMatch(gstin) ? gstin.substring(2, 12) : d.pan,
       'invoicePrefix': d.invoicePrefix.trim(),
     };
-    ref.read(businessStore.notifier).saveEntity(saved);
+    final failed = await ref.read(businessStore.notifier).saveEntity(saved);
+    if (!mounted) return;
+    if (failed != null) return toast(context, failed);
     final name = Entity(saved).name;
     toast(
       context,

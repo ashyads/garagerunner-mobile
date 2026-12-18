@@ -1,24 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/page_header.dart';
 import '../../features/clients/clients_widgets.dart';
+import '../data/garage_api.dart';
+import 'settings_api.dart';
 
 /// Security (the dashboard's `/settings/security`): how you sign in (a
 /// code by SMS or email, no passwords), new-device alerts, signed-in
-/// devices and recent sign-ins. The
-/// device and sign-in lists are the web page's sample rows until they
-/// come from the API; switches save as soon as they are flipped.
-class SecurityScreen extends StatefulWidget {
+/// devices and recent sign-ins: the server's in a real session, the web
+/// page's sample rows otherwise. Switches save as soon as they are flipped.
+class SecurityScreen extends ConsumerStatefulWidget {
   const SecurityScreen({super.key});
 
   @override
-  State<SecurityScreen> createState() => _SecurityState();
+  ConsumerState<SecurityScreen> createState() => _SecurityState();
 }
 
 typedef _Device = ({
-  int id,
+  String id,
   String name,
   IconData icon,
   String place,
@@ -28,7 +30,7 @@ typedef _Device = ({
 
 const _devices = <_Device>[
   (
-    id: 1,
+    id: '1',
     name: 'Chrome on Windows',
     icon: LucideIcons.monitor,
     place: 'Gurgaon, Haryana',
@@ -36,7 +38,7 @@ const _devices = <_Device>[
     current: true,
   ),
   (
-    id: 2,
+    id: '2',
     name: 'GarageRunner on Android',
     icon: LucideIcons.smartphone,
     place: 'Gurgaon, Haryana',
@@ -44,7 +46,7 @@ const _devices = <_Device>[
     current: false,
   ),
   (
-    id: 3,
+    id: '3',
     name: 'Safari on iPad',
     icon: LucideIcons.tablet,
     place: 'Delhi',
@@ -75,12 +77,46 @@ const _signIns = [
   (when: '2 Dec, 10:21 AM', device: 'Safari on iPad', place: 'Delhi', ok: true),
 ];
 
-class _SecurityState extends State<SecurityScreen> {
+IconData _deviceIcon(String name) {
+  final n = name.toLowerCase();
+  if (n.contains('ipad') || n.contains('tablet')) return LucideIcons.tablet;
+  if (n.contains('android') || n.contains('iphone') || n.contains('ios')) {
+    return LucideIcons.smartphone;
+  }
+  return LucideIcons.monitor;
+}
+
+class _SecurityState extends ConsumerState<SecurityScreen> {
   bool _newDeviceAlert = true;
   List<_Device> _list = [..._devices];
+  var _signInRows = _signIns;
+
+  /// The server's calls in a real session; null in a sample one.
+  Future<void> _run(Future<void> Function(SettingsServer s) call) async {
+    final s = ref.read(settingsServer);
+    if (s == null) return;
+    final failed = await serverError(() => call(s));
+    if (failed != null && mounted) toast(context, failed);
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(garageApiProvider) != null) {
+      final data = ref.watch(securityProvider).value;
+      _newDeviceAlert = data?.alerts ?? _newDeviceAlert;
+      _list = [
+        for (final d in data?.sessions ?? const [])
+          (
+            id: d.id,
+            name: d.device,
+            icon: _deviceIcon(d.device),
+            place: d.place,
+            when: d.when,
+            current: d.current,
+          ),
+      ];
+      _signInRows = data?.signIns ?? const [];
+    }
     final others = _list.where((d) => !d.current).length;
     const gap = SizedBox(height: 14);
 
@@ -151,6 +187,7 @@ class _SecurityState extends State<SecurityScreen> {
                     _newDeviceAlert,
                     (v) {
                       setState(() => _newDeviceAlert = v);
+                      _run((s) => s.setAlerts(v));
                       toast(
                         context,
                         v
@@ -176,6 +213,7 @@ class _SecurityState extends State<SecurityScreen> {
                                   if (d.current) d,
                               ],
                             );
+                            _run((s) => s.endOthers());
                             toast(
                               context,
                               'Signed out of $others other '
@@ -218,7 +256,10 @@ class _SecurityState extends State<SecurityScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '${d.place} · ${d.when}',
+                                      [
+                                        d.place,
+                                        d.when,
+                                      ].where((x) => x.isNotEmpty).join(' · '),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: AppText.xs.copyWith(
@@ -247,6 +288,7 @@ class _SecurityState extends State<SecurityScreen> {
                                           if (x.id != d.id) x,
                                       ],
                                     );
+                                    _run((s) => s.endSession(d.id));
                                     toast(context, 'Signed out of ${d.name}');
                                   },
                                   icon: const Icon(
@@ -272,7 +314,7 @@ class _SecurityState extends State<SecurityScreen> {
                   ),
                   child: Column(
                     children: [
-                      for (final (i, s) in _signIns.indexed) ...[
+                      for (final (i, s) in _signInRows.indexed) ...[
                         if (i > 0)
                           const Divider(height: 1, color: Tone.hairline),
                         Padding(
@@ -322,7 +364,10 @@ class _SecurityState extends State<SecurityScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '${s.when} · ${s.place}',
+                                      [
+                                        s.when,
+                                        s.place,
+                                      ].where((x) => x.isNotEmpty).join(' · '),
                                       style: AppText.xs.copyWith(
                                         color: Tone.muted,
                                       ),

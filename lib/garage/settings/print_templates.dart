@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'settings_api.dart'
+    show serverError, serverSettingsProvider, settingsServer;
+
 /// How the garage's documents print (the dashboard's `printTemplates.ts`):
 /// job cards, estimates, invoices, receipts, GRNs and purchase orders. Each
 /// has a layout (Classic is free on every plan; the others come with
@@ -227,9 +230,14 @@ bool premiumPlan = false;
 
 class PrintTemplatesStore extends Notifier<Map<DocKind, PrintTemplate>> {
   @override
-  Map<DocKind, PrintTemplate> build() => {...printTemplatesNow};
+  Map<DocKind, PrintTemplate> build() {
+    // A real session's templates are on the server.
+    final server = ref.watch(serverSettingsProvider).value;
+    return {...server?.templates ?? printTemplatesNow};
+  }
 
-  void saveAll(Map<DocKind, PrintTemplate> next) {
+  /// Saves on the server in a real session; returns its error, if any.
+  Future<String?> saveAll(Map<DocKind, PrintTemplate> next) async {
     final clean = {
       for (final MapEntry(:key, :value) in next.entries)
         key: value.copyWith(
@@ -239,8 +247,11 @@ class PrintTemplatesStore extends Notifier<Map<DocKind, PrintTemplate>> {
           ],
         ),
     };
+    final s = ref.read(settingsServer);
+    if (s != null) return serverError(() => s.saveTemplates(clean));
     printTemplatesNow = clean;
     state = {...clean};
+    return null;
   }
 }
 

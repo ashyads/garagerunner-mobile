@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +17,8 @@ import '../data/garage_models.dart' show formatInr, indianStates;
 import '../services/service_form.dart';
 import '../services/services_data.dart';
 import 'business_data.dart';
+import 'logo_image.dart';
+import 'settings_api.dart' show settingsServer;
 import 'entity_form.dart';
 
 /// Garage Settings (the dashboard's `/settings/garage`): Business Profile,
@@ -341,20 +341,15 @@ class _BusinessState extends ConsumerState<_BusinessTab> with _PublishesBar {
                       color: const Color(0xFFD0DDE8),
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: logo.isNotEmpty && File(logo).existsSync()
-                        ? Image.file(
-                            File(logo),
-                            width: 68,
-                            height: 68,
-                            fit: BoxFit.cover,
-                          )
-                        : Text(
-                            garageInitials(d['name']!),
-                            style: AppText.xl.copyWith(
-                              color: const Color(0xFF1B2559),
-                              fontWeight: FontWeight.w600,
-                            ),
+                    child:
+                        logoImage(logo, size: 68) ??
+                        Text(
+                          garageInitials(d['name']!),
+                          style: AppText.xl.copyWith(
+                            color: const Color(0xFF1B2559),
+                            fontWeight: FontWeight.w600,
                           ),
+                        ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -368,6 +363,9 @@ class _BusinessState extends ConsumerState<_BusinessTab> with _PublishesBar {
                               onPressed: () => ImagePick.choose(
                                 context,
                                 title: 'Garage Logo',
+                                // Small enough to keep on the server.
+                                maxSide: 256,
+                                quality: 80,
                                 onPicked: (p) => _set('logo', p),
                               ),
                               icon: const Icon(LucideIcons.imagePlus, size: 16),
@@ -573,7 +571,7 @@ class _BusinessState extends ConsumerState<_BusinessTab> with _PublishesBar {
     );
   }
 
-  void _save(Map<String, String> err) {
+  Future<void> _save(Map<String, String> err) async {
     setState(() => _tried = true);
     if (err.isNotEmpty) {
       toast(
@@ -583,7 +581,18 @@ class _BusinessState extends ConsumerState<_BusinessTab> with _PublishesBar {
       return;
     }
     final d = _d;
-    ref.read(businessStore.notifier).saveGarage({
+    var logo = d['logo'] ?? '';
+    if (ref.read(settingsServer) != null &&
+        logo.isNotEmpty &&
+        !logo.startsWith('data:')) {
+      final url = await logoDataUrl(logo);
+      if (!mounted) return;
+      if (url == null) {
+        return toast(context, 'Pick a smaller logo (40 KB at most)');
+      }
+      logo = url;
+    }
+    final failed = await ref.read(businessStore.notifier).saveGarage({
       ...ref.read(businessStore.notifier).garage,
       'name': d['name']!.trim(),
       'phone': formatPhone(d['phone']!),
@@ -596,8 +605,10 @@ class _BusinessState extends ConsumerState<_BusinessTab> with _PublishesBar {
         'pin': d['pin'],
       },
       'mapsUrl': d['mapsUrl']!.trim(),
-      'logo': d['logo'],
+      'logo': logo,
     });
+    if (!mounted) return;
+    if (failed != null) return toast(context, failed);
     setState(() {
       _saved = _fromStore();
       _d = {..._saved};
@@ -890,7 +901,9 @@ class _EntityCard extends ConsumerWidget {
       no: 'Keep It',
     );
     if (ok != true || !context.mounted) return;
-    ref.read(businessStore.notifier).removeEntity(e.slot);
+    final err = await ref.read(businessStore.notifier).removeEntity(e.slot);
+    if (!context.mounted) return;
+    if (err != null) return toast(context, err);
     toast(
       context,
       '${e.name} removed · Checkout now bills from one entity. Past '
@@ -1075,8 +1088,10 @@ class _VehiclesState extends ConsumerState<_VehiclesTab> {
     super.dispose();
   }
 
-  void _commit(List<String> next) =>
-      ref.read(businessStore.notifier).setVehicleTypes(next);
+  Future<void> _commit(List<String> next) async {
+    final err = await ref.read(businessStore.notifier).setVehicleTypes(next);
+    if (err != null && mounted) toast(context, err);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1273,11 +1288,13 @@ class _HoursState extends ConsumerState<_HoursTab> with _PublishesBar {
       dirty,
       hint,
       () => saveBar(
-        onSave: () {
+        onSave: () async {
           if (_bad.isNotEmpty) return;
-          ref.read(businessStore.notifier).saveHours([
+          final err = await ref.read(businessStore.notifier).saveHours([
             for (final r in _rows) hourMap(r),
           ]);
+          if (!context.mounted) return;
+          if (err != null) return toast(context, err);
           setState(() => _saved = [..._rows]);
           toast(context, 'Working hours saved');
         },

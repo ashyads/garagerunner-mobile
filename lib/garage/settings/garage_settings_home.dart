@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -22,6 +20,8 @@ import 'garage_settings_screen.dart';
 import 'security_screen.dart';
 import 'print_templates_screen.dart';
 import 'garage_subscription_screen.dart';
+import 'logo_image.dart';
+import 'settings_api.dart' show subscriptionProvider;
 
 /// Settings home (the dashboard's `/settings`, phone view): the garage
 /// banner with Edit Profile and My Profile, then the settings in groups.
@@ -169,7 +169,7 @@ class _HomeState extends ConsumerState<GarageSettingsHome> {
             icon: LucideIcons.creditCard,
             title: 'Subscription',
             desc: 'Your plan and add-ons',
-            meta: '${garageSubscription.plan} · Active',
+            meta: '${ref.watch(subscriptionProvider).plan} · Active',
             keywords: 'plan billing addon premium upgrade',
             open: () => _push(const GarageSubscriptionScreen()),
           ),
@@ -326,7 +326,7 @@ class _Banner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasLogo = logo.isNotEmpty && File(logo).existsSync();
+    final image = logoImage(logo, size: 76);
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: raisedSurface(radius: 18),
@@ -368,16 +368,16 @@ class _Banner extends StatelessWidget {
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(color: Colors.white, width: 4),
                         ),
-                        child: hasLogo
-                            ? Image.file(File(logo), fit: BoxFit.cover)
-                            : Text(
-                                garageInitials(name),
-                                style: AppText.xl.copyWith(
-                                  fontSize: 24,
-                                  color: const Color(0xFF1B2559),
-                                  fontWeight: FontWeight.w600,
-                                ),
+                        child:
+                            image ??
+                            Text(
+                              garageInitials(name),
+                              style: AppText.xl.copyWith(
+                                fontSize: 24,
+                                color: const Color(0xFF1B2559),
+                                fontWeight: FontWeight.w600,
                               ),
+                            ),
                       ),
                     ),
                     const SizedBox(width: 12),
