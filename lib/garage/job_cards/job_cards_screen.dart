@@ -12,6 +12,7 @@ import '../../features/clients/clients_screen.dart'
 import '../../features/clients/clients_widgets.dart';
 import '../data/garage_data.dart';
 import '../data/garage_models.dart';
+import '../staff/staff_data.dart' show shortInr;
 import '../data/garage_stores.dart';
 import '../widgets/garage_widgets.dart';
 import 'job_card_detail_screen.dart';
@@ -133,6 +134,20 @@ class _JobCardsScreenState extends ConsumerState<JobCardsScreen> {
 }
 
 /// Open Job Cards, In the Bay, Ready for Pickup, Avg. Job Value.
+/// The average estimate of the job cards that have one ("₹8.9K"), or "-".
+String _average(List<JobCard> cards) {
+  final values = cards
+      .map(
+        (c) =>
+            num.tryParse(c.estimatedCost.replaceAll(RegExp(r'[^0-9.]'), '')) ??
+            0,
+      )
+      .where((v) => v > 0)
+      .toList();
+  if (values.isEmpty) return '-';
+  return shortInr(values.reduce((a, b) => a + b) / values.length);
+}
+
 class _Stats extends StatelessWidget {
   const _Stats({required this.all, required this.money});
 
@@ -165,7 +180,13 @@ class _Stats extends StatelessWidget {
         null,
       ),
       if (money)
-        ('Avg. Job Value', LucideIcons.indianRupee, '₹8.9K', 'This month', 6.0),
+        (
+          'Avg. Job Value',
+          LucideIcons.indianRupee,
+          _average(all),
+          'Average estimate',
+          null,
+        ),
     ];
     return SizedBox(
       height: 148,
