@@ -90,9 +90,8 @@ class CheckoutScreen extends ConsumerWidget {
             // The page scrolls behind the pinned pay bar.
             child: PinnedBarLayout(
               background: Tone.canvas,
-              bar: s.editing?.locked ?? false
-                  ? _LockedBar(s.editing!)
-                  : const _PayBar(),
+              // The pay bar is a card at the end of the form, not pinned
+              bar: s.editing?.locked ?? false ? _LockedBar(s.editing!) : null,
               body: Builder(
                 builder: (inner) => AppRefresh(
                   onRefresh:
@@ -160,6 +159,10 @@ class CheckoutScreen extends ConsumerWidget {
                           const ClinicDispenseCommandCenter()
                         else
                           const PaymentCommandCenter(),
+                        if (!(s.editing?.locked ?? false)) ...[
+                          const SizedBox(height: 16),
+                          const _PayBar(),
+                        ],
                       ])
                         IgnorePointer(
                           ignoring: s.editing?.locked ?? false,
@@ -181,7 +184,7 @@ class CheckoutScreen extends ConsumerWidget {
   }
 }
 
-/// The fixed bottom bar, always shown: what to collect, then Save Draft |
+/// The card at the end of the form: what to collect, then Save Draft |
 /// Clear, then a full-width swipe for the main action (Generate Invoice,
 /// Update Invoice, or Record Usage for workshop use). A swipe, not a tap:
 /// it creates the invoice in one go.
@@ -212,7 +215,7 @@ class _PayBar extends ConsumerWidget {
         ? '${formatAmount(s.totalDue)} left as due'
         : null;
 
-    return PinnedActionBar(
+    return CheckoutCard(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
