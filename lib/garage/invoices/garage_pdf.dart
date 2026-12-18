@@ -1,6 +1,7 @@
 import '../payments/garage_payments.dart';
 import '../today/estimate_data.dart';
-import 'dart:io' show ZLibEncoder;
+import 'dart:io' show File, ZLibEncoder;
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -9,11 +10,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+import 'package:qr_flutter/qr_flutter.dart' show QrImageView;
 
 import '../../features/documents/pdf_store.dart';
 import '../../features/invoices/invoices_api.dart' show ReceiptRow;
 import '../data/garage_data.dart';
 import '../settings/business_data.dart' show garageFirmProvider;
+import '../settings/print_templates.dart';
 import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
 import '../inventory/inventory_data.dart' show fmtIsoDay;
@@ -21,6 +24,7 @@ import '../inventory/procurement_data.dart';
 import 'garage_invoices.dart';
 
 part 'procurement_pdf.dart';
+part 'print_blocks.dart';
 
 /// The workshop's invoices and receipts as PDFs, made on the phone (the
 /// Furcrew app downloads them from its server; GarageRunner's backend
@@ -33,64 +37,74 @@ String garageReceiptPdfUrl(int receiptId) => 'garage://receipt/$receiptId';
 
 /// [pdfDownloaderProvider] for GarageRunner: `garage://` links are made
 /// here, anything else goes to [fallback].
-PdfDownloader garagePdfDownloader(Ref ref, PdfDownloader fallback) =>
-    (url) async {
-      final uri = Uri.tryParse(url);
-      if (uri == null || uri.scheme != 'garage') return fallback(url);
-      if (uri.host == 'estimate') {
-        final no = uri.pathSegments.firstOrNull ?? '';
-        final d = ref.read(estimatesStore)[no];
-        if (d == null) return const [];
-        return estimatePdf(d, ref.read(garageFirmProvider));
-      }
-      if (uri.host == 'money') {
-        final key = uri.pathSegments.firstOrNull ?? '';
-        final row = ref
-            .read(moneyRowsProvider)
-            .where((r) => r.key == key)
-            .firstOrNull;
-        if (row == null) return const [];
-        return moneyReceiptPdf(
-          row,
-          ref.read(garageFirmProvider),
-          ref.read(garageBillsProvider),
-        );
-      }
-      final id = int.tryParse(
-        uri.pathSegments.isEmpty ? '' : uri.pathSegments.first,
-      );
-      if (id == null) return const [];
-      final firm = ref.read(garageFirmProvider);
-      if (const {'po', 'grn', 'grn-labels'}.contains(uri.host)) {
-        final proc = ref.read(procurementProvider);
-        if (uri.host == 'po') {
-          final po = proc.po(id);
-          return po == null ? const [] : purchaseOrderPdf(po, proc, firm);
-        }
-        final g = proc.grn(id);
-        if (g == null) return const [];
-        return uri.host == 'grn'
-            ? grnPdf(g, proc, firm)
-            : grnLabelsPdf(g, proc);
-      }
-      final people = ref.read(customersStore);
-      final bills = ref.read(garageBillsProvider);
-      switch (uri.host) {
-        case 'invoice':
-          final bill = bills.where((b) => b.id == id).firstOrNull;
-          if (bill == null) return const [];
-          final ledger = int.tryParse(uri.queryParameters['ledger'] ?? '');
-          return invoicePdf(bill, firm, people, ledger: ledger);
-        case 'receipt':
-          final row = receiptRowsOf(bills).where((r) => r.id == id);
-          if (row.isEmpty) return const [];
-          final bill = bills
-              .where((b) => '#${b.no}' == row.first.invoices)
-              .firstOrNull;
-          return receiptPdf(row.first, bill, firm, people);
-      }
-      return const [];
-    };
+PdfDownloader garagePdfDownloader(
+  Ref ref,
+  PdfDownloader fallback,
+) => (url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.scheme != 'garage') return fallback(url);
+  if (uri.host == 'estimate') {
+    final no = uri.pathSegments.firstOrNull ?? '';
+    final d = ref.read(estimatesStore)[no];
+    if (d == null) return const [];
+    return estimatePdf(d, ref.read(garageFirmProvider));
+  }
+  if (uri.host == 'jobcard') {
+    final id = uri.pathSegments.firstOrNull ?? '';
+    final card = ref.read(jobCardsStore).where((j) => j.id == id).firstOrNull;
+    if (card == null) return const [];
+    return jobCardPdf(
+      card,
+      ref.read(garageFirmProvider),
+      ref.read(customersStore),
+    );
+  }
+  if (uri.host == 'money') {
+    final key = uri.pathSegments.firstOrNull ?? '';
+    final row = ref
+        .read(moneyRowsProvider)
+        .where((r) => r.key == key)
+        .firstOrNull;
+    if (row == null) return const [];
+    return moneyReceiptPdf(
+      row,
+      ref.read(garageFirmProvider),
+      ref.read(garageBillsProvider),
+    );
+  }
+  final id = int.tryParse(
+    uri.pathSegments.isEmpty ? '' : uri.pathSegments.first,
+  );
+  if (id == null) return const [];
+  final firm = ref.read(garageFirmProvider);
+  if (const {'po', 'grn', 'grn-labels'}.contains(uri.host)) {
+    final proc = ref.read(procurementProvider);
+    if (uri.host == 'po') {
+      final po = proc.po(id);
+      return po == null ? const [] : purchaseOrderPdf(po, proc, firm);
+    }
+    final g = proc.grn(id);
+    if (g == null) return const [];
+    return uri.host == 'grn' ? grnPdf(g, proc, firm) : grnLabelsPdf(g, proc);
+  }
+  final people = ref.read(customersStore);
+  final bills = ref.read(garageBillsProvider);
+  switch (uri.host) {
+    case 'invoice':
+      final bill = bills.where((b) => b.id == id).firstOrNull;
+      if (bill == null) return const [];
+      final ledger = int.tryParse(uri.queryParameters['ledger'] ?? '');
+      return invoicePdf(bill, firm, people, ledger: ledger);
+    case 'receipt':
+      final row = receiptRowsOf(bills).where((r) => r.id == id);
+      if (row.isEmpty) return const [];
+      final bill = bills
+          .where((b) => '#${b.no}' == row.first.invoices)
+          .firstOrNull;
+      return receiptPdf(row.first, bill, firm, people);
+  }
+  return const [];
+};
 
 // ── The business ─────────────────────────────────────────────────────────
 
@@ -123,6 +137,7 @@ class GarageFirm {
     required this.email,
     required this.address,
     required this.ledgers,
+    this.logo = '',
   });
 
   /// From `business` in the sample data (the dashboard's Business page).
@@ -151,6 +166,7 @@ class GarageFirm {
       phone: '${garage['phone'] ?? ''}',
       email: '${garage['email'] ?? ''}',
       address: lines(garage['address']),
+      logo: '${garage['logo'] ?? ''}',
       ledgers: [
         for (final e in (biz['ENTITIES'] as List? ?? const []).cast<Map>())
           FirmLedger(
@@ -177,6 +193,9 @@ class GarageFirm {
   final String email;
   final List<String> address;
   final List<FirmLedger> ledgers;
+
+  /// The logo's file on the phone, or empty.
+  final String logo;
 
   FirmLedger ledger(int id) =>
       ledgers.where((l) => l.id == id).firstOrNull ??
@@ -206,11 +225,7 @@ Future<Uint8List> invoicePdf(
   ];
   for (final s in shares) {
     final lines = bill.lines.where((l) => l.ledger == s.id).toList();
-    final chunks = <List<BillLine>>[
-      for (var i = 0; i < lines.length; i += _InvoicePage.perPage)
-        lines.sublist(i, (i + _InvoicePage.perPage).clamp(0, lines.length)),
-    ];
-    if (chunks.isEmpty) chunks.add(const []);
+    final chunks = _pagesOf(lines);
     for (final (i, chunk) in chunks.indexed) {
       pages.add(
         _InvoicePage(
@@ -221,14 +236,14 @@ Future<Uint8List> invoicePdf(
           customer: customer,
           vehicle: vehicle,
           lines: chunk,
-          first: i * _InvoicePage.perPage,
+          first: chunks.take(i).fold(0, (a, x) => a + x.length),
           last: i == chunks.length - 1,
           page: (i + 1, chunks.length),
         ),
       );
     }
   }
-  return _pdf(pages);
+  return _pdf(DocKind.invoice, pages);
 }
 
 /// A payment's receipt.
@@ -245,7 +260,7 @@ Future<Uint8List> receiptPdf(
   final customer = bill?.customerId == null
       ? null
       : people.customer(bill!.customerId!);
-  return _pdf([
+  return _pdf(DocKind.receipt, [
     _ReceiptPage(
       row: row,
       bill: bill,
@@ -262,7 +277,7 @@ Future<Uint8List> moneyReceiptPdf(
   MoneyRow row,
   GarageFirm firm,
   List<GarageBill> bills,
-) => _pdf([
+) => _pdf(DocKind.receipt, [
   _MoneyReceiptPage(
     row: row,
     firm: firm,
@@ -277,8 +292,21 @@ String garageMoneyPdfUrl(MoneyRow row) => 'garage://money/${row.key}';
 /// The job's estimate (`printEstimate`): letterhead, customer and vehicle,
 /// the work, items with HSN / SAC and GST, totals, terms, and lines to
 /// sign.
-Future<Uint8List> estimatePdf(EstimateDoc d, GarageFirm firm) =>
-    _pdf([_EstimatePage(d: d, firm: firm, ledger: firm.ledger(1))]);
+Future<Uint8List> estimatePdf(EstimateDoc d, GarageFirm firm) => _pdf(
+  DocKind.estimate,
+  [_EstimatePage(d: d, firm: firm, ledger: firm.ledger(1))],
+);
+
+/// The workshop's sheet for a job card (`garage://jobcard/<id>`).
+Future<Uint8List> jobCardPdf(
+  JobCard card,
+  GarageFirm firm,
+  CustomersState people,
+) => _pdf(DocKind.jobcard, [
+  _JobCardPage(card: card, firm: firm, people: people),
+]);
+
+String garageJobCardPdfUrl(String id) => 'garage://jobcard/$id';
 
 /// `garage://estimate/<no>`: [estimatePdf] for the estimate kept under it.
 String garageEstimatePdfUrl(String no) => 'garage://estimate/$no';
@@ -288,18 +316,42 @@ String garageEstimatePdfUrl(String no) => 'garage://estimate/$no';
 /// A4 in points; pages are laid out at this size.
 const _a4 = Size(595, 842);
 
+/// Rows split into pages: [per] a page, the last no more than [lastMax]
+/// so its totals, terms and signatures fit; rows past that start the page
+/// before it.
+List<List<T>> _pagesOf<T>(List<T> rows, {int per = 14, int lastMax = 7}) {
+  final pages = <List<T>>[];
+  var i = 0;
+  while (rows.length - i > lastMax) {
+    final n = math.min(per, rows.length - i - (rows.length - i > per ? 0 : 1));
+    pages.add(rows.sublist(i, i + n));
+    i += n;
+  }
+  pages.add(rows.sublist(i));
+  return pages;
+}
+
+/// A5 in points: the A4 page shrunk onto it (both are 1 : √2).
+const _a5 = Size(420, 595);
+
 /// Pixels per point in the page images (about 180 dpi).
 const _scale = 2.5;
 
-Future<Uint8List> _pdf(List<Widget> pages) async {
+Future<Uint8List> _pdf(
+  DocKind kind,
+  List<Widget> pages, {
+  bool sheetOnly = false,
+}) async {
+  final t = printTemplatesNow[kind] ?? defaultPrintTemplates[kind]!;
   final images = <({int w, int h, Uint8List rgba})>[];
   for (final p in pages) {
-    final img = await _render(p);
+    final img = await _render(PrintScope(kind: kind, template: t, child: p));
     final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
     images.add((w: img.width, h: img.height, rgba: data!.buffer.asUint8List()));
     img.dispose();
   }
-  return compute(_writePdf, images);
+  // Sticker sheets keep A4 whatever the template says
+  return compute(t.a5 && !sheetOnly ? _writePdfA5 : _writePdf, images);
 }
 
 /// The pages' font: the phone's own unless set (tests load one).
@@ -353,8 +405,14 @@ Future<ui.Image> _render(Widget page) async {
   return boundary.toImage(pixelRatio: _scale);
 }
 
+Uint8List _writePdfA5(List<({int w, int h, Uint8List rgba})> pages) =>
+    _writePdf(pages, _a5);
+
 /// The pages as a PDF: each page one full-bleed image.
-Uint8List _writePdf(List<({int w, int h, Uint8List rgba})> pages) {
+Uint8List _writePdf(
+  List<({int w, int h, Uint8List rgba})> pages, [
+  Size paper = _a4,
+]) {
   final out = BytesBuilder(copy: false);
   final offsets = <int>[];
   void raw(String s) => out.add(latin1Bytes(s));
@@ -374,8 +432,8 @@ Uint8List _writePdf(List<({int w, int h, Uint8List rgba})> pages) {
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
   final kids = [for (var i = 0; i < n; i++) '${3 + i * 3} 0 R'].join(' ');
   obj(2, '<< /Type /Pages /Kids [$kids] /Count $n >>');
-  final w = _a4.width.toInt();
-  final h = _a4.height.toInt();
+  final w = paper.width.toInt();
+  final h = paper.height.toInt();
   for (final (i, p) in pages.indexed) {
     final page = 3 + i * 3;
     obj(
@@ -421,7 +479,6 @@ const _body = Color(0xFF475569);
 const _muted = Color(0xFF94A3B8);
 const _line = Color(0xFFE2E8F0);
 const _wash = Color(0xFFF1F5F9);
-const _accent = Color(0xFF2563EB);
 
 String _money(num v) => NumberFormat.currency(
   locale: 'en_IN',
@@ -438,216 +495,6 @@ const _caps = TextStyle(
   letterSpacing: 0.8,
   color: _muted,
 );
-
-/// The ledger's letterhead and the document's title block.
-class _Letterhead extends StatelessWidget {
-  const _Letterhead({
-    required this.firm,
-    required this.ledger,
-    required this.title,
-    required this.facts,
-  });
-
-  final GarageFirm firm;
-  final FirmLedger ledger;
-  final String title;
-  final List<(String, String)> facts;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              ledger.name,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: _ink,
-              ),
-            ),
-            const SizedBox(height: 4),
-            for (final l in ledger.address)
-              Text(l, style: const TextStyle(color: _body)),
-            Text(
-              [firm.phone, firm.email].where((x) => x.isNotEmpty).join('  ·  '),
-              style: const TextStyle(color: _body),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              [
-                if (ledger.gstin.isNotEmpty) 'GSTIN ${ledger.gstin}',
-                if (ledger.pan.isNotEmpty) 'PAN ${ledger.pan}',
-              ].join('  ·  '),
-              style: const TextStyle(fontWeight: FontWeight.w600, color: _ink),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(width: 20),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.2,
-              color: _accent,
-            ),
-          ),
-          const SizedBox(height: 8),
-          for (final (k, v) in facts)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '$k  ',
-                      style: const TextStyle(color: _muted),
-                    ),
-                    TextSpan(
-                      text: v,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: _ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    ],
-  );
-}
-
-/// A labelled block: "BILLED TO" and its lines.
-class _Block extends StatelessWidget {
-  const _Block(this.label, this.lines);
-
-  final String label;
-  final List<String> lines;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: _caps),
-      const SizedBox(height: 4),
-      for (final (i, l) in lines.where((l) => l.isNotEmpty).indexed)
-        Text(
-          l,
-          style: i == 0
-              ? const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: _ink,
-                )
-              : const TextStyle(color: _body),
-        ),
-    ],
-  );
-}
-
-class _Footer extends StatelessWidget {
-  const _Footer({required this.firm, required this.ledger, this.page});
-
-  final GarageFirm firm;
-  final FirmLedger ledger;
-  final (int, int)? page;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      const Divider(height: 1, thickness: 0.6, color: _line),
-      const SizedBox(height: 6),
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              'This is a computer-generated document and needs no signature.'
-              '  ·  ${firm.name}, ${firm.phone}',
-              style: const TextStyle(fontSize: 7.5, color: _muted),
-            ),
-          ),
-          if (page case (final i, final n) when n > 1)
-            Text(
-              'Page $i of $n',
-              style: const TextStyle(fontSize: 7.5, color: _muted),
-            ),
-        ],
-      ),
-    ],
-  );
-}
-
-/// Bank details for paying by transfer or UPI.
-class _Bank extends StatelessWidget {
-  const _Bank(this.ledger);
-
-  final FirmLedger ledger;
-
-  @override
-  Widget build(BuildContext context) {
-    final b = ledger.bank;
-    final rows = [
-      ('Account Name', b['holder'] ?? ''),
-      ('Bank', b['bankName'] ?? ''),
-      ('Account No.', b['account'] ?? ''),
-      ('IFSC', b['ifsc'] ?? ''),
-      ('UPI', b['upi'] ?? ''),
-    ].where((r) => r.$2.isNotEmpty);
-    if (rows.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('BANK DETAILS', style: _caps),
-        const SizedBox(height: 4),
-        for (final (k, v) in rows)
-          Row(
-            children: [
-              SizedBox(
-                width: 70,
-                child: Text(k, style: const TextStyle(color: _muted)),
-              ),
-              Text(
-                v,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: _ink,
-                ),
-              ),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-class _Signatory extends StatelessWidget {
-  const _Signatory(this.name);
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      Text('For $name', style: const TextStyle(fontWeight: FontWeight.w700)),
-      const SizedBox(height: 30),
-      Container(width: 130, height: 0.6, color: _muted),
-      const SizedBox(height: 3),
-      const Text('Authorised Signatory', style: TextStyle(color: _muted)),
-    ],
-  );
-}
 
 class _InvoicePage extends StatelessWidget {
   const _InvoicePage({
@@ -681,6 +528,7 @@ class _InvoicePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PrintScope.of(context);
     final gst = ledger.gst;
     final all = bill.lines.where((l) => l.ledger == share.id).toList();
     // Rates include GST: the tax inside each line's amount.
@@ -690,8 +538,8 @@ class _InvoicePage extends StatelessWidget {
     final lineDiscounts = all.fold(0.0, (a, l) => a + l.discountAmount);
     // A payment without a ledger settles the whole bill.
     final payments = [
-      for (final p in bill.payments)
-        if (p.ledger == null || p.ledger == share.id) p,
+      for (final pay in bill.payments)
+        if (pay.ledger == null || pay.ledger == share.id) pay,
     ];
     final title = bill.draft
         ? 'DRAFT INVOICE'
@@ -700,317 +548,249 @@ class _InvoicePage extends StatelessWidget {
         : 'INVOICE';
     final c = customer;
     final v = vehicle;
+    final code = p.on(ShowKey.hsn);
+    final upi = ledger.bank['upi'] ?? '';
+    final qr =
+        p.on(ShowKey.upiQr) &&
+            !bill.draft &&
+            share.balance > 0 &&
+            upi.isNotEmpty
+        ? upiPayLink(upi, ledger.name, share.balance, bill.no)
+        : null;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(36, 0, 36, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(height: 5, color: _accent),
-          const SizedBox(height: 22),
-          _Letterhead(
-            firm: firm,
-            ledger: ledger,
-            title: title,
-            facts: [
-              ('Invoice No.', bill.no),
-              ('Date', DateFormat('dd MMM yyyy, h:mm a').format(bill.at)),
-              if (!bill.draft) ('Status', bill.status),
+    return _Sheet(
+      firm: firm,
+      page: page,
+      children: [
+        _Letterhead(
+          firm: firm,
+          ledger: ledger,
+          title: title,
+          facts: [
+            ('Invoice No.', bill.no),
+            ('Date', DateFormat('dd MMM yyyy, h:mm a').format(bill.at)),
+            if (!bill.draft) ('Status', bill.status),
+          ],
+        ),
+        _Panels([
+          (
+            'Billed to',
+            [
+              bill.customerName.isEmpty ? 'Walk-in' : bill.customerName,
+              bill.customerPhone,
+              c?.email ?? '',
+              c?.addresses.firstOrNull?.line ?? '',
             ],
+            null,
           ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: _wash,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _Block('BILLED TO', [
-                    bill.customerName.isEmpty ? 'Walk-in' : bill.customerName,
-                    bill.customerPhone,
-                    c?.email ?? '',
-                    c?.addresses.firstOrNull?.line ?? '',
-                  ]),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: _Block('VEHICLE', [
-                    bill.vehicleName,
-                    [
-                      bill.vehiclePlate,
-                      bill.vehicleType,
-                    ].where((x) => x.isNotEmpty).join('  ·  '),
-                    [
-                      if (v != null && v.fuel.isNotEmpty) v.fuel,
-                      if (v != null && v.year.isNotEmpty) v.year,
-                      if (v?.odometer != null) '${v!.odometer} km',
-                    ].join('  ·  '),
-                  ]),
-                ),
-                const SizedBox(width: 16),
-                SizedBox(
-                  width: 110,
-                  child: _Block('SERVICE', [
-                    bill.channel,
-                    if (bill.lines.any((l) => l.mechanic.isNotEmpty))
-                      'Mechanic: ${{for (final l in bill.lines)
-                        if (l.mechanic.isNotEmpty) l.mechanic}.join(', ')}',
-                  ]),
-                ),
+          if (p.on(ShowKey.vehicle))
+            (
+              'Vehicle',
+              [
+                bill.vehicleName,
+                [
+                  bill.vehiclePlate,
+                  bill.vehicleType,
+                ].where((x) => x.isNotEmpty).join('  ·  '),
+                [
+                  if (v != null && v.fuel.isNotEmpty) v.fuel,
+                  if (v != null && v.year.isNotEmpty) v.year,
+                  if (v?.odometer != null) '${v!.odometer} km',
+                ].join('  ·  '),
               ],
+              null,
             ),
+          (
+            'Service',
+            [
+              bill.channel,
+              if (bill.lines.any((l) => l.mechanic.isNotEmpty))
+                'Mechanic: ${{for (final l in bill.lines)
+                  if (l.mechanic.isNotEmpty) l.mechanic}.join(', ')}',
+            ],
+            110,
           ),
-          const SizedBox(height: 16),
-          _Table(gst: gst, first: first, lines: lines),
-          if (last) ...[
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('AMOUNT IN WORDS', style: _caps),
+        ]),
+        _Items(
+          cols: [
+            _col('#', 18, false),
+            _col('Item', null, false),
+            if (code) _col(gst ? 'HSN/SAC' : 'Code', 52, false),
+            _col('Qty', 32),
+            _col('Rate', 64),
+            _col('Disc.', 50),
+            if (gst) _col('GST', 34),
+            _col('Amount', 72),
+          ],
+          rows: [
+            for (final (i, l) in lines.indexed)
+              [
+                _t('${first + i + 1}', color: _muted),
+                _itemName(
+                  l.name,
+                  [
+                    l.product ? 'Part' : 'Labour',
+                    if (l.mechanic.isNotEmpty) l.mechanic,
+                    if (l.mrp != null && l.mrp! > l.rate)
+                      'MRP ${_money(l.mrp!)}',
+                  ].join('  ·  '),
+                ),
+                if (code) _t(l.hsn.isEmpty ? '-' : l.hsn),
+                _t(_qty(l.qty)),
+                _t(_money(l.rate)),
+                _t(l.discountAmount > 0 ? _money(l.discountAmount) : '-'),
+                if (gst) _t(l.gst > 0 ? '${_qty(l.gst)}%' : '-'),
+                _t(_money(l.total), strong: true),
+              ],
+          ],
+        ),
+        if (last) ...[
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Words(share.afterDiscount),
+                    if (payments.isNotEmpty) ...[
+                      const Text('PAID BY', style: _caps),
                       const SizedBox(height: 3),
                       Text(
-                        rupeesInWords(share.afterDiscount),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: _ink,
-                        ),
+                        '${{for (final pay in payments) pay.mode}.join(', ')}'
+                        '  ·  ${DateFormat('dd MMM yyyy').format(bill.at)}',
+                        style: const TextStyle(color: _body),
                       ),
-                      if (payments.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        const Text('PAID BY', style: _caps),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${{for (final p in payments) p.mode}.join(', ')}'
-                          '  ·  ${DateFormat('dd MMM yyyy').format(bill.at)}',
-                          style: const TextStyle(color: _body),
-                        ),
-                      ],
-                      if (bill.notes.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        const Text('NOTES', style: _caps),
-                        const SizedBox(height: 3),
-                        Text(bill.notes, style: const TextStyle(color: _body)),
-                      ],
                     ],
-                  ),
+                    _note('Notes', bill.notes),
+                  ],
                 ),
-                const SizedBox(width: 24),
-                SizedBox(
-                  width: 210,
-                  child: _Totals(
-                    rows: [
-                      if (gst) ...[
-                        ('Taxable Value', _money(share.total - tax), false),
-                        ('CGST', _money(tax / 2), false),
-                        ('SGST', _money(tax / 2), false),
-                      ] else
-                        ('Subtotal', _money(share.total), false),
-                      if (lineDiscounts > 0)
-                        (
-                          'Item Discounts (incl.)',
-                          _money(lineDiscounts),
-                          false,
-                        ),
-                      if (share.discount > 0)
-                        ('Discount', '- ${_money(share.discount)}', false),
-                      ('Total', _money(share.afterDiscount), true),
-                      if (!bill.draft) ...[
-                        ('Paid', _money(share.paid), false),
-                        ('Balance Due', _money(share.balance), true),
-                      ],
-                    ],
-                  ),
-                ),
+              ),
+              const SizedBox(width: 24),
+              _Totals([
+                if (gst) ...[
+                  ('Taxable Value', _money(share.total - tax), false),
+                  ('CGST', _money(tax / 2), false),
+                  ('SGST', _money(tax / 2), false),
+                ] else
+                  ('Subtotal', _money(share.total), false),
+                if (lineDiscounts > 0)
+                  ('Item Discounts (incl.)', _money(lineDiscounts), false),
+                if (share.discount > 0)
+                  ('Discount', '- ${_money(share.discount)}', false),
+                ('Total', _money(share.afterDiscount), true),
+                if (!bill.draft) ...[
+                  ('Paid', _money(share.paid), false),
+                  ('Balance Due', _money(share.balance), true),
+                ],
+              ]),
+            ],
+          ),
+          const _Terms(),
+          const SizedBox(height: 18),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Flexible(child: _Bank(ledger)),
+              if (qr != null) ...[
+                const SizedBox(width: 18),
+                _PayQr(link: qr, amount: _money(share.balance)),
               ],
+              const SizedBox(width: 18),
+              const Spacer(),
+              _Signatory(ledger.name),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The amount in a box (in the accent's tint; red for money paid out).
+class _AmountBox extends StatelessWidget {
+  const _AmountBox({
+    required this.label,
+    required this.amount,
+    this.out = false,
+  });
+
+  final String label;
+  final double amount;
+  final bool out;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PrintScope.of(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 22),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: out ? const Color(0xFFFEF2F2) : p.accent.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: out
+              ? const Color(0xFFFECACA)
+              : p.accent.withValues(alpha: 0.25),
+          width: 0.8,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: _caps),
+          const SizedBox(height: 4),
+          Text(
+            _money(amount),
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: _ink,
             ),
+          ),
+          if (p.on(ShowKey.amountWords)) ...[
+            const SizedBox(height: 2),
+            Text(rupeesInWords(amount), style: const TextStyle(color: _body)),
           ],
-          const Spacer(),
-          if (last)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(child: _Bank(ledger)),
-                _Signatory(ledger.name),
-              ],
-            ),
-          const SizedBox(height: 14),
-          _Footer(firm: firm, ledger: ledger, page: page),
         ],
       ),
     );
   }
 }
 
-class _Table extends StatelessWidget {
-  const _Table({required this.gst, required this.first, required this.lines});
-
-  final bool gst;
-  final int first;
-  final List<BillLine> lines;
-
-  @override
-  Widget build(BuildContext context) {
-    const head = TextStyle(
-      fontSize: 7.5,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.6,
-      color: _body,
-    );
-    Widget cell(
-      String text, {
-      int flex = 0,
-      double? width,
-      TextAlign align = TextAlign.right,
-      TextStyle? style,
-    }) {
-      final t = Text(text, textAlign: align, style: style);
-      return width != null
-          ? SizedBox(width: width, child: t)
-          : Expanded(flex: flex, child: t);
-    }
-
-    List<Widget> row(List<String> v, {TextStyle? style, bool name = false}) => [
-      cell(v[0], width: 18, align: TextAlign.left, style: style),
-      cell(v[1], flex: 1, align: TextAlign.left, style: style),
-      cell(v[2], width: 52, align: TextAlign.left, style: style),
-      cell(v[3], width: 32, style: style),
-      cell(v[4], width: 64, style: style),
-      cell(v[5], width: 50, style: style),
-      if (gst) cell(v[6], width: 34, style: style),
-      cell(v[7], width: 72, style: style),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: const BoxDecoration(
-            border: Border(
-              top: BorderSide(color: _ink, width: 0.8),
-              bottom: BorderSide(color: _ink, width: 0.8),
-            ),
-          ),
-          child: Row(
-            children: row([
-              '#',
-              'ITEM',
-              gst ? 'HSN/SAC' : 'CODE',
-              'QTY',
-              'RATE',
-              'DISC.',
-              'GST',
-              'AMOUNT',
-            ], style: head),
-          ),
-        ),
-        for (final (i, l) in lines.indexed)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: _line, width: 0.6)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                cell('${first + i + 1}', width: 18, align: TextAlign.left),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: _ink,
-                        ),
-                      ),
-                      Text(
-                        [
-                          l.product ? 'Part' : 'Labour',
-                          if (l.mechanic.isNotEmpty) l.mechanic,
-                          if (l.mrp != null && l.mrp! > l.rate)
-                            'MRP ${_money(l.mrp!)}',
-                        ].join('  ·  '),
-                        style: const TextStyle(fontSize: 7.5, color: _muted),
-                      ),
-                    ],
-                  ),
-                ),
-                cell(
-                  l.hsn.isEmpty ? '-' : l.hsn,
-                  width: 52,
-                  align: TextAlign.left,
-                ),
-                cell(_qty(l.qty), width: 32),
-                cell(_money(l.rate), width: 64),
-                cell(
-                  l.discountAmount > 0 ? _money(l.discountAmount) : '-',
-                  width: 50,
-                ),
-                if (gst) cell(l.gst > 0 ? '${_qty(l.gst)}%' : '-', width: 34),
-                cell(
-                  _money(l.total),
-                  width: 72,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: _ink,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _Totals extends StatelessWidget {
-  const _Totals({required this.rows});
-
-  final List<(String, String, bool)> rows;
-
-  @override
-  Widget build(BuildContext context) => Column(
+Widget _detailRows(List<(String, String)> rows) => Padding(
+  padding: const EdgeInsets.only(top: 18),
+  child: Column(
     children: [
-      for (final (k, v, strong) in rows)
+      for (final (k, v) in rows)
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          color: strong ? _wash : null,
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: _line, width: 0.6)),
+          ),
           child: Row(
             children: [
+              SizedBox(
+                width: 130,
+                child: Text(k, style: const TextStyle(color: _muted)),
+              ),
               Expanded(
                 child: Text(
-                  k,
-                  style: TextStyle(
-                    fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
-                    color: strong ? _ink : _body,
+                  v,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: _ink,
                   ),
-                ),
-              ),
-              Text(
-                v,
-                style: TextStyle(
-                  fontSize: strong ? 10.5 : 9,
-                  fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
-                  color: _ink,
                 ),
               ),
             ],
           ),
         ),
     ],
-  );
-}
+  ),
+);
 
 class _ReceiptPage extends StatelessWidget {
   const _ReceiptPage({
@@ -1030,112 +810,56 @@ class _ReceiptPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = bill;
-    final rows = <(String, String)>[
-      ('Received From', row.clientName.isEmpty ? 'Walk-in' : row.clientName),
-      if (b != null && b.customerPhone.isNotEmpty) ('Phone', b.customerPhone),
-      ('Payment Mode', row.method),
-      if (row.receivedIn.isNotEmpty) ('Received In', row.receivedIn),
-      if (b != null) ...[
-        ('Against Invoice', '${b.no}  ·  ${ledger.name}'),
-        if (b.vehicleName.isNotEmpty)
-          ('Vehicle', '${b.vehicleName}  ·  ${b.vehiclePlate}'),
-        ('Invoice Total', _money(b.grand)),
-        ('Balance Due', _money(b.balance)),
+    return _Sheet(
+      firm: firm,
+      children: [
+        _Letterhead(
+          firm: firm,
+          ledger: ledger,
+          title: row.voided ? 'VOIDED RECEIPT' : 'PAYMENT RECEIPT',
+          facts: [
+            ('Receipt No.', row.number),
+            if (row.date != null)
+              ('Date', DateFormat('dd MMM yyyy, h:mm a').format(row.date!)),
+          ],
+        ),
+        _AmountBox(label: 'AMOUNT RECEIVED', amount: row.amount),
+        _detailRows([
+          (
+            'Received From',
+            row.clientName.isEmpty ? 'Walk-in' : row.clientName,
+          ),
+          if (b != null && b.customerPhone.isNotEmpty)
+            ('Phone', b.customerPhone),
+          ('Payment Mode', row.method),
+          if (row.receivedIn.isNotEmpty) ('Received In', row.receivedIn),
+          if (b != null) ...[
+            ('Against Invoice', '${b.no}  ·  ${ledger.name}'),
+            if (b.vehicleName.isNotEmpty)
+              ('Vehicle', '${b.vehicleName}  ·  ${b.vehiclePlate}'),
+            ('Invoice Total', _money(b.grand)),
+            ('Balance Due', _money(b.balance)),
+          ],
+        ]),
+        const _Terms(),
+        const SizedBox(height: 28),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            const Expanded(
+              child: Text(
+                'Thank you for your payment.',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: _body,
+                ),
+              ),
+            ),
+            _Signatory(ledger.name),
+          ],
+        ),
       ],
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(36, 0, 36, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(height: 5, color: _accent),
-          const SizedBox(height: 22),
-          _Letterhead(
-            firm: firm,
-            ledger: ledger,
-            title: row.voided ? 'VOIDED RECEIPT' : 'PAYMENT RECEIPT',
-            facts: [
-              ('Receipt No.', row.number),
-              if (row.date != null)
-                ('Date', DateFormat('dd MMM yyyy, h:mm a').format(row.date!)),
-            ],
-          ),
-          const SizedBox(height: 22),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFBFDBFE), width: 0.8),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('AMOUNT RECEIVED', style: _caps),
-                const SizedBox(height: 4),
-                Text(
-                  _money(row.amount),
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: _ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  rupeesInWords(row.amount),
-                  style: const TextStyle(color: _body),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          for (final (k, v) in rows)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: _line, width: 0.6)),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 130,
-                    child: Text(k, style: const TextStyle(color: _muted)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      v,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: _ink,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 28),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              const Expanded(
-                child: Text(
-                  'Thank you for your payment.',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: _body,
-                  ),
-                ),
-              ),
-              _Signatory(ledger.name),
-            ],
-          ),
-          const Spacer(),
-          _Footer(firm: firm, ledger: ledger),
-        ],
-      ),
     );
   }
 }
@@ -1157,133 +881,74 @@ class _MoneyReceiptPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final out = row.kind == MoneyKind.refund;
     final b = bill;
-    final rows = <(String, String)>[
-      (out ? 'Paid To' : 'Received From', row.customer),
-      if (row.phone.isNotEmpty) ('Phone', row.phone),
-      if (row.vehicle.isNotEmpty)
-        (
-          'Vehicle',
-          [row.vehicle, row.plate].where((x) => x.isNotEmpty).join('  ·  '),
+    return _Sheet(
+      firm: firm,
+      children: [
+        _Letterhead(
+          firm: firm,
+          ledger: ledger,
+          title: switch (row.kind) {
+            MoneyKind.payment => 'PAYMENT RECEIPT',
+            MoneyKind.advance => 'ADVANCE RECEIPT',
+            MoneyKind.refund => 'REFUND VOUCHER',
+            MoneyKind.adjusted => 'ADVANCE ADJUSTED',
+          },
+          facts: [
+            ('Receipt No.', row.no),
+            ('Date', DateFormat('dd MMM yyyy, h:mm a').format(row.at)),
+          ],
         ),
-      ('Against', row.against),
-      (
-        'Mode',
-        [
-          row.kind == MoneyKind.adjusted ? 'Advance' : row.mode,
-          if (row.reference.isNotEmpty) row.reference,
-        ].join('  ·  '),
-      ),
-      ('Received In', ledger.name),
-      if (b != null) ...[
-        ('Invoice Total', _money(b.grand)),
-        ('Balance Due', _money(b.balance)),
+        _AmountBox(
+          label: out
+              ? 'AMOUNT PAID OUT'
+              : row.kind == MoneyKind.adjusted
+              ? 'SET AGAINST THE BILL'
+              : 'AMOUNT RECEIVED',
+          amount: row.value,
+          out: out,
+        ),
+        _detailRows([
+          (out ? 'Paid To' : 'Received From', row.customer),
+          if (row.phone.isNotEmpty) ('Phone', row.phone),
+          if (row.vehicle.isNotEmpty)
+            (
+              'Vehicle',
+              [row.vehicle, row.plate].where((x) => x.isNotEmpty).join('  ·  '),
+            ),
+          ('Against', row.against),
+          (
+            'Mode',
+            [
+              row.kind == MoneyKind.adjusted ? 'Advance' : row.mode,
+              if (row.reference.isNotEmpty) row.reference,
+            ].join('  ·  '),
+          ),
+          ('Received In', ledger.name),
+          if (b != null) ...[
+            ('Invoice Total', _money(b.grand)),
+            ('Balance Due', _money(b.balance)),
+          ],
+          if (row.note.isNotEmpty) ('Note', row.note),
+        ]),
+        const _Terms(),
+        const SizedBox(height: 28),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Text(
+                out ? '' : 'Thank you for your payment.',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: _body,
+                ),
+              ),
+            ),
+            _Signatory(ledger.name),
+          ],
+        ),
       ],
-      if (row.note.isNotEmpty) ('Note', row.note),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(36, 0, 36, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(height: 5, color: _accent),
-          const SizedBox(height: 22),
-          _Letterhead(
-            firm: firm,
-            ledger: ledger,
-            title: switch (row.kind) {
-              MoneyKind.payment => 'PAYMENT RECEIPT',
-              MoneyKind.advance => 'ADVANCE RECEIPT',
-              MoneyKind.refund => 'REFUND VOUCHER',
-              MoneyKind.adjusted => 'ADVANCE ADJUSTED',
-            },
-            facts: [
-              ('Receipt No.', row.no),
-              ('Date', DateFormat('dd MMM yyyy, h:mm a').format(row.at)),
-            ],
-          ),
-          const SizedBox(height: 22),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: out ? const Color(0xFFFEF2F2) : const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: out ? const Color(0xFFFECACA) : const Color(0xFFBFDBFE),
-                width: 0.8,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  out
-                      ? 'AMOUNT PAID OUT'
-                      : row.kind == MoneyKind.adjusted
-                      ? 'SET AGAINST THE BILL'
-                      : 'AMOUNT RECEIVED',
-                  style: _caps,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _money(row.value),
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: _ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  rupeesInWords(row.value),
-                  style: const TextStyle(color: _body),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          for (final (k, v) in rows)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: _line, width: 0.6)),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 130,
-                    child: Text(k, style: const TextStyle(color: _muted)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      v,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: _ink,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 28),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              const Expanded(
-                child: Text(
-                  'This is a computer-generated receipt and needs no '
-                  'signature.',
-                  style: TextStyle(fontSize: 9, color: _muted),
-                ),
-              ),
-              _Signatory(ledger.name),
-            ],
-          ),
-          const Spacer(),
-          _Footer(firm: firm, ledger: ledger),
-        ],
-      ),
     );
   }
 }
@@ -1301,255 +966,382 @@ class _EstimatePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = PrintScope.of(context);
     final t = estimateTotals(d.lines);
-    const head = TextStyle(
-      fontSize: 7.5,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.6,
-      color: _body,
-    );
-    Widget cell(
-      String text,
-      double? width, {
-      bool left = false,
-      TextStyle? style,
-    }) {
-      final w = Text(
-        text,
-        textAlign: left ? TextAlign.left : TextAlign.right,
-        style: style,
-      );
-      return width == null
-          ? Expanded(child: w)
-          : SizedBox(width: width, child: w);
-    }
-
-    Widget row(List<Widget> cells, {bool top = false, bool strong = false}) =>
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            border: Border(
-              top: top
-                  ? const BorderSide(color: _ink, width: 0.8)
-                  : BorderSide.none,
-              bottom: BorderSide(
-                color: top || strong ? _ink : _line,
-                width: top || strong ? 0.8 : 0.6,
-              ),
+    final code = p.on(ShowKey.hsn);
+    return _Sheet(
+      firm: firm,
+      children: [
+        _Letterhead(
+          firm: firm,
+          ledger: ledger,
+          title: 'ESTIMATE',
+          facts: [
+            ('Estimate No.', d.no),
+            ('Date', DateFormat('dd MMM yyyy').format(d.date)),
+            ('Valid Till', d.validTillText),
+          ],
+        ),
+        _Panels([
+          (
+            'Customer',
+            [d.job.customer, if (d.phone.isNotEmpty) '+91 ${d.phone}', d.email],
+            null,
+          ),
+          if (p.on(ShowKey.vehicle))
+            (
+              'Vehicle',
+              [d.job.vehicle, formatPlate(d.job.plate), 'Job ${d.job.jobNo}'],
+              null,
             ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: cells,
-          ),
-        );
-
-    Widget total(String k, String v, {bool grand = false}) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              k,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontWeight: grand ? FontWeight.w800 : FontWeight.w400,
-                color: grand ? _ink : _body,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 90,
-            child: Text(
-              v,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: grand ? 12 : 9,
-                fontWeight: grand ? FontWeight.w800 : FontWeight.w600,
-                color: grand ? _accent : _ink,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(36, 0, 36, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(height: 5, color: _accent),
-          const SizedBox(height: 22),
-          _Letterhead(
-            firm: firm,
-            ledger: ledger,
-            title: 'ESTIMATE',
-            facts: [
-              ('No.', d.no),
-              ('Date', DateFormat('dd MMM yyyy').format(d.date)),
-              ('Valid till', d.validTillText),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: _wash,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: _Block('CUSTOMER', [
-                    d.job.customer,
-                    [
-                      if (d.phone.isNotEmpty) '+91 ${d.phone}',
-                      if (d.email.isNotEmpty) d.email,
-                    ].join('  ·  '),
-                  ]),
+          ('Work', [d.job.service], 150),
+        ]),
+        _Items(
+          cols: [
+            _col('#', 18, false),
+            _col('Item', null, false),
+            if (code) _col('HSN / SAC', 62, false),
+            _col('Qty', 30),
+            _col('Rate', 70),
+            _col('GST', 34),
+            _col('Amount', 78),
+          ],
+          rows: [
+            for (final (i, l) in d.lines.indexed)
+              [
+                _t('${i + 1}', color: _muted),
+                _itemName(
+                  l.item.name,
+                  l.item.kind == 'labour' ? 'Labour' : 'Part',
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: _wash,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: _Block('VEHICLE', [
-                    formatPlate(d.job.plate),
-                    '${d.job.vehicle}  ·  Job ${d.job.jobNo}',
-                  ]),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text.rich(
-            TextSpan(
-              children: [
-                const TextSpan(text: 'WORK  ', style: _caps),
-                TextSpan(
-                  text: d.job.service,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+                if (code) _t(l.item.code),
+                _t('${l.qty}'),
+                _t(_money(l.rate)),
+                _t('${_qty(l.item.gst.toDouble())}%'),
+                _t(_money(l.amount), strong: true),
               ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          row(top: true, [
-            cell('#', 18, left: true, style: head),
-            cell('ITEM', null, left: true, style: head),
-            cell('HSN / SAC', 62, left: true, style: head),
-            cell('QTY', 30, style: head),
-            cell('RATE', 70, style: head),
-            cell('GST', 34, style: head),
-            cell('AMOUNT', 78, style: head),
-          ]),
-          for (final (i, l) in d.lines.indexed)
-            row([
-              cell('${i + 1}', 18, left: true),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l.item.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: _ink,
-                      ),
-                    ),
-                    Text(
-                      l.item.kind == 'labour' ? 'Labour' : 'Part',
-                      style: const TextStyle(fontSize: 7.5, color: _muted),
-                    ),
-                  ],
-                ),
-              ),
-              cell(l.item.code, 62, left: true),
-              cell('${l.qty}', 30),
-              cell(_money(l.rate), 70),
-              cell('${_qty(l.item.gst.toDouble())}%', 34),
-              cell(_money(l.amount), 78),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _Words(t.total.toDouble())),
+            const SizedBox(width: 24),
+            _Totals([
+              ('Subtotal', _money(t.subtotal), false),
+              ('GST', _money(t.gst), false),
+              ('Estimate Total', _money(t.total), true),
             ]),
-          const SizedBox(height: 6),
-          total('Subtotal', _money(t.subtotal)),
-          total('GST', _money(t.gst)),
-          Container(
-            margin: const EdgeInsets.only(top: 4),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: _ink, width: 0.8)),
-            ),
-            child: total('Estimate Total', _money(t.total), grand: true),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
-            child: Text(
-              rupeesInWords(t.total),
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: _body),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: _line, width: 0.8),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('TERMS', style: _caps),
-                const SizedBox(height: 4),
-                Text(
-                  'This is an estimate, not a bill. The final amount may '
-                  'change if more work is found once the job starts; we will '
-                  'ask you before doing any extra work. Parts are subject to '
-                  'availability. Prices are valid till ${d.validTillText}.',
-                  style: const TextStyle(color: _body, height: 1.6),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 48),
-          Row(
-            children: [
-              const Expanded(
-                child: _SignLine('Customer approval', TextAlign.left),
-              ),
-              const SizedBox(width: 60),
-              Expanded(child: _SignLine('For ${ledger.name}', TextAlign.right)),
-            ],
-          ),
-          const Spacer(),
-          _Footer(firm: firm, ledger: ledger),
-        ],
-      ),
+          ],
+        ),
+        _Terms(extra: 'Prices are valid till ${d.validTillText}.'),
+        _SignRow(name: ledger.name, customer: 'Customer Approval'),
+      ],
     );
   }
 }
 
-class _SignLine extends StatelessWidget {
-  const _SignLine(this.text, this.align);
+/// The workshop's sheet: who and what, the work to do with room to add
+/// more, check-in notes and signatures.
+class _JobCardPage extends StatelessWidget {
+  const _JobCardPage({
+    required this.card,
+    required this.firm,
+    required this.people,
+  });
 
-  final String text;
-  final TextAlign align;
+  final JobCard card;
+  final GarageFirm firm;
+  final CustomersState people;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.only(top: 6),
-    decoration: const BoxDecoration(
-      border: Border(top: BorderSide(color: Color(0xFFCBD5E1), width: 0.8)),
-    ),
-    child: Text(
-      text,
-      textAlign: align,
-      style: const TextStyle(color: _muted),
+  Widget build(BuildContext context) {
+    final p = PrintScope.of(context);
+    final owner = people.customers
+        .where((c) => c.name == card.customer)
+        .firstOrNull;
+    final work = card.service
+        .split(RegExp(r'\s*[+,]\s*'))
+        .where((w) => w.trim().isNotEmpty)
+        .toList();
+    final blank = math.max(3, 8 - work.length);
+    Widget box() => Align(
+      alignment: Alignment.topRight,
+      child: Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(
+          border: Border.all(color: _muted, width: 0.8),
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+    return _Sheet(
+      firm: firm,
+      children: [
+        _Letterhead(
+          firm: firm,
+          ledger: firm.ledger(1),
+          title: 'JOB CARD',
+          facts: [
+            ('Job Card No.', card.id),
+            ('Opened', card.createdAt),
+            (
+              'Priority',
+              switch (card.priority) {
+                JobPriority.high => 'Urgent',
+                JobPriority.medium => 'Normal',
+                JobPriority.low => 'Low',
+              },
+            ),
+          ],
+        ),
+        _Panels([
+          (
+            'Customer',
+            [card.customer, owner?.phone ?? '', owner?.email ?? ''],
+            null,
+          ),
+          if (p.on(ShowKey.vehicle))
+            ('Vehicle', [card.vehicle, formatPlate(card.plate)], null),
+          (
+            'Assigned To',
+            [
+              card.manager,
+              if (card.estimatedCost.isNotEmpty && card.estimatedCost != '-')
+                'Estimate ${card.estimatedCost}',
+            ],
+            140,
+          ),
+        ]),
+        _Items(
+          cols: [
+            _col('#', 20, false),
+            _col('Work to Do', null, false),
+            _col('Mechanic', 110, false),
+            _col('Done', 40),
+          ],
+          rows: [
+            for (final (i, w) in work.indexed)
+              [
+                _t('${i + 1}', color: _muted),
+                _t(w, strong: true),
+                const SizedBox(),
+                box(),
+              ],
+            for (var i = 0; i < blank; i++)
+              [
+                _t('${work.length + i + 1}', color: _muted),
+                const SizedBox(height: 11),
+                const SizedBox(),
+                box(),
+              ],
+          ],
+        ),
+        const SizedBox(height: 18),
+        const Text('AT CHECK-IN', style: _caps),
+        const SizedBox(height: 6),
+        for (final pair in const [
+          ['Odometer (km)', 'Fuel Level'],
+          ['Belongings in the Car', 'Dents and Scratches'],
+        ])
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(
+              children: [
+                for (final (i, k) in pair.indexed) ...[
+                  if (i > 0) const SizedBox(width: 24),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: _line, width: 0.8),
+                        ),
+                      ),
+                      child: Text(k, style: const TextStyle(color: _muted)),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        const _Terms(),
+        _SignRow(
+          name: firm.name,
+          customer: 'Customer Signature',
+          signLabel: 'Service Advisor',
+        ),
+      ],
+    );
+  }
+}
+
+/// The first page of a document on sample data from the garage's own
+/// records, for Settings > Print Templates.
+Widget printSamplePage(
+  DocKind kind, {
+  required GarageFirm firm,
+  required List<GarageBill> bills,
+  required CustomersState people,
+  required ProcurementState proc,
+  required List<JobCard> jobCards,
+  required List<CatalogItem> catalog,
+}) {
+  const none = SizedBox();
+  switch (kind) {
+    case DocKind.invoice:
+      final withLines = bills
+          .where((b) => !b.draft && b.lines.isNotEmpty)
+          .toList();
+      final bill =
+          withLines.where((b) => b.balance > 0).firstOrNull ??
+          withLines.firstOrNull;
+      final share = bill?.shares.where((s) => s.total > 0).firstOrNull;
+      if (bill == null || share == null) return none;
+      final lines = bill.lines
+          .where((l) => l.ledger == share.id)
+          .take(_InvoicePage.perPage)
+          .toList();
+      return _InvoicePage(
+        bill: bill,
+        share: share,
+        firm: firm,
+        ledger: firm.ledger(share.id),
+        lines: lines,
+        first: 0,
+        last: true,
+        page: (1, 1),
+        customer: bill.customerId == null
+            ? null
+            : people.customer(bill.customerId!),
+        vehicle: people.vehicles
+            .where((v) => v.id == bill.vehicleId)
+            .firstOrNull,
+      );
+    case DocKind.receipt:
+      final row = receiptRowsOf(bills).firstOrNull;
+      if (row == null) return none;
+      final bill = bills.where((b) => '#${b.no}' == row.invoices).firstOrNull;
+      return _ReceiptPage(
+        row: row,
+        bill: bill,
+        firm: firm,
+        ledger: firm.ledger(bill?.shares.first.id ?? 1),
+      );
+    case DocKind.estimate:
+      final items = catalog.where((c) => c.active).take(4).toList();
+      return _EstimatePage(
+        d: EstimateDoc(
+          no: 'EST-0042',
+          job: const WorkshopJob(
+            id: 'sample',
+            jobNo: 'JC-001',
+            vehicle: 'Honda City 2023',
+            plate: 'MH12AB1234',
+            customer: 'Rajesh Kumar',
+            service: 'Full Service + AC',
+            inStage: '',
+          ),
+          lines: [
+            for (final (i, c) in items.indexed)
+              EstimateLine(c, qty: i == 1 ? 2 : 1, rate: c.rate.toDouble()),
+          ],
+          date: DateTime.now(),
+          validDays: 7,
+          phone: '9811023456',
+        ),
+        firm: firm,
+        ledger: firm.ledger(1),
+      );
+    case DocKind.jobcard:
+      final card = jobCards.firstOrNull;
+      return card == null
+          ? none
+          : _JobCardPage(card: card, firm: firm, people: people);
+    case DocKind.grn:
+      final g = proc.grns.firstOrNull;
+      if (g == null) return none;
+      return _ProcPage(
+        firm: firm,
+        page: (1, 1),
+        child: _GrnBody(
+          g: g,
+          proc: proc,
+          firm: firm,
+          lines: [
+            for (var i = 0; i < g.batches.length && i < _ProcPage.perPage; i++)
+              i,
+          ],
+          head: true,
+          last: true,
+        ),
+      );
+    case DocKind.po:
+      final po = proc.pos.firstOrNull;
+      if (po == null) return none;
+      return _ProcPage(
+        firm: firm,
+        page: (1, 1),
+        child: _PoBody(
+          po: po,
+          proc: proc,
+          firm: firm,
+          items: po.items.take(_ProcPage.perPage).toList(),
+          first: 0,
+          head: true,
+          last: true,
+        ),
+      );
+  }
+}
+
+/// A page laid out at A4 and shrunk to [width], for previews.
+class PrintPagePreview extends StatelessWidget {
+  const PrintPagePreview({
+    super.key,
+    required this.kind,
+    required this.template,
+    required this.page,
+    required this.width,
+  });
+
+  final DocKind kind;
+  final PrintTemplate template;
+  final Widget page;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: SizedBox(
+      width: width,
+      height: width * _a4.height / _a4.width,
+      child: FittedBox(
+        fit: BoxFit.contain,
+        alignment: Alignment.topLeft,
+        child: SizedBox.fromSize(
+          size: _a4,
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: _a4,
+              textScaler: TextScaler.noScaling,
+            ),
+            child: DefaultTextStyle(
+              style: TextStyle(
+                fontSize: 9,
+                height: 1.35,
+                color: _ink,
+                fontFamily: pdfFontFamily,
+              ),
+              child: ColoredBox(
+                color: Colors.white,
+                child: PrintScope(kind: kind, template: template, child: page),
+              ),
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }

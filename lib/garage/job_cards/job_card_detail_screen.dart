@@ -16,6 +16,8 @@ import '../data/garage_models.dart';
 import '../data/garage_stores.dart';
 import '../data/job_board_store.dart';
 import 'job_card_form.dart';
+import '../../features/documents/pdf_viewer_screen.dart' show openPdf;
+import '../invoices/garage_pdf.dart' show garageJobCardPdfUrl;
 
 /// Opens a job card's details: one on the Job Cards list by [id], or a job
 /// on Today's board by its job number.
@@ -70,6 +72,15 @@ class JobCardDetailScreen extends ConsumerWidget {
               subtitle: '${card.vehicle} · ${card.plate}',
               actions: [
                 MenuAction('Edit Job Card', LucideIcons.squarePen, edit),
+                MenuAction(
+                  'Print Job Card',
+                  LucideIcons.printer,
+                  () => openPdf(
+                    context,
+                    garageJobCardPdfUrl(card.id),
+                    title: 'Job Card ${card.id}',
+                  ),
+                ),
                 for (final s in JobCardStatus.values)
                   if (s != card.status)
                     MenuAction(

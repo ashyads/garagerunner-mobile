@@ -794,7 +794,7 @@ Future<T?> showFormSheet<T>(
                     16,
                     16,
                     16,
-                    primary == null
+                    primary == null && footer == null
                         ? MediaQuery.paddingOf(sheet).bottom + 20
                         : 20,
                   ),
@@ -802,7 +802,9 @@ Future<T?> showFormSheet<T>(
                 ),
               ),
             ),
-            if (primary != null)
+            if (footer != null)
+              PinnedActionBar(child: footer(sheet))
+            else if (primary != null)
               PinnedActionBar(
                 child: _FormSheetActions(
                   sheet: sheet,

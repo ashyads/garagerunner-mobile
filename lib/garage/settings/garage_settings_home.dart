@@ -20,6 +20,7 @@ import '../staff/staff_screen.dart';
 import 'business_data.dart';
 import 'garage_settings_screen.dart';
 import 'security_screen.dart';
+import 'print_templates_screen.dart';
 
 /// Settings home (the dashboard's `/settings`, phone view): the garage
 /// banner with Edit Profile and My Profile, then the settings in groups.
@@ -140,11 +141,12 @@ class _HomeState extends ConsumerState<GarageSettingsHome> {
         [
           (
             icon: LucideIcons.printer,
-            title: 'Invoice & Print Templates',
-            desc: 'Invoice, estimate and job card layouts',
+            title: 'Print Templates',
+            desc: 'Job card, estimate, invoice, receipt, GRN and PO layouts',
             meta: null,
-            keywords: 'print pdf',
-            open: null,
+            keywords:
+                'print pdf invoice estimate receipt grn purchase order layout template',
+            open: () => _push(const PrintTemplatesScreen()),
           ),
           (
             icon: LucideIcons.bell,
