@@ -25,6 +25,58 @@ ProviderContainer _container() => ProviderContainer(
 );
 
 void main() {
+  test('nullifying a bill refunds it and leaves it read-only', () async {
+    final c = _container();
+    addTearDown(c.dispose);
+    final store = c.read(invoicesStore.notifier);
+    final preview = await store.nullifyPreview(1045);
+    expect(preview.paymentsToSettle, closeTo(3787.2, 0.01));
+    expect(preview.dueToClear, 0);
+    expect(preview.entities, hasLength(2));
+    expect(preview.receipts, ['RC-1045']);
+
+    final err = await store.nullify(
+      1045,
+      preview,
+      remarks: 'Billed to the wrong customer',
+      disposition: 'CASH_REFUND',
+      refund: 'mode:Cash',
+    );
+    expect(err, isNull);
+
+    final b = c.read(garageBillsProvider).firstWhere((b) => b.id == 1045);
+    expect(b.status, 'Nullified');
+    expect(b.balance, 0);
+    expect(b.nullified!.refundNo, isNotNull);
+    final row = c
+        .read(garageInvoicesSeed)
+        .invoices
+        .firstWhere((r) => r.id == 1045);
+    expect(row.readOnly, isTrue);
+    expect(row.canNullify, isFalse);
+    expect(
+      receiptRowsOf(
+        c.read(garageBillsProvider),
+      ).firstWhere((r) => r.number == 'RC-1045').voided,
+      isTrue,
+    );
+    final view = c.read(garageInvoiceViewSeed)(1045)!;
+    expect(view.nullified, isTrue);
+    expect(view.nullifyReason, 'Billed to the wrong customer');
+
+    // A due bill owes nothing once nullified, with no refund.
+    final due = await store.nullifyPreview(1040);
+    expect(due.dueToClear, closeTo(500, 0.01));
+    expect(
+      await store.nullify(1040, due, remarks: 'x', disposition: 'NO_REFUND'),
+      isNull,
+    );
+    expect(
+      c.read(garageBillsProvider).firstWhere((b) => b.id == 1040).balance,
+      0,
+    );
+  });
+
   test('sample invoices add up as on the dashboard', () {
     final c = _container();
     addTearDown(c.dispose);

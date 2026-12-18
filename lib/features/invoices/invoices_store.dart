@@ -17,11 +17,26 @@ class InvoicesSeed {
     required this.invoices,
     required this.receipts,
     this.discard,
+    this.nullifyPreview,
+    this.nullify,
   });
 
   final List<InvoiceRow> invoices;
   final List<ReceiptRow> receipts;
   final void Function(int invoiceId)? discard;
+
+  /// What nullifying an invoice settles, worked out on the phone.
+  final NullifyPreview Function(int invoiceId)? nullifyPreview;
+
+  /// Nullifies an invoice kept on the phone; an error message, or null.
+  final String? Function(
+    int invoiceId, {
+    required String remarks,
+    String? disposition,
+    String? refund,
+    String reference,
+  })?
+  nullify;
 }
 
 final invoicesSeedProvider = Provider<InvoicesSeed?>((_) => null);
@@ -388,7 +403,10 @@ class InvoicesStore extends Notifier<InvoicesState> {
     }
   }
 
-  Future<NullifyPreview> nullifyPreview(int invoiceId) {
+  Future<NullifyPreview> nullifyPreview(int invoiceId) async {
+    if (ref.read(invoicesSeedProvider)?.nullifyPreview case final local?) {
+      return local(invoiceId);
+    }
     final r = _remote;
     if (r == null) {
       throw const ApiException('Connect to the internet to nullify invoices.');
@@ -405,6 +423,17 @@ class InvoicesStore extends Notifier<InvoicesState> {
     String? refund,
     String reference = '',
   }) async {
+    if (ref.read(invoicesSeedProvider)?.nullify case final local?) {
+      final err = local(
+        invoiceId,
+        remarks: remarks.trim(),
+        disposition: disposition,
+        refund: refund,
+        reference: reference.trim(),
+      );
+      if (err == null) await reloadAll();
+      return err;
+    }
     final r = _remote;
     if (r == null) return 'Connect to the internet to nullify invoices.';
     final paid = preview.paymentsToSettle > 0;

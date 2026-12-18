@@ -12,7 +12,7 @@ import '../data/garage_data.dart';
 import '../checkout/garage_checkout.dart' show labourItemBase;
 import '../data/garage_stores.dart';
 import '../inventory/inventory_data.dart' show inventoryStore;
-import '../payments/garage_payments.dart' show laterBillPayments;
+import '../payments/garage_payments.dart' show laterBillPayments, paymentsStore;
 import '../returns/garage_returns.dart' show garageReturnsStore;
 import 'bill_edit.dart' show billHistoryStore, editBlockOf;
 import 'garage_pdf.dart' show garageInvoicePdfUrl, garageReceiptPdfUrl;
@@ -153,6 +153,7 @@ class GarageBill {
     this.payments = const [],
     this.draft = false,
     this.notes = '',
+    this.nullified,
   });
 
   final int id;
@@ -175,9 +176,12 @@ class GarageBill {
   final bool draft;
   final String notes;
 
+  /// Set once nullified: kept on file, read-only, owing nothing.
+  final BillNullified? nullified;
+
   /// This bill with [extra] paid on it; what is paid beyond the amount to
   /// pay comes off the part left as due.
-  GarageBill withPayments(List<BillPayment> extra) {
+  GarageBill withPayments(List<BillPayment> extra, {BillNullified? nullified}) {
     final more = extra.fold(0.0, (a, p) => a + p.amount);
     final toPay = math.max(0, _r2(grand - due - paid));
     return GarageBill(
@@ -198,16 +202,20 @@ class GarageBill {
       payments: [...payments, ...extra],
       draft: draft,
       notes: notes,
+      nullified: nullified ?? this.nullified,
     );
   }
 
   double get subtotal => _r2(lines.fold(0.0, (a, l) => a + l.total));
   double get grand => math.max(0, _r2(subtotal - overallDiscount));
   double get paid => _r2(payments.fold(0.0, (a, p) => a + p.amount));
-  double get balance => draft ? 0 : math.max(0, _r2(grand - paid));
+  double get balance =>
+      draft || nullified != null ? 0 : math.max(0, _r2(grand - paid));
 
   String get status => draft
       ? 'Draft'
+      : nullified != null
+      ? 'Nullified'
       : balance > 0.5
       ? (paid > 0 ? 'Partially Paid' : 'Due')
       : 'Paid';
@@ -524,9 +532,30 @@ class _Discarded extends Notifier<Set<int>> {
   void add(int id) => state = {...state, id};
 }
 
+/// Why and when a bill was nullified, and the refund made for it.
+class BillNullified {
+  const BillNullified(this.reason, this.at, {this.refundNo});
+  final String reason;
+  final DateTime at;
+  final String? refundNo;
+}
+
+/// Nullified bills, by id (samples and bills made here alike).
+final garageNullifiedStore =
+    NotifierProvider<_NullifiedBills, Map<int, BillNullified>>(
+      _NullifiedBills.new,
+    );
+
+class _NullifiedBills extends Notifier<Map<int, BillNullified>> {
+  @override
+  Map<int, BillNullified> build() => const {};
+  void add(int id, BillNullified n) => state = {...state, id: n};
+}
+
 /// Every invoice on file, newest first.
 final garageBillsProvider = Provider<List<GarageBill>>((ref) {
   final gone = ref.watch(_discardedSamples);
+  final voided = ref.watch(garageNullifiedStore);
   // Money received after a bill was saved (Payments → Record Payment).
   final later = ref.watch(laterBillPayments);
   final all = [
@@ -538,7 +567,7 @@ final garageBillsProvider = Provider<List<GarageBill>>((ref) {
       ))
         if (!gone.contains(b.id)) b,
     ])
-      later[b.id] == null ? b : b.withPayments(later[b.id]!),
+      b.withPayments(later[b.id] ?? const [], nullified: voided[b.id]),
   ]..sort((a, b) => b.at.compareTo(a.at));
   return all;
 });
@@ -549,7 +578,11 @@ InvoiceRow invoiceRowOf(GarageBill b, {bool canEdit = false}) => InvoiceRow(
   id: b.id,
   number: b.no,
   status: b.status,
-  rawStatus: b.draft ? 'Draft' : 'Generated',
+  rawStatus: b.draft
+      ? 'Draft'
+      : b.nullified != null
+      ? 'Nullified'
+      : 'Generated',
   amount: b.grand,
   customerName: b.customerName,
   customerPhone: b.customerPhone,
@@ -563,6 +596,7 @@ InvoiceRow invoiceRowOf(GarageBill b, {bool canEdit = false}) => InvoiceRow(
   due: b.balance,
   canEdit: canEdit,
   canDelete: b.draft,
+  canNullify: !b.draft && b.nullified == null,
   // Money can be taken against a customer's bill that still owes.
   canReceivePayment: !b.draft && b.customerId != null && b.balance > 0.5,
 );
@@ -587,6 +621,7 @@ List<ReceiptRow> receiptRowsOf(List<GarageBill> bills) {
           clientName: b.customerName,
           invoices: '#${b.no}',
           method: p.fromAdvance.isNotEmpty ? 'Advance' : p.mode,
+          voided: b.nullified != null,
           receivedIn: switch (p.fromAdvance.isNotEmpty ? 'Advance' : p.mode) {
             'UPI' => 'UPI · HDFC Bank',
             'Cash' => 'Cash drawer',
@@ -619,8 +654,15 @@ InvoiceView invoiceViewOf(
   return InvoiceView(
     id: b.id,
     number: b.no,
-    status: b.draft ? 'Draft' : 'Generated',
+    status: b.draft
+        ? 'Draft'
+        : b.nullified != null
+        ? 'Nullified'
+        : 'Generated',
     statusLabel: b.status,
+    nullified: b.nullified != null,
+    readOnly: b.nullified != null,
+    nullifyReason: b.nullified?.reason ?? '',
     clientName: b.customerName,
     clientPhone: b.customerPhone,
     petName: b.vehicleName,
@@ -630,7 +672,7 @@ InvoiceView invoiceViewOf(
     issueDate: b.at,
     createdAt: b.at,
     notes: b.notes,
-    flowCanEdit: blocked == null,
+    flowCanEdit: blocked == null && b.nullified == null,
     editNote: blocked ?? '',
     hasEditHistory: edited,
     clientEmail: email,
@@ -704,6 +746,40 @@ final garageInvoicesSeed = Provider<InvoicesSeed>((ref) {
       } else {
         ref.read(_discardedSamples.notifier).add(id);
       }
+    },
+    nullifyPreview: (id) => nullifyPreviewOf(
+      ref.read(garageBillsProvider).firstWhere((b) => b.id == id),
+      names: _ledgerNames(ref),
+    ),
+    nullify: (id, {required remarks, disposition, refund, reference = ''}) {
+      final b = ref
+          .read(garageBillsProvider)
+          .where((b) => b.id == id)
+          .firstOrNull;
+      if (b == null) return 'Invoice not found.';
+      if (b.nullified != null) return 'This invoice is already nullified.';
+      final p = nullifyPreviewOf(b);
+      final pay = ref.read(paymentsStore.notifier);
+      for (final x in b.payments.where((x) => x.fromAdvance.isNotEmpty)) {
+        pay.restoreAdvance(x.fromAdvance, x.amount);
+      }
+      String? refundNo;
+      if (disposition == 'CASH_REFUND' && p.paymentsToSettle > 0) {
+        refundNo = pay
+            .recordRefund(
+              customerId: b.customerId,
+              amount: p.paymentsToSettle,
+              reason: 'Invoice ${b.no} nullified: $remarks',
+              mode: refund?.split(':').last ?? 'Cash',
+              ledger: b.payments.firstOrNull?.ledger ?? 1,
+              against: b.no,
+            )
+            .no;
+      }
+      ref
+          .read(garageNullifiedStore.notifier)
+          .add(id, BillNullified(remarks, DateTime.now(), refundNo: refundNo));
+      return null;
     },
   );
 });
@@ -799,3 +875,49 @@ final garageReceiptViewSeed = Provider<ReceiptView? Function(ReceiptKey)>((
     );
   };
 });
+
+/// What nullifying [b] settles: the money paid on it (not from an advance),
+/// the due it clears, the advance used on it, and its share per ledger.
+NullifyPreview nullifyPreviewOf(
+  GarageBill b, {
+  Map<int, String> names = const {},
+}) {
+  double sum(Iterable<BillPayment> ps) =>
+      _r2(ps.fold(0.0, (a, p) => a + math.max(0, p.amount)));
+  return NullifyPreview(
+    invoiceNumber: b.no,
+    paymentsToSettle: sum(b.payments.where((p) => p.fromAdvance.isEmpty)),
+    dueToClear: b.balance,
+    advanceToRestore: sum(b.payments.where((p) => p.fromAdvance.isNotEmpty)),
+    entities: [
+      for (final s in b.shares)
+        if (s.total > 0)
+          (
+            '${b.no} · ${names[s.id] ?? 'Ledger ${s.id}'}',
+            _r2(s.total - s.discount),
+          ),
+    ],
+    receipts: [
+      for (final (i, p) in b.payments.indexed)
+        if (p.amount > 0) billReceiptNo(b, i),
+    ],
+    canCreateAdvance: false,
+    refundOptions: const [
+      ('mode:Cash', 'Cash'),
+      ('mode:UPI', 'UPI'),
+      ('mode:Card', 'Card'),
+      ('mode:Bank Transfer', 'Bank Transfer'),
+    ],
+    fingerprint: '',
+  );
+}
+
+Map<int, String> _ledgerNames(Ref ref) {
+  final raw =
+      (ref.read(garageDataProvider).raw['checkout'] as Map?)?['LEDGERS']
+          as List? ??
+      const [];
+  return {
+    for (final l in raw.cast<Map>()) ?_ledgerIds['${l['id']}']: '${l['name']}',
+  };
+}

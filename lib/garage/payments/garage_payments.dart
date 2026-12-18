@@ -421,6 +421,14 @@ class PaymentsStore extends Notifier<PaymentsBook> {
     return total;
   }
 
+  /// Gives back [amount] of advance [no] that was set against a bill (the
+  /// bill was nullified).
+  void restoreAdvance(String no, double amount) {
+    final a = state.advances.where((x) => x.no == no).firstOrNull;
+    if (a == null) return;
+    _replaceAdvance(a.copyWith(used: math.max(0, _r2(a.used - amount))));
+  }
+
   void _replaceAdvance(Advance a) => state = state.copyWith(
     advances: [for (final x in state.advances) x.id == a.id ? a : x],
   );
