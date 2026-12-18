@@ -14,8 +14,11 @@ import '../../features/settings/settings_store.dart';
 import '../../features/settings/settings_widgets.dart' show fmtTime;
 import '../../features/shell/nav_config.dart';
 import '../../features/shell/navigation.dart';
+import '../data/garage_api.dart';
 import '../data/garage_data.dart';
+import '../data/garage_models.dart' show formatInr;
 import '../data/job_board_store.dart';
+import '../data/jobs_api.dart';
 import 'job_board.dart';
 
 /// Today (`pages/Index.tsx`): greeting, attendance, the four key numbers
@@ -32,7 +35,12 @@ class TodayScreen extends ConsumerWidget {
           const PageHeader(leading: _GarageChip()),
           Expanded(
             child: AppRefresh(
-              onRefresh: mockRefresh,
+              onRefresh: () => ref.read(garageApiProvider) == null
+                  ? mockRefresh()
+                  : () async {
+                      ref.invalidate(todayNumbersProvider);
+                      await ref.read(jobBoardStore.notifier).reload();
+                    }(),
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
                 children: const [
@@ -367,42 +375,48 @@ class _KeyNumbers extends ConsumerWidget {
     ].fold<int>(0, (n, s) => n + board[s]!.length);
     final ready = board[JobStage.ready]!.length;
     final money = ref.watch(garageUserProvider).canSeeMoney;
+    // From the server; null on sample data, which keeps the sample figures.
+    final t = ref.watch(todayNumbersProvider).value;
+    final unpaid = t?.unpaidInvoices ?? 0;
 
     final tiles = [
       _KeyNumber(
         icon: LucideIcons.car,
         tint: AppColors.primary,
         title: 'In the Workshop',
-        value: '$inWorkshop',
-        hint: '$ready Ready For Pickup',
+        value: '${t?.inWorkshop ?? inWorkshop}',
+        hint: '${t?.ready ?? ready} Ready For Pickup',
         hintTone: _HintTone.positive,
         to: AppDestination.jobCards,
       ),
       if (money) ...[
-        const _KeyNumber(
+        _KeyNumber(
           icon: LucideIcons.indianRupee,
-          tint: Color(0xFF059669),
+          tint: const Color(0xFF059669),
           title: 'Collected Today',
-          value: '₹1,24,500',
-          growth: 12.5,
+          value: t == null ? '₹1,24,500' : formatInr(t.collected ?? 0),
+          growth: t == null ? 12.5 : t.growth,
+          hint: t != null && t.growth == null ? 'Nothing Yesterday' : null,
           to: AppDestination.reports,
         ),
-        const _KeyNumber(
+        _KeyNumber(
           icon: LucideIcons.receiptIndianRupee,
-          tint: Color(0xFFDC2626),
+          tint: const Color(0xFFDC2626),
           title: 'Unpaid Invoices',
-          value: '₹2,45,000',
-          hint: '8 Invoices · 1 Overdue',
+          value: t == null ? '₹2,45,000' : formatInr(t.unpaidAmount ?? 0),
+          hint: t == null
+              ? '8 Invoices · 1 Overdue'
+              : '$unpaid Invoice${unpaid == 1 ? '' : 's'}',
           hintTone: _HintTone.negative,
           to: AppDestination.invoices,
         ),
       ],
-      const _KeyNumber(
+      _KeyNumber(
         icon: LucideIcons.bellRing,
-        tint: Color(0xFFD97706),
+        tint: const Color(0xFFD97706),
         title: 'Service Reminders',
-        value: '23',
-        hint: '7 Due This Week',
+        value: '${t?.reminders ?? 23}',
+        hint: '${t?.remindersThisWeek ?? 7} Due This Week',
         hintTone: _HintTone.attention,
         to: AppDestination.customers,
       ),

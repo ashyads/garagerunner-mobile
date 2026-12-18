@@ -103,6 +103,13 @@ class _MobileJobBoardState extends ConsumerState<MobileJobBoard> {
   Widget build(BuildContext context) {
     final board = ref.watch(jobBoardStore);
     final jobs = board[_stage]!;
+    // A move the server refused (the board is already back as it has it).
+    ref.listen(jobBoardError, (_, message) {
+      if (message == null) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    });
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

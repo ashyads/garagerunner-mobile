@@ -1,8 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/api/api_config.dart';
+import 'garage_api.dart';
 import 'garage_data.dart';
 import 'garage_models.dart';
+import 'job_board_store.dart';
+import 'jobs_api.dart';
 
 /// Customers and their vehicles: the sample records plus any added in the
 /// app. In memory, like the dashboard's sample data.
@@ -162,9 +166,33 @@ final customersStore = NotifierProvider<CustomersStore, CustomersState>(
 );
 
 /// The Job Cards list, newest first. New Job Card adds to the front.
+/// Every job card, newest first: from the server when there is one, else
+/// the sample list, in memory.
 class JobCardsStore extends Notifier<List<JobCard>> {
   @override
-  List<JobCard> build() => ref.watch(garageDataProvider).jobCards;
+  List<JobCard> build() {
+    if (ref.watch(garageApiProvider) != null) {
+      Future.microtask(reload);
+      return const [];
+    }
+    return ref.watch(garageDataProvider).jobCards;
+  }
+
+  /// Loads the list from the server again.
+  Future<void> reload() async {
+    final api = ref.read(garageApiProvider);
+    if (api == null) return;
+    try {
+      final page = await api.page(
+        GarageEndpoints.jobCards,
+        jobCardFromApi,
+        query: {'limit': 200},
+      );
+      state = page.items;
+    } on Exception catch (e) {
+      ref.read(jobBoardError.notifier).say('$e');
+    }
+  }
 
   /// The next job card number, e.g. "JC-008" (`nextJobCardNo`).
   String nextNo() {
@@ -202,8 +230,15 @@ class JobCardsStore extends Notifier<List<JobCard>> {
     return card;
   }
 
-  void update(JobCard card) =>
-      state = [for (final j in state) j.id == card.id ? card : j];
+  /// Writes a row back. A new status is sent to the server, when there is
+  /// one; the board and Today follow.
+  void update(JobCard card) {
+    final before = state.where((j) => j.id == card.id).firstOrNull;
+    state = [for (final j in state) j.id == card.id ? card : j];
+    if (before != null && before.status != card.status) {
+      sendJobMove(ref, card.id, card.status.stage, cards: this);
+    }
+  }
 }
 
 final jobCardsStore = NotifierProvider<JobCardsStore, List<JobCard>>(
