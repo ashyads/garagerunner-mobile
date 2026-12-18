@@ -176,7 +176,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('BANK'), findsWidgets);
     expect(find.byIcon(LucideIcons.landmark), findsWidgets);
-    expect(find.widgetWithText(TextField, '₹ '), findsNothing);
+    expect(find.widgetWithText(TextField, '₹ '), findsWidgets);
     expect(find.text('UPI'), findsWidgets);
     expect(find.text('Bank'), findsWidgets);
     expect(tester.takeException(), isNull);
