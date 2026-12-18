@@ -1,3 +1,4 @@
+import '../../core/api/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import '../../features/clients/clients_widgets.dart';
 import '../../features/documents/pdf_store.dart' show pdfToolsProvider;
 import '../data/job_board_store.dart';
 import '../inventory/inventory_screen.dart' show CountTabs, ResultLine;
+import 'staff_api.dart';
 import 'staff_data.dart';
 import 'staff_form.dart';
 import 'staff_profile_screen.dart';
@@ -45,13 +47,35 @@ Future<void> callStaff(BuildContext context, WidgetRef ref, Staff s) async {
   if (context.mounted) toast(context, 'Number copied');
 }
 
-void toggleStaff(BuildContext context, WidgetRef ref, Staff s) {
-  ref.read(staffStore.notifier).toggle(s.id);
-  toast(context, '${s.name} is now ${s.active ? 'inactive' : 'active'}');
+Future<void> toggleStaff(BuildContext context, WidgetRef ref, Staff s) async {
+  final server = ref.read(staffServer);
+  if (server != null) {
+    try {
+      await server.setActive(s.id, !s.active);
+    } on ApiException catch (e) {
+      if (context.mounted) toast(context, e.message);
+      return;
+    }
+  } else {
+    ref.read(staffStore.notifier).toggle(s.id);
+  }
+  if (context.mounted) {
+    toast(context, '${s.name} is now ${s.active ? 'inactive' : 'active'}');
+  }
 }
 
 /// Removes [s], with Undo as on the web.
-void removeStaff(BuildContext context, WidgetRef ref, Staff s) {
+Future<void> removeStaff(BuildContext context, WidgetRef ref, Staff s) async {
+  final server = ref.read(staffServer);
+  if (server != null) {
+    try {
+      await server.remove(s.id);
+      if (context.mounted) toast(context, '${s.name} removed');
+    } on ApiException catch (e) {
+      if (context.mounted) toast(context, e.message);
+    }
+    return;
+  }
   final store = ref.read(staffStore.notifier);
   final at = store.remove(s.id);
   ScaffoldMessenger.of(context)

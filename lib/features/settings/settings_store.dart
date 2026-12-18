@@ -545,10 +545,9 @@ class SettingsStore extends Notifier<SettingsState> {
   /// Today's check-in / check-out from the server.
   Future<void> loadToday() async {
     final api = ref.read(attendanceApiProvider);
-    final ws = ref.read(authStore).user?.workspaceId;
-    if (api == null || ws == null) return;
+    if (api == null) return;
     try {
-      final r = await api.today(ws);
+      final r = await api.today();
       if (ref.mounted) syncToday(r);
     } on ApiException {
       // Keep what is shown; the next open tries again.

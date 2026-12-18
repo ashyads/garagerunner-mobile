@@ -142,17 +142,22 @@ void main() {
         }),
         'GET /api/workspaces/3/notifications/count': (_) =>
             ok({'success': true, 'data': 4}),
-        'GET /api/workspaces/3/attendance': (_) => ok({
-          'success': true,
-          'data': {'attendances': [], 'todayAttendance': today},
+        'GET /api/attendance/me': (_) => ok({
+          'day': '2026-12-18',
+          'checked_in': today != null,
+          'minutes': 0,
+          'sessions': [?today],
         }),
-        'POST /api/workspaces/3/attendance/check-in': (o) {
+        'POST /api/attendance/check-in': (o) {
           today = {
-            'id': 91,
-            'checkIn': (o.data as Map)['checkIn'],
-            'checkOut': null,
+            'user_id': 'u1',
+            'day': '2026-12-18',
+            'in_at': DateTime.now().toUtc().toIso8601String(),
+            'out_at': null,
           };
-          return ok({'success': true});
+          return ok({
+            'sessions': [today],
+          });
         },
       });
       SharedPreferences.setMockInitialValues({});
@@ -204,13 +209,10 @@ void main() {
 
       // What markAttendance does after the location fix.
       final api = c.read(settingsStore.notifier);
-      await client(server).post(
-        '/api/workspaces/3/attendance/check-in',
-        data: {'checkIn': DateTime.now().toUtc().toIso8601String()},
-      );
+      await client(server).post('/api/attendance/check-in', data: {});
       await api.loadToday();
       final day = c.read(settingsStore).today()!;
-      expect(day.recordId, 91);
+      expect(day.recordId, 1);
       expect(todayState(day), TodayState.checkedIn);
       expect(
         DateTime.now().difference(day.checkIn!).inMinutes.abs(),

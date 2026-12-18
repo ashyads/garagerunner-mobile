@@ -12,6 +12,8 @@ import '../data/garage_models.dart' show formatInr;
 import '../data/job_board_store.dart';
 import '../job_cards/job_card_form.dart' show openJobCardForm;
 import '../services/services_data.dart' show labourProvider;
+import '../../core/api/api_client.dart';
+import 'staff_api.dart';
 import 'staff_data.dart';
 import 'staff_form.dart';
 import 'staff_screen.dart';
@@ -56,7 +58,15 @@ class _ProfileState extends ConsumerState<StaffProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(staffStore).where((x) => x.id == widget.id).firstOrNull;
+    final person = ref
+        .watch(staffStore)
+        .where((x) => x.id == widget.id)
+        .firstOrNull;
+    // A real session's numbers come from the server when the profile opens.
+    final work = ref.watch(staffWorkProvider(widget.id)).value;
+    final s = person == null || work == null
+        ? person
+        : Staff({...person.m, ...work});
     if (s == null) {
       return const Scaffold(
         body: Column(
@@ -561,6 +571,8 @@ class _TeamOnFloor extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final board = ref.watch(jobBoardStore);
+    final real = ref.watch(staffServer) != null;
+    final onDuty = ref.watch(onDutyProvider).value ?? const {};
     final mechanics = [
       for (final m in ref.watch(staffStore))
         if (m.role == 'Mechanic' && m.active) m,
@@ -601,10 +613,14 @@ class _TeamOnFloor extends ConsumerWidget {
                         children: [
                           _value(m.name, strong: true),
                           Text(
-                            jobsOf(
-                                  board,
-                                  m,
-                                ).map((j) => j.job.vehicle).join(', ').isEmpty
+                            real
+                                ? onDuty.contains(m.name)
+                                      ? 'Checked in'
+                                      : 'Not checked in'
+                                : jobsOf(
+                                    board,
+                                    m,
+                                  ).map((j) => j.job.vehicle).join(', ').isEmpty
                                 ? 'Free'
                                 : jobsOf(
                                     board,
@@ -617,16 +633,17 @@ class _TeamOnFloor extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        _value('${openJobs(board, m)} active', strong: true),
-                        Text(
-                          '${m.stat('completed')} done this month',
-                          style: AppText.xs.copyWith(color: Tone.muted),
-                        ),
-                      ],
-                    ),
+                    if (!real)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          _value('${openJobs(board, m)} active', strong: true),
+                          Text(
+                            '${m.stat('completed')} done this month',
+                            style: AppText.xs.copyWith(color: Tone.muted),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -800,12 +817,24 @@ class _ExperienceState extends ConsumerState<_Experience> {
                           ),
                         ),
                         TextButton(
-                          onPressed: () {
-                            ref
-                                .read(staffStore.notifier)
-                                .setNote(s.id, _note.text.trim());
+                          onPressed: () async {
                             FocusScope.of(context).unfocus();
-                            toast(context, 'Note saved');
+                            final server = ref.read(staffServer);
+                            if (server != null) {
+                              try {
+                                await server.save({
+                                  'note': _note.text.trim(),
+                                }, code: s.id);
+                              } on ApiException catch (e) {
+                                if (context.mounted) toast(context, e.message);
+                                return;
+                              }
+                            } else {
+                              ref
+                                  .read(staffStore.notifier)
+                                  .setNote(s.id, _note.text.trim());
+                            }
+                            if (context.mounted) toast(context, 'Note saved');
                           },
                           child: const Text('Save'),
                         ),
@@ -1152,22 +1181,30 @@ const _markStyle = {
   Mark.upcoming: (Colors.white, Color(0xFFD1D5DB)),
 };
 
-class _Attendance extends StatefulWidget {
+class _Attendance extends ConsumerStatefulWidget {
   const _Attendance(this.s);
   final Staff s;
 
   @override
-  State<_Attendance> createState() => _AttendanceState();
+  ConsumerState<_Attendance> createState() => _AttendanceState();
 }
 
-class _AttendanceState extends State<_Attendance> {
+class _AttendanceState extends ConsumerState<_Attendance> {
   int _back = 0;
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final first = DateTime(now.year, now.month - _back, 1);
-    final marks = attendanceFor(widget.s, first.year, first.month, now);
+    final real = ref.watch(staffServer) != null;
+    final minutes = real
+        ? ref
+              .watch(staffMonthProvider((widget.s.id, first.year, first.month)))
+              .value
+        : null;
+    final marks = real
+        ? marksFromServer(widget.s, first.year, first.month, minutes ?? {}, now)
+        : attendanceFor(widget.s, first.year, first.month, now);
     final lead = first.weekday - 1;
     int count(Mark m) => marks.where((x) => x == m).length;
     final worked =

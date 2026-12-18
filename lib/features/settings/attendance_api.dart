@@ -1,62 +1,65 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_config.dart';
-import '../../core/api/api_client.dart';
 import '../../core/api/api_time.dart';
+import '../../core/location/location_fix.dart';
+import '../../garage/data/garage_api.dart';
 
-/// Today's attendance row on the server.
+/// Today's attendance on the server: when the day started and, once the
+/// last session is closed, when it ended.
 class AttendanceRecord {
   const AttendanceRecord({required this.id, this.checkIn, this.checkOut});
 
-  factory AttendanceRecord.fromJson(Map<String, dynamic> j) => AttendanceRecord(
-    id: int.tryParse('${j['id']}') ?? 0,
-    checkIn: parseApiTime(j['checkIn']),
-    checkOut: parseApiTime(j['checkOut']),
-  );
+  /// From `GET /attendance/me` (a day of check-in sessions).
+  factory AttendanceRecord.fromDay(Map<String, dynamic> j) {
+    final sessions = [
+      for (final s in (j['sessions'] as List?) ?? const [])
+        if (s is Map) Map<String, dynamic>.from(s),
+    ];
+    if (sessions.isEmpty) return const AttendanceRecord(id: 0);
+    final open = sessions.any((s) => s['out_at'] == null);
+    return AttendanceRecord(
+      id: sessions.length,
+      checkIn: parseApiTime(sessions.first['in_at']),
+      checkOut: open ? null : parseApiTime(sessions.last['out_at']),
+    );
+  }
 
   final int id;
   final DateTime? checkIn;
   final DateTime? checkOut;
 }
 
-/// Check-in / check-out, as the web header's `AttendanceQuickAction.tsx`.
+/// Check-in / check-out for the person signed in, with where they are.
 class AttendanceApi {
   const AttendanceApi(this._api);
 
-  final ApiClient _api;
+  final GarageApi _api;
 
-  Future<AttendanceRecord?> today(String workspaceId) async {
-    final day = apiDate(DateTime.now());
-    final res = await _api.get(
-      Endpoints.attendance(workspaceId),
-      query: {'startDate': day, 'endDate': day},
-    );
-    final data = res is Map ? res['data'] : null;
-    if (data is! Map) return null;
-    final today = data['todayAttendance'];
-    if (today is Map) {
-      return AttendanceRecord.fromJson(Map<String, dynamic>.from(today));
-    }
-    for (final a in (data['attendances'] as List?) ?? const []) {
-      if (a is Map && a['entryDate'] == day) {
-        return AttendanceRecord.fromJson(Map<String, dynamic>.from(a));
-      }
-    }
-    return null;
+  static Map<String, dynamic> _body(GeoFix? at) => {
+    'location': at == null
+        ? null
+        : {'lat': at.lat, 'lng': at.lng, 'accuracy': at.accuracy},
+  };
+
+  static AttendanceRecord _day(Object? json) => AttendanceRecord.fromDay(
+    json is Map ? Map<String, dynamic>.from(json) : const {},
+  );
+
+  Future<AttendanceRecord?> today() async {
+    final r = await _api.get(GarageEndpoints.attendanceMe, _day);
+    return r.checkIn == null ? null : r;
   }
 
-  Future<void> checkIn(String workspaceId) => _api.post(
-    Endpoints.attendanceCheckIn(workspaceId),
-    data: {'checkIn': DateTime.now().toUtc().toIso8601String()},
-  );
+  Future<AttendanceRecord> checkIn(GeoFix? at) =>
+      _api.post(GarageEndpoints.checkIn, _body(at), _day);
 
-  Future<void> checkOut(String workspaceId, int recordId) => _api.post(
-    Endpoints.attendanceCheckOut(workspaceId, recordId),
-    data: {'checkOut': DateTime.now().toUtc().toIso8601String()},
-  );
+  Future<AttendanceRecord> checkOut(GeoFix? at) =>
+      _api.post(GarageEndpoints.checkOut, _body(at), _day);
 }
 
+/// Null in a sample session, which keeps attendance on the phone.
 final attendanceApiProvider = Provider<AttendanceApi?>((ref) {
-  final api = ref.watch(apiClientProvider);
+  final api = ref.watch(garageApiProvider);
   return api == null ? null : AttendanceApi(api);
 });

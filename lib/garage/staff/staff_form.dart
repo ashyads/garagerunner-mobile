@@ -11,6 +11,8 @@ import '../../core/widgets/pinned_bar.dart';
 import '../../features/clients/clients_widgets.dart';
 import '../../features/settings/settings_widgets.dart' show Segmented;
 import '../services/services_data.dart' show serviceOptionsProvider;
+import '../../core/api/api_client.dart';
+import 'staff_api.dart';
 import 'staff_data.dart';
 import 'staff_profile_screen.dart' show openStaffProfile;
 
@@ -39,6 +41,7 @@ class StaffFormScreen extends ConsumerStatefulWidget {
 }
 
 class _StaffFormState extends ConsumerState<StaffFormScreen> {
+  bool _saving = false;
   String _name = '';
   String _phone = '';
   String _email = '';
@@ -321,10 +324,14 @@ class _StaffFormState extends ConsumerState<StaffFormScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: AppButton.positive(
-                    label: old != null ? 'Save Changes' : 'Add Staff',
+                    label: _saving
+                        ? 'Saving…'
+                        : old != null
+                        ? 'Save Changes'
+                        : 'Add Staff',
                     icon: LucideIcons.check,
                     expand: true,
-                    onPressed: () => _submit(errors, phone),
+                    onPressed: _saving ? null : () => _submit(errors, phone),
                   ),
                 ),
               ],
@@ -335,7 +342,7 @@ class _StaffFormState extends ConsumerState<StaffFormScreen> {
     );
   }
 
-  void _submit(Map<String, String> errors, String phone) {
+  Future<void> _submit(Map<String, String> errors, String phone) async {
     setState(() => _tried = true);
     if (errors.isNotEmpty) {
       toast(context, errors.values.first);
@@ -356,7 +363,22 @@ class _StaffFormState extends ConsumerState<StaffFormScreen> {
       'skills': _role == 'Mechanic' ? _skills : <String>[],
       if (old == null) 'invite': _invite,
     };
-    final saved = ref.read(staffStore.notifier).save(fields, id: old?.id);
+    final server = ref.read(staffServer);
+    final Staff saved;
+    if (server != null) {
+      setState(() => _saving = true);
+      try {
+        saved = await server.save(fields..remove('invite'), code: old?.id);
+      } on ApiException catch (e) {
+        if (mounted) toast(context, e.message);
+        return;
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+      if (!mounted) return;
+    } else {
+      saved = ref.read(staffStore.notifier).save(fields, id: old?.id);
+    }
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     nav.pop();

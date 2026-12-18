@@ -12,7 +12,6 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../clients/clients_store.dart' show draftStore;
 import '../clients/clients_widgets.dart' show toast;
-import '../auth/auth_store.dart';
 import 'attendance_api.dart';
 import 'attendance_screen.dart';
 import 'settings_store.dart';
@@ -72,19 +71,12 @@ Future<void> markAttendance(BuildContext context, WidgetRef ref) async {
     final fix = await ref.read(locationFixProvider)(context);
     if (fix == null) return;
     final api = ref.read(attendanceApiProvider);
-    final ws = ref.read(authStore).user?.workspaceId;
-    if (api != null && ws != null) {
+    if (api != null) {
       try {
-        if (checkingIn) {
-          await api.checkIn(ws);
-        } else {
-          final id =
-              ref.read(settingsStore).today()?.recordId ??
-              (await api.today(ws))?.id;
-          if (id == null) throw const ApiException('No check-in found today.');
-          await api.checkOut(ws, id);
-        }
-        store.syncToday(await api.today(ws), at: fix);
+        store.syncToday(
+          await (checkingIn ? api.checkIn(fix) : api.checkOut(fix)),
+          at: fix,
+        );
       } on ApiException catch (e) {
         if (context.mounted) toast(context, e.message);
         return;

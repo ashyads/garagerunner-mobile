@@ -4,7 +4,9 @@ import 'package:intl/intl.dart';
 
 import '../data/garage_data.dart';
 import '../data/garage_models.dart' show formatInr;
+import '../data/garage_api.dart';
 import '../data/job_board_store.dart';
+import 'staff_api.dart';
 
 /// Staff, as the dashboard's `data/staff.ts`: the roster with each
 /// person's role, shift, skills and this month's numbers. Staff
@@ -112,6 +114,11 @@ String staffPhone(String digits) =>
 class StaffStore extends Notifier<List<Staff>> {
   @override
   List<Staff> build() {
+    // A real session's roster is on the server (saves go through
+    // `staffServer`, then it loads again).
+    if (ref.watch(garageApiProvider) != null) {
+      return ref.watch(serverStaffProvider).value ?? const [];
+    }
     final raw = ref.watch(garageDataProvider).raw['staff'] as Map?;
     return [
       for (final s in raw?['STAFF'] as List? ?? const [])
