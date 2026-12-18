@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_input.dart';
 import '../../core/widgets/app_refresh.dart';
-import '../../core/widgets/common.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/pinned_bar.dart';
 import '../../features/clients/clients_widgets.dart';
 
-/// Help & Support (the dashboard's `/help`): search, quick actions, then
-/// help articles by category with the FAQs, or Contact Support with the
-/// ways to reach the team and a message form. Articles, chat, calls and
-/// sending aren't connected yet, on the web either, so those say so.
+/// Help & Support (the dashboard's `/help`): a navy card with the search,
+/// ways to reach us, then help articles by category with the FAQs, or
+/// Contact Support with our details and a message form (Send pinned at the
+/// bottom). Articles, chat and sending aren't connected yet, on the web
+/// either, so those say so; Call and Email copy the number and address.
 class HelpScreen extends StatefulWidget {
   const HelpScreen({super.key, this.pushed = false});
 
@@ -23,6 +25,9 @@ class HelpScreen extends StatefulWidget {
 }
 
 typedef _Article = ({String title, String readTime, bool popular});
+
+const _phone = '+91 94582 01982';
+const _supportEmail = 'hello@garagerunner.com';
 
 const _categories = [
   ('getting-started', 'Getting Started', LucideIcons.book),
@@ -40,27 +45,24 @@ const _articles = <String, List<_Article>>{
     (title: 'Setting Up Billing', readTime: '6 min', popular: false),
   ],
   'features': [
-    (title: 'Service scheduling', readTime: '3 min', popular: false),
-    (title: 'Customer communication', readTime: '4 min', popular: true),
-    (title: 'Reports and analytics', readTime: '5 min', popular: false),
-    (title: 'Mobile app features', readTime: '3 min', popular: true),
-    (title: 'Staff management', readTime: '4 min', popular: false),
+    (title: 'Service Scheduling', readTime: '3 min', popular: false),
+    (title: 'Customer Communication', readTime: '4 min', popular: true),
+    (title: 'Reports and Analytics', readTime: '5 min', popular: false),
+    (title: 'Print Templates', readTime: '3 min', popular: true),
+    (title: 'Staff Management', readTime: '4 min', popular: false),
   ],
   'troubleshooting': [
-    (title: "Can't log in to your account", readTime: '2 min', popular: true),
-    (title: 'Payment processing issues', readTime: '3 min', popular: false),
-    (title: 'Sync problems with mobile app', readTime: '4 min', popular: true),
-    (title: 'Printing issues', readTime: '2 min', popular: false),
-    (title: 'Data backup and restore', readTime: '5 min', popular: false),
+    (title: "Can't Sign In to Your Account", readTime: '2 min', popular: true),
+    (title: 'Payment Recording Issues', readTime: '3 min', popular: false),
+    (
+      title: 'Sync Problems with the Mobile App',
+      readTime: '4 min',
+      popular: true,
+    ),
+    (title: 'Printing Issues', readTime: '2 min', popular: false),
+    (title: 'Data Backup and Restore', readTime: '5 min', popular: false),
   ],
 };
-
-const _quickActions = [
-  ('Video Tutorials', 'Watch step-by-step guides', LucideIcons.video),
-  ('Live Chat', 'Chat with our support team', LucideIcons.messageCircle),
-  ('Schedule Call', 'Book a support call with expert', LucideIcons.phone),
-  ('Email Support', 'Send us your detailed query', LucideIcons.mail),
-];
 
 const _faqs = [
   (
@@ -78,28 +80,36 @@ const _faqs = [
   ),
   (
     'How does billing work?',
-    'We offer monthly and annual subscription plans. Billing is processed '
-        'automatically at the start of each billing cycle.',
+    "You're on a monthly or yearly plan, billed at the start of each cycle. "
+        'See your plan, what it includes and its add-ons in Settings > '
+        'Subscription.',
   ),
   (
     'Is my data secure?',
-    'Absolutely! We use industry-standard encryption, regular backups, and '
-        'comply with data protection regulations.',
+    'Yes. Your data is encrypted, backed up regularly, and only people you '
+        'add to your workshop can sign in to it.',
   ),
   (
-    'Can I customize invoices?',
-    'Your logo and garage details come from Settings > Business Profile. '
-        "Each billing entity's name, GSTIN, bank details and invoice number "
-        'prefix are set in Settings > Billing Entities. Custom invoice '
-        'layouts are coming soon.',
+    'Can I customise invoices?',
+    'Yes. Your logo and garage details come from Settings > Business '
+        "Profile, and each billing entity's GSTIN, bank details and number "
+        "prefix from Settings > Billing Entities. Pick each document's "
+        'layout, colour and what it prints in Settings > Print Templates.',
   ),
 ];
 
 class _HelpState extends State<HelpScreen> {
   String _query = '';
   String _category = 'getting-started';
+  String _email = '';
+  String _message = '';
 
   void _soon(String what) => toast(context, '$what is coming soon');
+
+  Future<void> _copy(String text, String what) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) toast(context, '$what copied');
+  }
 
   final _scroll = ScrollController();
   final _topKey = GlobalKey();
@@ -144,7 +154,8 @@ class _HelpState extends State<HelpScreen> {
       for (final f in _faqs)
         if (!searching || '${f.$1} ${f.$2}'.toLowerCase().contains(q)) f,
     ];
-    const gap = SizedBox(height: 16);
+    final contact = !searching && _category == 'contact';
+    final canSend = _email.trim().isNotEmpty && _message.trim().isNotEmpty;
 
     final body = ColoredBox(
       color: Tone.canvas,
@@ -152,74 +163,91 @@ class _HelpState extends State<HelpScreen> {
         children: [
           PageHeader(
             title: 'Help & Support',
-            subtitle: 'Find answers, tutorials, and get help when you need it',
+            subtitle: 'Find answers, tutorials and help when you need it',
             showBack: widget.pushed,
           ),
           Expanded(
-            child: AppRefresh(
-              onRefresh: mockRefresh,
-              child: CustomScrollView(
-                controller: _scroll,
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        key: _topKey,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          AppSearchField(
-                            hint:
-                                'Search for help articles, tutorials, and more...',
-                            onChanged: (v) => setState(() => _query = v),
+            child: PinnedBarLayout(
+              background: Tone.canvas,
+              bar: contact
+                  ? AppButton.positive(
+                      label: 'Send Message',
+                      icon: LucideIcons.send,
+                      expand: true,
+                      onPressed: canSend
+                          ? () => _soon('Sending messages')
+                          : null,
+                    )
+                  : null,
+              body: Builder(
+                builder: (inner) => AppRefresh(
+                  onRefresh: mockRefresh,
+                  child: CustomScrollView(
+                    controller: _scroll,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            key: _topKey,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _Hero(
+                                onChanged: (v) => setState(() => _query = v),
+                              ),
+                              if (!searching) ...[
+                                const SizedBox(height: 14),
+                                _quick(),
+                              ],
+                            ],
                           ),
-                          gap,
-                          if (!searching) _quick(),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                  // The categories stay pinned under the header once they
-                  // reach the top, so they're one tap away further down.
-                  if (!searching)
-                    SliverPersistentHeader(
-                      pinned: true,
-                      delegate: _CategoryBar(
-                        selected: _category,
-                        onSelect: _pick,
-                      ),
-                    ),
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      searching ? 0 : 4,
-                      16,
-                      32 +
-                          (widget.pushed
-                              ? MediaQuery.paddingOf(context).bottom
-                              : 0),
-                    ),
-                    sliver: SliverList.list(
-                      children: [
-                        if (!searching && _category == 'contact')
-                          ..._contact()
-                        else ...[
-                          SectionCard(
-                            title: searching
-                                ? 'Articles'
-                                : _categories
-                                      .firstWhere((c) => c.$1 == _category)
-                                      .$2,
-                            child: articles.isEmpty
-                                ? EmptyNote(
+                      // The categories stay pinned under the header once
+                      // they reach the top, so they're one tap away further
+                      // down.
+                      if (!searching)
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: _CategoryBar(
+                            selected: _category,
+                            onSelect: _pick,
+                          ),
+                        ),
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          searching ? 16 : 2,
+                          16,
+                          contact
+                              ? pinnedBarInset(inner)
+                              : 32 +
+                                    (widget.pushed
+                                        ? MediaQuery.paddingOf(context).bottom
+                                        : 0),
+                        ),
+                        sliver: SliverList.list(
+                          children: contact
+                              ? _contact()
+                              : [
+                                  FormCard(
+                                    title: searching
+                                        ? 'Articles'
+                                        : _categories
+                                              .firstWhere(
+                                                (c) => c.$1 == _category,
+                                              )
+                                              .$2,
                                     icon: LucideIcons.fileText,
-                                    text:
-                                        'No articles match "${_query.trim()}"',
-                                  )
-                                : Column(
                                     children: [
+                                      if (articles.isEmpty)
+                                        _Empty(
+                                          icon: LucideIcons.fileText,
+                                          text:
+                                              'No articles match "${_query.trim()}"',
+                                        ),
                                       for (final (i, a)
                                           in articles.indexed) ...[
                                         if (i > 0) const SizedBox(height: 10),
@@ -227,51 +255,38 @@ class _HelpState extends State<HelpScreen> {
                                       ],
                                     ],
                                   ),
-                          ),
-                          gap,
-                          SectionCard(
-                            title: 'Frequently Asked Questions',
-                            child: faqs.isEmpty
-                                ? EmptyNote(
+                                  FormCard(
+                                    title: 'Frequently Asked Questions',
                                     icon: LucideIcons.circleHelp,
-                                    text:
-                                        'No questions match "${_query.trim()}"',
-                                  )
-                                : Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
                                     children: [
+                                      if (faqs.isEmpty)
+                                        _Empty(
+                                          icon: LucideIcons.circleHelp,
+                                          text:
+                                              'No questions match "${_query.trim()}"',
+                                        ),
                                       for (final (i, (question, answer))
                                           in faqs.indexed) ...[
                                         if (i > 0)
                                           const Divider(
-                                            height: 28,
+                                            height: 1,
                                             color: Tone.hairline,
                                           ),
-                                        Text(
-                                          question,
-                                          style: AppText.sm.copyWith(
-                                            color: Tone.ink,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          answer,
-                                          style: AppText.sm.copyWith(
-                                            color: Tone.muted,
-                                            height: 1.45,
-                                          ),
+                                        _Faq(
+                                          key: ValueKey('$question-$searching'),
+                                          question: question,
+                                          answer: answer,
+                                          open: searching,
                                         ),
                                       ],
                                     ],
                                   ),
-                          ),
-                        ],
-                      ],
-                    ),
+                                ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -282,52 +297,79 @@ class _HelpState extends State<HelpScreen> {
   }
 
   Widget _quick() {
-    Widget card((String, String, IconData) a) => Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Tone.hairline),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _soon(a.$1),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(a.$3, size: 28, color: const Color(0xFF3244F9)),
-              const SizedBox(height: 10),
-              Text(
-                a.$1,
-                style: AppText.sm.copyWith(
-                  color: Tone.ink,
-                  fontWeight: FontWeight.w600,
+    Widget card(IconData icon, String title, String hint, VoidCallback onTap) =>
+        Material(
+          color: Colors.transparent,
+          child: Ink(
+            decoration: raisedSurface(radius: 16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _IconTile(icon),
+                    const SizedBox(height: 12),
+                    Text(
+                      title,
+                      style: AppText.sm.copyWith(
+                        color: Tone.ink,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hint,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.xs.copyWith(color: Tone.muted),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                a.$2,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.xs.copyWith(color: Tone.muted),
-              ),
-            ],
+            ),
           ),
-        ),
+        );
+    final cards = [
+      card(
+        LucideIcons.video,
+        'Video Tutorials',
+        'Step-by-step guides',
+        () => _soon('Video tutorials'),
       ),
-    );
+      card(
+        LucideIcons.messageCircle,
+        'Live Chat',
+        'Chat with our team',
+        () => _soon('Live chat'),
+      ),
+      card(
+        LucideIcons.phone,
+        'Call Us',
+        'Mon–Sat, 9 AM–6 PM',
+        () => _copy(_phone, 'Phone number'),
+      ),
+      card(
+        LucideIcons.mail,
+        'Email Us',
+        'Reply within 24 hours',
+        () => _copy(_supportEmail, 'Email address'),
+      ),
+    ];
     return Column(
       children: [
-        for (var i = 0; i < _quickActions.length; i += 2) ...[
+        for (var i = 0; i < cards.length; i += 2) ...[
           if (i > 0) const SizedBox(height: 12),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: card(_quickActions[i])),
+                Expanded(child: cards[i]),
                 const SizedBox(width: 12),
-                Expanded(child: card(_quickActions[i + 1])),
+                Expanded(child: cards[i + 1]),
               ],
             ),
           ),
@@ -338,15 +380,30 @@ class _HelpState extends State<HelpScreen> {
 
   Widget _articleRow(_Article a) => Material(
     color: Tone.wash,
-    borderRadius: BorderRadius.circular(12),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: const BorderSide(color: Tone.hairline),
+    ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
-      onTap: () => _soon('This article'),
+      onTap: () => _soon('Help articles'),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            const Icon(LucideIcons.fileText, size: 20, color: Tone.muted),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                LucideIcons.fileText,
+                size: 16,
+                color: Tone.navy,
+              ),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -356,10 +413,10 @@ class _HelpState extends State<HelpScreen> {
                     a.title,
                     style: AppText.sm.copyWith(
                       color: Tone.ink,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   Row(
                     children: [
                       const Icon(
@@ -369,11 +426,11 @@ class _HelpState extends State<HelpScreen> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        a.readTime,
+                        '${a.readTime} read',
                         style: AppText.xs.copyWith(color: Tone.muted),
                       ),
                       if (a.popular) ...[
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         const Pill(
                           'Popular',
                           fg: Color(0xFFC2410C),
@@ -393,134 +450,307 @@ class _HelpState extends State<HelpScreen> {
   );
 
   List<Widget> _contact() {
-    final ways = [
+    final ways = <(IconData, String, String, String, VoidCallback?)>[
       (
         LucideIcons.phone,
-        'Phone Support',
-        '+91 94582 01982',
-        'Mon-Fri, 9AM-6PM',
+        'Phone',
+        _phone,
+        'Mon–Sat, 9 AM–6 PM',
+        () => _copy(_phone, 'Phone number'),
       ),
       (
         LucideIcons.mail,
-        'Email Support',
-        'hello@garagerunner.com',
-        'Response within 24 hours',
+        'Email',
+        _supportEmail,
+        'Reply within 24 hours',
+        () => _copy(_supportEmail, 'Email address'),
       ),
       (
         LucideIcons.messageCircle,
         'Live Chat',
         'Chat with our team',
-        'Available 24/7',
+        'Coming soon',
+        () => _soon('Live chat'),
       ),
       (
         LucideIcons.video,
-        'Schedule Call',
-        'Book a video call',
-        'Expert consultation',
+        'Video Call',
+        'Book a call with an expert',
+        'Coming soon',
+        () => _soon('Video calls'),
       ),
-      (LucideIcons.mapPin, 'Office', 'Gurugram, Haryana', 'India'),
+      (LucideIcons.mapPin, 'Office', 'Gurugram, Haryana', 'India', null),
     ];
     return [
-      SectionCard(
-        child: Column(
-          children: [
-            const Icon(
-              LucideIcons.messageCircle,
-              size: 56,
-              color: Color(0xFF3244F9),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'How can we help you?',
-              style: AppText.lg.copyWith(
-                color: Tone.ink,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Our support team is here to assist you with any questions or '
-              'issues.',
-              textAlign: TextAlign.center,
-              style: AppText.sm.copyWith(color: Tone.muted),
-            ),
-            const SizedBox(height: 16),
-            for (final (i, (icon, title, line, note)) in ways.indexed) ...[
-              if (i > 0) const SizedBox(height: 10),
-              Material(
-                color: Tone.wash,
-                borderRadius: BorderRadius.circular(14),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: title == 'Office' ? null : () => _soon(title),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Icon(icon, size: 24, color: const Color(0xFF3244F9)),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                style: AppText.sm.copyWith(
-                                  color: Tone.ink,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
-                                line,
-                                style: AppText.sm.copyWith(color: Tone.muted),
-                              ),
-                              Text(
-                                note,
-                                style: AppText.xs.copyWith(color: Tone.muted),
-                              ),
-                            ],
+      FormCard(
+        title: 'Talk to Us',
+        icon: LucideIcons.messageCircle,
+        children: [
+          for (final (i, (icon, title, line, note, onTap)) in ways.indexed) ...[
+            if (i > 0) const Divider(height: 1, color: Tone.hairline),
+            InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  children: [
+                    _IconTile(icon),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: AppText.xs.copyWith(color: Tone.muted),
                           ),
-                        ),
-                      ],
+                          Text(
+                            line,
+                            style: AppText.sm.copyWith(
+                              color: Tone.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            note,
+                            style: AppText.xs.copyWith(color: Tone.muted),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    if (onTap != null)
+                      const Icon(
+                        LucideIcons.chevronRight,
+                        size: 16,
+                        color: Tone.muted,
+                      ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
-      const SizedBox(height: 16),
       FormCard(
-        title: 'Send us a message',
+        title: 'Send Us a Message',
         icon: LucideIcons.send,
         children: [
           const AppInput(label: 'Name', hint: 'Your name'),
           const SizedBox(height: 14),
-          const AppInput(
-            label: 'Email',
-            hint: 'your@email.com',
+          AppInput(
+            label: 'Email *',
+            hint: 'you@example.com',
             keyboardType: TextInputType.emailAddress,
+            initialValue: _email,
+            onChanged: (v) => setState(() => _email = v),
           ),
           const SizedBox(height: 14),
           const AppInput(label: 'Subject', hint: 'How can we help?'),
           const SizedBox(height: 14),
-          const AppInput(
+          AppInput(
             label: 'Message',
-            hint: 'Describe your issue or question...',
-            maxLines: 4,
-          ),
-          const SizedBox(height: 16),
-          AppButton.positive(
-            label: 'Send Message',
-            icon: LucideIcons.send,
-            expand: true,
-            onPressed: () => _soon('Sending messages'),
+            hint: "Tell us what happened, or what you'd like to know",
+            maxLines: 5,
+            initialValue: _message,
+            onChanged: (v) => setState(() => _message = v),
           ),
         ],
       ),
     ];
   }
+}
+
+/// The navy card with the search.
+class _Hero extends StatelessWidget {
+  const _Hero({required this.onChanged});
+
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final none = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide.none,
+    );
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: Tone.navyGradient,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: Tone.navy.withValues(alpha: 0.25),
+            blurRadius: 24,
+            spreadRadius: -6,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'HELP CENTER',
+            style: AppText.xs.copyWith(
+              color: Colors.white.withValues(alpha: 0.6),
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'How can we help?',
+            style: AppText.xl.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Search guides and answers, or talk to our team.',
+            style: AppText.sm.copyWith(
+              color: Colors.white.withValues(alpha: 0.65),
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 48,
+            child: TextField(
+              onChanged: onChanged,
+              style: AppText.input,
+              textAlignVertical: TextAlignVertical.center,
+              decoration: InputDecoration(
+                hintText: 'Search articles and questions',
+                filled: true,
+                fillColor: Colors.white,
+                prefixIcon: const Icon(
+                  LucideIcons.search,
+                  size: 18,
+                  color: Tone.muted,
+                ),
+                contentPadding: const EdgeInsets.only(right: 14),
+                border: none,
+                enabledBorder: none,
+                focusedBorder: none,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IconTile extends StatelessWidget {
+  const _IconTile(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 40,
+    decoration: BoxDecoration(
+      color: Tone.wash,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: Tone.hairline),
+    ),
+    child: Icon(icon, size: 18, color: Tone.navy),
+  );
+}
+
+/// A question that opens to its answer.
+class _Faq extends StatefulWidget {
+  const _Faq({
+    super.key,
+    required this.question,
+    required this.answer,
+    this.open = false,
+  });
+
+  final String question;
+  final String answer;
+  final bool open;
+
+  @override
+  State<_Faq> createState() => _FaqState();
+}
+
+class _FaqState extends State<_Faq> {
+  late bool _open = widget.open;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: () => setState(() => _open = !_open),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.question,
+                  style: AppText.sm.copyWith(
+                    color: Tone.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              AnimatedRotation(
+                turns: _open ? 0.5 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: const Icon(
+                  LucideIcons.chevronDown,
+                  size: 16,
+                  color: Tone.muted,
+                ),
+              ),
+            ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: _open
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      widget.answer,
+                      style: AppText.sm.copyWith(color: Tone.body, height: 1.5),
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 20),
+    child: Column(
+      children: [
+        Icon(icon, size: 24, color: Tone.faint),
+        const SizedBox(height: 8),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: AppText.sm.copyWith(color: Tone.muted),
+        ),
+      ],
+    ),
+  );
 }
 
 /// The category chips, pinned below the header while the page scrolls.

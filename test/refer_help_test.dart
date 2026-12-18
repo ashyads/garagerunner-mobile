@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:garagerunner_mobile/core/widgets/app_button.dart';
 import 'package:garagerunner_mobile/core/theme/app_theme.dart';
 import 'package:garagerunner_mobile/features/clients/clients_widgets.dart'
     show ChoiceChipX;
@@ -72,35 +73,56 @@ void main() {
     await _pump(tester, const HelpScreen(pushed: true));
     expect(find.text('Setting Up Your Garage Profile'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField).first, 'printing');
+    await tester.enterText(find.byType(TextField).first, 'print');
     await tester.pumpAndSettle();
-    expect(find.text('Printing issues'), findsOneWidget);
+    expect(find.text('Printing Issues'), findsOneWidget);
     expect(find.text('Setting Up Your Garage Profile'), findsNothing);
+    // Searching opens the matching answers.
+    expect(find.textContaining('Settings > Print Templates'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, '');
     await tester.pumpAndSettle();
 
-    // Scrolled to the FAQs, the categories are still on screen at the top.
-    await _scrollTo(tester, find.text('Can I customize invoices?'));
+    // Scrolled to the bottom, the categories are still on screen at the top.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
     expect(find.text('Video Tutorials').hitTestable(), findsNothing);
     expect(find.text('Features').hitTestable(), findsOneWidget);
+
+    // A question opens to its answer.
+    await tester.tap(find.text('Can I customise invoices?'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Settings > Print Templates'), findsOneWidget);
 
     // Switching category from down there brings its first article up.
     await tester.tap(find.text('Features'));
     await tester.pumpAndSettle();
-    expect(find.text('Service Scheduling').hitTestable(), findsNothing);
-    expect(find.text('Service scheduling').hitTestable(), findsOneWidget);
+    expect(find.text('Service Scheduling').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Getting Started').first);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Contact Support'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Contact Support'));
     await tester.pumpAndSettle();
-    expect(find.text('How can we help you?'), findsOneWidget);
-    await _scrollTo(tester, find.text('Send Message'));
-    await tester.ensureVisible(find.text('Send Message'));
+    expect(find.text('TALK TO US'), findsOneWidget);
+
+    // Send waits for an email and a message, then says it's coming soon.
+    final send = find.widgetWithText(AppButton, 'Send Message');
+    expect(tester.widget<AppButton>(send).onPressed, isNull);
+    await _scrollTo(tester, find.text('Message'));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'you@example.com'),
+      'ravi@example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(
+        TextField,
+        "Tell us what happened, or what you'd like to know",
+      ),
+      'The printer cuts off the footer.',
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Send Message'));
+    await tester.tap(send);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Sending messages is coming soon'), findsOneWidget);
   });
