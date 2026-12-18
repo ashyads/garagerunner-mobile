@@ -1500,6 +1500,7 @@ class _LedgerPaymentCard extends ConsumerWidget {
               GridView.count(
                 crossAxisCount: 4,
                 shrinkWrap: true,
+                padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
