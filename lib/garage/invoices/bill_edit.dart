@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/auth_store.dart';
@@ -185,11 +187,8 @@ class BillEditor {
     final collect = <int, double>{};
     final due = <int, double>{};
     for (final c in s.calcs) {
-      final mode = s.paymentOffLedgers.contains(c.ledger.id)
-          ? null
-          : s.paymentModeByLedger[c.ledger.id];
       // What isn't collected now stays due, as on Furcrew's edit.
-      final now = mode == null ? 0.0 : c.remainder;
+      final now = math.min(c.remainder, s.collectedOf(c));
       collect[c.ledger.id] = _r2(now);
       due[c.ledger.id] = _r2(c.due + c.remainder - now);
     }
@@ -305,12 +304,14 @@ class BillEditor {
       ...kept.payments,
       for (final c in s.calcs)
         if ((plan.collect[c.ledger.id] ?? 0) > 0.004)
-          BillPayment(
-            modes[s.paymentModeByLedger[c.ledger.id]] ?? 'Cash',
-            plan.collect[c.ledger.id]!,
-            ledger: c.ledger.id,
-            at: now,
-          ),
+          for (final e in s.sharesOf(c).entries)
+            if (e.value > 0.004)
+              BillPayment(
+                modes[e.key] ?? 'Cash',
+                _r2(e.value),
+                ledger: c.ledger.id,
+                at: now,
+              ),
       for (final e in over)
         BillPayment(
           choice[e.id] == 'CLIENT_ADVANCE' ? 'To Advance' : 'Refund',

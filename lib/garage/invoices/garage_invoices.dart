@@ -336,7 +336,7 @@ List<GarageBill> _sampleBills(GarageData data, CustomersState people) {
             for (final p in (c['payments'] as List? ?? const []).cast<Map>())
               if (d(p['amount']) > 0)
                 BillPayment(
-                  p['mode'] == 'Bank' ? 'Bank Transfer' : '${p['mode']}',
+                  '${p['mode']}',
                   d(p['amount']),
                   ledger: _ledgerIds['${p['ledger']}'],
                 ),
@@ -416,11 +416,21 @@ class GarageBillsStore extends Notifier<List<GarageBill>> {
                 if (c.advance > 0)
                   BillPayment('Advance', c.advance, ledger: c.ledger.id),
                 if (c.total - c.due - c.advance > 0.004)
-                  BillPayment(
-                    modes[s.paymentModeByLedger[c.ledger.id]] ?? 'Cash',
-                    _r2(c.total - c.due - c.advance),
-                    ledger: c.ledger.id,
-                  ),
+                  // Several modes: each its own amount; one: all of it.
+                  if (s.sharesOf(c) case final shares when shares.length > 1)
+                    for (final e in shares.entries)
+                      if (e.value > 0.004)
+                        BillPayment(
+                          modes[e.key] ?? 'Cash',
+                          _r2(e.value),
+                          ledger: c.ledger.id,
+                        )
+                      else
+                        BillPayment(
+                          modes[s.paymentModeByLedger[c.ledger.id]] ?? 'Cash',
+                          _r2(c.total - c.due - c.advance),
+                          ledger: c.ledger.id,
+                        ),
               ],
             ],
     );
@@ -906,7 +916,7 @@ NullifyPreview nullifyPreviewOf(
       ('mode:Cash', 'Cash'),
       ('mode:UPI', 'UPI'),
       ('mode:Card', 'Card'),
-      ('mode:Bank Transfer', 'Bank Transfer'),
+      ('mode:Bank Transfer', 'Bank'),
     ],
     fingerprint: '',
   );

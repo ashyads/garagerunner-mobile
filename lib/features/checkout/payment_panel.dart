@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -22,6 +23,9 @@ IconData _modeIcon(String label) {
   if (l.contains('upi') || l.contains('qr')) return LucideIcons.qrCode;
   if (l.contains('card') || l.contains('pos')) return LucideIcons.creditCard;
   if (l.contains('cheque')) return LucideIcons.fileText;
+  if (l.contains('bank') || l.contains('neft') || l.contains('transfer')) {
+    return LucideIcons.landmark;
+  }
   return LucideIcons.banknote;
 }
 
@@ -1338,8 +1342,12 @@ class _LedgerPaymentCard extends ConsumerWidget {
     final enabled =
         settledByAdvance ||
         (!cardDisabled && !s.paymentOffLedgers.contains(l.id));
-    final selected = s.paymentModeByLedger[l.id];
+    final picked = s.paymentSplits[l.id] ?? const <int, double?>{};
+    final split = s.canSplit(l);
+    final shares = s.sharesOf(c);
     final remainder = c.remainder;
+    final balance = money(remainder - s.collectedOf(c));
+    final modeNames = {for (final m in s.modesFor(l)) m.id: m.label};
 
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 150),
@@ -1464,14 +1472,29 @@ class _LedgerPaymentCard extends ConsumerWidget {
               const _Settled('Fully settled via FurrCrew'),
             ] else if (enabled && !settledByAdvance) ...[
               const SizedBox(height: 12),
-              Text(
-                'REMAINDER VIA ${formatAmount(remainder)}',
-                style: AppText.xs.copyWith(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
-                  color: Tone.faint,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'REMAINDER VIA ${formatAmount(remainder)}',
+                      style: AppText.xs.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
+                        color: Tone.faint,
+                      ),
+                    ),
+                  ),
+                  if (split)
+                    Text(
+                      'Tap more than one to split',
+                      style: AppText.xs.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: Tone.muted,
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               GridView.count(
@@ -1486,14 +1509,59 @@ class _LedgerPaymentCard extends ConsumerWidget {
                     _ModeButton(
                       label: m.label,
                       icon: _modeIcon(m.kind ?? m.label),
-                      selected: selected == m.id,
+                      selected: picked.containsKey(m.id),
                       onTap: () => store.selectPaymentMode(l.id, m.id),
                     ),
                 ],
               ),
-              if (selected != null) ...[
+              // One amount box per picked mode, as the web's checkout
+              if (split && picked.isNotEmpty)
+                for (final id in picked.keys) ...[
+                  const SizedBox(height: 8),
+                  _ModeAmount(
+                    key: ValueKey('pay-${l.id}-$id'),
+                    label: modeNames[id] ?? '',
+                    icon: _modeIcon(
+                      s
+                              .modesFor(l)
+                              .where((m) => m.id == id)
+                              .firstOrNull
+                              ?.kind ??
+                          modeNames[id] ??
+                          '',
+                    ),
+                    amount: shares[id] ?? 0,
+                    onChanged: (v) => store.setPaymentAmount(l.id, id, v),
+                  ),
+                ],
+              if (picked.isNotEmpty) ...[
                 const SizedBox(height: 10),
-                const _Settled('Remainder marked paid'),
+                if (!split || balance.abs() <= 0.005)
+                  const _Settled('Remainder marked paid')
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          balance > 0
+                              ? (s.editingFinalized
+                                    ? 'Left due on the invoice'
+                                    : 'Balance to collect')
+                              : 'More than is left to collect',
+                          style: AppText.xs.copyWith(
+                            color: balance > 0 ? Tone.body : AppColors.amber600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        formatAmount(balance.abs()),
+                        style: AppText.xs.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: balance > 0 ? Tone.ink : AppColors.amber600,
+                        ),
+                      ),
+                    ],
+                  ),
               ] else if (s.editingFinalized) ...[
                 const SizedBox(height: 8),
                 Text(
@@ -1572,6 +1640,128 @@ class _Settled extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A picked mode's amount: its name, then a ₹ box. The box follows the
+/// amount from outside (the first mode takes what the others leave) until
+/// it is typed into.
+class _ModeAmount extends StatefulWidget {
+  const _ModeAmount({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.amount,
+    required this.onChanged,
+  });
+
+  final String label;
+  final IconData icon;
+  final double amount;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_ModeAmount> createState() => _ModeAmountState();
+}
+
+class _ModeAmountState extends State<_ModeAmount> {
+  late final _text = TextEditingController(text: _fmt(widget.amount));
+  final _focus = FocusNode();
+
+  static String _fmt(double v) => v == 0
+      ? ''
+      : v == v.roundToDouble()
+      ? v.toInt().toString()
+      : v.toStringAsFixed(2);
+
+  @override
+  void didUpdateWidget(_ModeAmount old) {
+    super.didUpdateWidget(old);
+    final shown = double.tryParse(_text.text) ?? 0;
+    if (!_focus.hasFocus && (shown - widget.amount).abs() > 0.004) {
+      _text.text = _fmt(widget.amount);
+    }
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: const BorderSide(color: Tone.hairline),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFD0E2FF)),
+      ),
+      child: Row(
+        children: [
+          Icon(widget.icon, size: 16, color: Tone.muted),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 52,
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.xs.copyWith(
+                fontWeight: FontWeight.w700,
+                color: Tone.body,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SizedBox(
+              height: 40,
+              child: TextField(
+                controller: _text,
+                focusNode: _focus,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                textAlign: TextAlign.right,
+                style: AppText.sm.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: Tone.ink,
+                ),
+                onChanged: (t) => widget.onChanged(double.tryParse(t) ?? 0),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: '0',
+                  hintStyle: AppText.sm.copyWith(color: Tone.faint),
+                  prefixText: '₹ ',
+                  prefixStyle: AppText.sm.copyWith(color: Tone.faint),
+                  filled: true,
+                  fillColor: Tone.strip,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  border: border,
+                  enabledBorder: border,
+                  focusedBorder: border.copyWith(
+                    borderSide: const BorderSide(color: AppColors.blue500),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

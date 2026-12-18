@@ -127,7 +127,7 @@ final garageCheckoutSeed = Provider<CheckoutSeed>((ref) {
       PaymentMode(1, 'UPI'),
       PaymentMode(2, 'Cash'),
       PaymentMode(3, 'Card'),
-      PaymentMode(4, 'Bank Transfer'),
+      PaymentMode(4, 'Bank'),
     ],
     channels: [for (final c in raw['CHANNELS'] as List? ?? const []) '$c'],
     onInvoice: ref.read(garageBillsStore.notifier).record,

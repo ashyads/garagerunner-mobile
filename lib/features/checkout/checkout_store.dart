@@ -673,7 +673,7 @@ class CheckoutState {
     this.advanceTarget = targetBoth,
     this.requestedAdvance,
     this.customAdvance = const {},
-    this.paymentModeByLedger = const {},
+    this.paymentSplits = const {},
     this.paymentOffLedgers = const {},
     this.generating = false,
     this.breakdownOpen = false,
@@ -734,7 +734,17 @@ class CheckoutState {
   final double? requestedAdvance;
   final Map<int, double> customAdvance;
 
-  final Map<int, int> paymentModeByLedger;
+  /// Per entity, the modes picked to collect the rest, in the order they
+  /// were picked, each with its amount: null is "whatever the others
+  /// leave" (the first mode picked, until its box is typed into).
+  final Map<int, Map<int, double?>> paymentSplits;
+
+  /// Per entity, the first mode picked (the one a single-mode server call
+  /// sends).
+  Map<int, int> get paymentModeByLedger => {
+    for (final e in paymentSplits.entries)
+      if (e.value.isNotEmpty) e.key: e.value.keys.first,
+  };
   final Set<int> paymentOffLedgers;
   final bool generating;
 
@@ -1064,7 +1074,32 @@ class CheckoutState {
 
   double get totalDue => dueShares.values.fold(0, (a, b) => a + b);
 
-  bool get anyModeSelected => paymentModeByLedger.isNotEmpty;
+  bool get anyModeSelected => paymentSplits.values.any((m) => m.isNotEmpty);
+
+  /// Whether [l] can be paid in more than one mode: the app's own records
+  /// keep every payment, and payment sources go up as a list; the clinic
+  /// server's single payment mode can't.
+  bool canSplit(Ledger l) => seeded || l.sources.isNotEmpty;
+
+  /// What each picked mode collects on [c] (mode id → amount); empty when
+  /// its payment is off or nothing is picked.
+  Map<int, double> sharesOf(LedgerCalc c) {
+    final picked = paymentSplits[c.ledger.id];
+    if (picked == null ||
+        picked.isEmpty ||
+        paymentOffLedgers.contains(c.ledger.id)) {
+      return const {};
+    }
+    final typed = picked.values.fold<double>(0, (a, v) => a + (v ?? 0));
+    return {
+      for (final e in picked.entries)
+        e.key: e.value ?? math.max(0.0, money(c.remainder - typed)),
+    };
+  }
+
+  /// All that the picked modes collect on [c].
+  double collectedOf(LedgerCalc c) =>
+      money(sharesOf(c).values.fold<double>(0, (a, v) => a + v));
 
   bool get fullyCoveredByCredit =>
       useCredit &&
@@ -1123,7 +1158,7 @@ class CheckoutState {
     String? advanceTarget,
     double? Function()? requestedAdvance,
     Map<int, double>? customAdvance,
-    Map<int, int>? paymentModeByLedger,
+    Map<int, Map<int, double?>>? paymentSplits,
     Set<int>? paymentOffLedgers,
     bool? generating,
     bool? breakdownOpen,
@@ -1168,7 +1203,7 @@ class CheckoutState {
         ? this.requestedAdvance
         : requestedAdvance(),
     customAdvance: customAdvance ?? this.customAdvance,
-    paymentModeByLedger: paymentModeByLedger ?? this.paymentModeByLedger,
+    paymentSplits: paymentSplits ?? this.paymentSplits,
     paymentOffLedgers: paymentOffLedgers ?? this.paymentOffLedgers,
     generating: generating ?? this.generating,
     breakdownOpen: breakdownOpen ?? this.breakdownOpen,
@@ -1619,7 +1654,7 @@ class CheckoutStore extends Notifier<CheckoutState> {
           paymentModes: modes.modes.isEmpty ? null : modes.modes,
           furrcrewModeId: modes.furrcrew,
           // Picks made against the sample modes don't apply.
-          paymentModeByLedger: const {},
+          paymentSplits: const {},
         ),
         bill,
       );
@@ -1784,7 +1819,7 @@ class CheckoutStore extends Notifier<CheckoutState> {
           ledgers: ledgers.isEmpty ? null : ledgers,
           paymentModes: modes.modes.isEmpty ? null : modes.modes,
           furrcrewModeId: modes.furrcrew,
-          paymentModeByLedger: const {},
+          paymentSplits: const {},
         ),
         overlaid,
       );
@@ -1949,7 +1984,8 @@ class CheckoutStore extends Notifier<CheckoutState> {
       // A workshop bill keeps the channel it was taken on (Phone,
       // WhatsApp…), even one checkout no longer offers.
       channel:
-          (_seed != null && b.channel.isNotEmpty) || channels.contains(b.channel)
+          (_seed != null && b.channel.isNotEmpty) ||
+              channels.contains(b.channel)
           ? b.channel
           : 'Walk In',
       visitDate: b.visitDate ?? s.visitDate,
@@ -2262,7 +2298,7 @@ class CheckoutStore extends Notifier<CheckoutState> {
   void initiateFurrCrewPayment() {
     state = state.copyWith(
       furrcrewStatus: FurrCrewStatus.sent,
-      paymentModeByLedger: const {},
+      paymentSplits: const {},
     );
     _furrcrewTimer?.cancel();
     _furrcrewTimer = Timer(const Duration(seconds: 3), () {
@@ -2308,10 +2344,39 @@ class CheckoutStore extends Notifier<CheckoutState> {
 
   // ── Payment modes ──
 
+  /// Picks [modeId] for [ledgerId], or drops it when it is picked. Where
+  /// the entity can take several modes they add up (the first one takes
+  /// what the others leave); otherwise the new one replaces the old.
   void selectPaymentMode(int ledgerId, int modeId) {
-    final next = {...state.paymentModeByLedger};
-    next[ledgerId] == modeId ? next.remove(ledgerId) : next[ledgerId] = modeId;
-    state = state.copyWith(paymentModeByLedger: next);
+    final s = state;
+    final ledger = s.ledgers.where((l) => l.id == ledgerId).firstOrNull;
+    final next = {...s.paymentSplits};
+    final picked = <int, double?>{...?next[ledgerId]};
+    if (picked.containsKey(modeId)) {
+      picked.remove(modeId);
+      // One mode left: it collects the rest again, as a single mode does.
+      if (picked.length == 1) picked[picked.keys.first] = null;
+    } else if (ledger != null && s.canSplit(ledger) && picked.isNotEmpty) {
+      picked[modeId] = picked.containsValue(null) ? 0 : null;
+    } else {
+      picked
+        ..clear()
+        ..[modeId] = null;
+    }
+    picked.isEmpty ? next.remove(ledgerId) : next[ledgerId] = picked;
+    state = s.copyWith(paymentSplits: next);
+  }
+
+  /// The amount typed for [modeId] on [ledgerId].
+  void setPaymentAmount(int ledgerId, int modeId, double amount) {
+    final picked = state.paymentSplits[ledgerId];
+    if (picked == null || !picked.containsKey(modeId)) return;
+    state = state.copyWith(
+      paymentSplits: {
+        ...state.paymentSplits,
+        ledgerId: {...picked, modeId: math.max(0.0, money(amount))},
+      },
+    );
   }
 
   void togglePayment(int ledgerId) {
@@ -2616,6 +2681,21 @@ String? invoiceProblem(CheckoutState s, {required bool draft}) {
     return 'Assign every selected past-due invoice to a billed entity '
         'before checkout.';
   }
+  if (!draft) {
+    for (final c in s.payments) {
+      if (s.sharesOf(c).length < 2) continue;
+      final got = s.collectedOf(c);
+      if (got > c.remainder + 0.005) {
+        return 'The amounts for ${c.ledger.name} add up to more than is '
+            'left to collect.';
+      }
+      // On an edited invoice what isn't collected now stays due.
+      if (!s.editingFinalized && got < c.remainder - 0.005) {
+        return 'The amounts for ${c.ledger.name} add up to less than is '
+            'left to collect. Add the rest, or add it to Due.';
+      }
+    }
+  }
   // On an edited invoice what isn't collected now stays due.
   if (draft || s.fullyCoveredByCredit || s.editingFinalized) return null;
   final unpaid = [
@@ -2694,10 +2774,10 @@ Map<String, dynamic> invoiceBody(
             {
               'billingEntityId': c.ledger.id,
               'payments': [
-                if (c.remainder > 0.005 &&
-                    !s.paymentOffLedgers.contains(c.ledger.id))
-                  if (s.paymentModeByLedger[c.ledger.id] case final src?)
-                    {'paymentSourceId': src, 'amount': money(c.remainder)},
+                if (c.remainder > 0.005)
+                  for (final e in s.sharesOf(c).entries)
+                    if (e.value > 0.005)
+                      {'paymentSourceId': e.key, 'amount': money(e.value)},
               ],
             },
         ],
