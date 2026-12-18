@@ -22,16 +22,16 @@ void main() {
     addTearDown(c.dispose);
     c.listen(shellStore, (_, _) {});
     final auth = c.read(authStore.notifier)
-      ..setPhone('9876543210')
-      ..setOtp('1234');
+      ..setPhone('9988776655')
+      ..setOtp('9876');
     await auth.verify();
     c.read(shellStore.notifier).selectTab(2);
     expect(c.read(shellStore).tabIndex, 2);
 
     await auth.signOut();
     auth
-      ..setPhone('9876543210')
-      ..setOtp('1234');
+      ..setPhone('9988776655')
+      ..setOtp('9876');
     await auth.verify();
     expect(c.read(authStore).signedIn, isTrue);
     expect(c.read(shellStore).tabIndex, 0);
@@ -45,8 +45,8 @@ void main() {
     final first = _launch(prefs);
     expect(first.read(authStore).signedIn, isFalse);
     final auth = first.read(authStore.notifier)
-      ..setPhone('9876543210')
-      ..setOtp('1234');
+      ..setPhone('9988776655')
+      ..setOtp('9876');
     await auth.verify();
     expect(first.read(authStore).signedIn, isTrue);
     first.dispose();
@@ -54,7 +54,7 @@ void main() {
     // Relaunch: lands signed in, with the same number.
     final second = _launch(prefs);
     expect(second.read(authStore).signedIn, isTrue);
-    expect(second.read(authStore).phone, '9876543210');
+    expect(second.read(authStore).phone, '9988776655');
 
     // Logout, then relaunch: back to the login screen.
     await second.read(authStore.notifier).signOut();

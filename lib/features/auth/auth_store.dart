@@ -270,9 +270,15 @@ class AuthStore extends Notifier<AuthState> {
         );
         return;
       }
+      // A sample-data test login keeps its own number, so a relaunch still
+      // knows the session is on sample data (the sample owner has another).
+      final sample = !state.viaEmail && isSampleLogin(state.phone);
       await ref
           .read(localSession)
-          .save(signIn.user.phone ?? state.phone, user: signIn.user.raw);
+          .save(
+            sample ? state.phone : signIn.user.phone ?? state.phone,
+            user: signIn.user.raw,
+          );
       _timer?.cancel();
       state = state.copyWith(
         busy: false,

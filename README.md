@@ -62,14 +62,27 @@ Each feature follows the same pattern: an `*_api.dart` for HTTP calls, a
 
 ## Configuration
 
-The API base URL defaults to the dev backend and can be overridden at build
-time:
+Which data you see depends on the number you sign in with:
+
+| Number | Code | Data |
+| --- | --- | --- |
+| 9988776655, 9458201982 | 9876, 4321 | Sample data, on the phone; nothing reaches the server |
+| 9123456789 | 9876 | The GarageRunner backend (its test login, seeded as the owner) |
+| Any other | sent by SMS | The GarageRunner backend |
+
+The backend's address is given at build time. For local development, copy
+`config/dev.example.json` to `config/dev.json` (git-ignored), put in your
+computer's address on the Wi-Fi (`ipconfig`), start the backend with
+`--host 0.0.0.0`, and run:
 
 ```sh
-flutter run --dart-define=API_BASE_URL=https://api.furrcrew.com
+flutter run --dart-define-from-file=config/dev.json
 ```
 
-See `lib/core/api/api_config.dart` for the default (`https://devapi.furrcrew.com`).
+On the Android emulator the address is `http://10.0.2.2:8000`. Debug builds
+allow plain `http://`; release builds need `https://`. Without an address,
+only the sample-data numbers can sign in. Areas not wired to the backend yet
+show sample data whatever the number.
 
 ## App icon
 

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../features/auth/auth_api.dart';
+import '../../features/auth/auth_store.dart';
 
 /// One page of a list (`{items, total, skip, limit}` from the backend).
 class ApiPage<T> {
@@ -91,16 +93,24 @@ class GarageApi {
   }
 }
 
-/// The garage API, or null when the app runs on sample data (no backend
-/// given at build time, and in widget tests).
-final garageApiProvider = Provider<GarageApi?>((ref) {
-  final client = ref.watch(apiClientProvider);
-  return client == null ? null : GarageApi(client);
+/// Signed in with a sample-data test login ([sampleLogins]): the screens
+/// show sample data and nothing is sent to the server.
+final sampleSessionProvider = Provider<bool>((ref) {
+  final s = ref.watch(authStore);
+  return s.signedIn && !s.viaEmail && isSampleLogin(s.phone);
 });
 
-/// Reads from the backend when there is one and the area is wired
-/// ([live]), else gives the screen its sample data, so areas switch over
-/// one at a time and tests keep running on sample data.
+/// The garage API, or null when the screens show sample data: a sample
+/// session, or no backend (widget tests).
+final garageApiProvider = Provider<GarageApi?>((ref) {
+  final client = ref.watch(apiClientProvider);
+  if (client == null || ref.watch(sampleSessionProvider)) return null;
+  return GarageApi(client);
+});
+
+/// Reads from the backend when signed in to real data and the area is
+/// wired ([live]), else gives the screen its sample data, so areas switch
+/// over one at a time and tests keep running on sample data.
 Future<T> garageRead<T>(
   Ref ref, {
   required Future<T> Function(GarageApi api) read,

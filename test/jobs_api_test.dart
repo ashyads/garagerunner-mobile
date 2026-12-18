@@ -1,5 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:garagerunner_mobile/core/storage/local_session.dart';
+import 'package:garagerunner_mobile/features/auth/auth_store.dart';
+import 'package:garagerunner_mobile/garage/data/garage_api.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:garagerunner_mobile/core/api/api_client.dart';
 import 'package:garagerunner_mobile/core/api/api_config.dart';
 import 'package:garagerunner_mobile/garage/data/garage_data.dart';
@@ -122,5 +126,30 @@ void main() {
     await pumpEventQueue();
     expect(said.whereType<String>().last, 'A job moves one stage at a time');
     expect(c.read(jobBoardStore)[JobStage.received]!.single.id, 'JC-001');
+  });
+
+  test('a sample-data login uses sample data, even with a backend', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final server = FakeServer({});
+    final c = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        garageDataOverride,
+        apiClientProvider.overrideWithValue(client(server)),
+      ],
+    );
+    addTearDown(c.dispose);
+    final auth = c.read(authStore.notifier)
+      ..setPhone('9988776655')
+      ..setOtp('9876');
+    await auth.verify();
+    // The screens open after sign-in.
+    c.listen(jobBoardStore, (_, _) {});
+    await pumpEventQueue();
+    expect(c.read(authStore).signedIn, isTrue);
+    expect(c.read(garageApiProvider), isNull);
+    expect(c.read(jobBoardStore).values.expand((j) => j), isNotEmpty);
+    expect(server.calls, isEmpty);
   });
 }
